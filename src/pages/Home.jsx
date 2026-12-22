@@ -33,6 +33,7 @@ import { useNetwork }            from '../context/NetworkContext'
 import VerificationAttentionBanner from '../components/VerificationAttentionBanner'
 import SokoNav from '../components/SokoNav'
 import LookingForRequestCard, { LOOKING_FOR_CARD_CSS } from '../components/LookingFor/LookingForRequestCard'
+import RequestComposerModal from '../components/LookingFor/RequestComposerModal'
 import { makeOffer } from '../lib/makeOffer'
 import { rankServices, isServiceVerified } from '../lib/serviceRanking'
 import {
@@ -1889,7 +1890,14 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 
 const LF_WEIGHTS = { verified: 15, location: 35, recency: 30, exposure: 20, urgencyNonFlexible: 10, urgencyMedium: 5 }
 const LF_NEAR_KM = 25
-function LookingForSection({ navigate, requests, loading, userLat, userLng, activeDistrict, viewerLocation: viewerLocationProp, user, onOffer, browseButtonVisible = false }) {
+function LookingForSection({ navigate, requests, loading, userLat, userLng, activeDistrict, viewerLocation: viewerLocationProp, user, onOffer, onOpenComposer, browseButtonVisible = false }) {
+  function openComposer(prefillTitle) {
+    if (typeof onOpenComposer === 'function') {
+      onOpenComposer(prefillTitle)
+      return
+    }
+    navigate('/looking-for', { state: { openComposer: true, prefillTitle } })
+  }
   const [viewerLoc,    setViewerLoc]    = React.useState(viewerLocationProp || null)
   const [detectingGps, setDetectingGps] = React.useState(!viewerLocationProp)
   const [gpsError,     setGpsError]     = React.useState(null)
@@ -2332,7 +2340,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
                 See all <ArrowRight size={14} />
               </button>
               {!lfEmpty && (
-                <button type="button" className="lf-home-postbtn" onClick={() => navigate('/looking-for')} aria-label="Post Request">
+                <button type="button" className="lf-home-postbtn" onClick={() => openComposer()} aria-label="Post Request">
                   <Plus size={28} strokeWidth={2.5} />
                   <span className="lf-home-postlabel">Post Request</span>
                 </button>
@@ -2377,7 +2385,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
             <p style={{ margin:'0 0 14px', fontSize:13, color:'#64748b', fontWeight:500, lineHeight:1.4 }}>
               Post a request and let sellers come to you.
             </p>
-            <button type="button" onClick={() => navigate('/looking-for', { state: { openComposer: true } })} style={{
+            <button type="button" onClick={() => openComposer()} style={{
               display:'inline-flex', alignItems:'center', gap:6, borderRadius:999, padding:'10px 20px',
               fontSize:13, fontWeight:700, cursor:'pointer', fontFamily:'inherit',
               background:'#166534', border:'1.5px solid #166534', color:'#fff',
@@ -2391,7 +2399,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
                   key={chip}
                   type="button"
                   className="lf-empty-chip"
-                  onClick={() => navigate('/looking-for', { state: { openComposer: true, prefillTitle: chip } })}
+                  onClick={() => openComposer(chip)}
                 >
                   {chip}
                 </button>
@@ -5032,6 +5040,8 @@ export default function Home() {
   const [services, setServices] = useState([])
   const [requests, setRequests] = useState([])
   const [sectionsLoading, setSectionsLoading] = useState(true)
+  const [requestComposerOpen, setRequestComposerOpen] = useState(false)
+  const [requestPrefill, setRequestPrefill] = useState({ title: '', category: '' })
   const listingsRequestRef = useRef(0)
   const sectionsRequestRef = useRef(0)
 
@@ -5496,6 +5506,40 @@ export default function Home() {
     }
   }
 
+  function openRequestComposer(prefillTitle) {
+    if (!user?.id) {
+      navigate('/login')
+      return
+    }
+    setRequestPrefill({
+      title: typeof prefillTitle === 'string' ? prefillTitle.trim() : '',
+      category: '',
+    })
+    setRequestComposerOpen(true)
+  }
+
+  async function refreshHomeRequests() {
+    try { sessionStorage.removeItem('soko_lf_requests_v2') } catch { /* ignore */ }
+    try {
+      const nowIso = new Date().toISOString()
+      const selectBase = 'id, title, description, category, city, cities, created_at, budget, offer_count, view_count, urgency, image_url, image_urls, expires_at, user_id, profiles:user_id(full_name,avatar_url,is_verified)'
+      const { data } = await supabase.from('buyer_requests')
+        .select(selectBase)
+        .neq('status', 'fulfilled')
+        .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+        .order('created_at', { ascending: false })
+        .limit(16)
+      if (data) {
+        setRequests(data)
+        try {
+          sessionStorage.setItem('soko_lf_requests_v2', JSON.stringify({ data, ts: Date.now() }))
+        } catch { /* ignore */ }
+      }
+    } catch (e) {
+      console.error('refreshHomeRequests:', e)
+    }
+  }
+
   const pageBusy = loading || sectionsLoading
 
   // Dedupe: don't re-stack the same featured products in Latest
@@ -5570,6 +5614,7 @@ export default function Home() {
                   x.id === r.id ? (isNew ? { ...x, offer_count: (x.offer_count || 0) + 1, user_has_offered: true } : { ...x, user_has_offered: true }) : x
                 ))
               } })}
+              onOpenComposer={openRequestComposer}
               browseButtonVisible={latestHasMore}
             />
         </div>
@@ -5641,6 +5686,17 @@ export default function Home() {
       {notifyOpen && (
         <NotifyMeModal query={notifyQuery} user={user} onClose={() => setNotifyOpen(false)} />
       )}
+
+      <RequestComposerModal
+        open={requestComposerOpen}
+        onClose={() => setRequestComposerOpen(false)}
+        onPosted={refreshHomeRequests}
+        prefillTitle={requestPrefill.title}
+        prefillCategory={requestPrefill.category}
+        user={user}
+        fallbackCity={homeGpsLocation?.city || homeGpsLocation?.label || (activeDistrict !== 'All Districts' ? activeDistrict : '')}
+        onLocationDetected={gps => { if (gps) setHomeGpsLocation(gps) }}
+      />
 
     </div>
   )

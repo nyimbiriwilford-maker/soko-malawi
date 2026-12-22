@@ -2,21 +2,18 @@ import { useEffect, useState, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { makeOffer } from '../../lib/makeOffer'
-import { uploadToR2, getR2Url, deleteFromR2 } from '../../lib/r2'
-import RequestComposer from '../../components/LookingFor/RequestComposer'
+import RequestComposerModal from '../../components/LookingFor/RequestComposerModal'
 import { Toast, Spinner } from '../../components/LookingFor/Primitives'
 import { Icon, CatIcon } from '../../components/LookingFor/Icons'
 import {
   getGPSLocation,
-  getDBCities,
   getMatchScore,
   fmtMWK,
   sortRequestsByViewerLocation,
   withDistanceToBuyer,
 } from '../../utils/lookingFor'
-import { CATEGORIES, URGENCY_OPTIONS, expiresAtFromDays } from '../../constants/lookingFor'
+import { CATEGORIES, URGENCY_OPTIONS } from '../../constants/lookingFor'
 import { getDemandLevel, timeAgo } from '../../utils/lookingFor'
-import { MALAWI_DISTRICTS } from '../../constants/malawiDistricts'
 import lookingForHero from '../../assets/looking-for-hero.jpg'
 import SokoNav from '../../components/SokoNav'
 import LookingForRequestCard, { LOOKING_FOR_CARD_CSS } from '../../components/LookingFor/LookingForRequestCard'
@@ -81,7 +78,6 @@ export default function LookingFor() {
   const [viewerCity,      setViewerCity]      = useState(null)
   const [viewerLocation,  setViewerLocation]  = useState(null) // { label, area, district, city }
   const [detectingViewer, setDetectingViewer] = useState(true)
-  const [dbCities,        setDbCities]        = useState([])
 
   /* ── UI state ── */
   const [activeTab,     setActiveTab]     = useState('all')
@@ -101,20 +97,8 @@ const [notifications, setNotifications] = useState([])
 const myAlertsRef = useRef([])
 
   /* ── composer ── */
-  const [composerOpen,  setComposerOpen]  = useState(false)
-  const [form,          setForm]          = useState({
-    title: '', category: 'Electronics', budget: '', description: '',
-    urgency: 'flexible', durationDays: 7, customDays: '',
-  })
-  const [images,        setImages]        = useState([])   // [{ file, preview }]
-  const [coverIndex,    setCoverIndex]    = useState(0)
-  const [selectedCities,setSelectedCities]= useState([])
-  const [citySearch,    setCitySearch]    = useState('')
-  const [homeLocation,  setHomeLocation]  = useState('')
-  const [homeSearch,    setHomeSearch]    = useState('')
-  const [gpsDetected,   setGpsDetected]   = useState(null) // { label, area, district }
-  const [detectingCity, setDetectingCity] = useState(false)
-  const [posting,       setPosting]       = useState(false)
+  const [composerOpen,    setComposerOpen]    = useState(false)
+  const [composerPrefill, setComposerPrefill] = useState({ title: '', category: '' })
 
   /* ── boot ── */
   useEffect(() => {
@@ -409,180 +393,12 @@ const myAlertsRef = useRef([])
   }, [user, viewerLocation, viewerCity, sortBy])
 
   /* ── composer open ── */
-  async function handleOpenComposer(prefillTitle) {
-    if (typeof prefillTitle === 'string' && prefillTitle.trim()) {
-      setForm(f => ({ ...f, title: prefillTitle.trim() }))
-    }
-    setComposerOpen(true)
-    setDetectingCity(true)
-    setGpsDetected(null)
-    const cities = await getDBCities(supabase)
-    setDbCities(cities)
-
-    // GPS first for district + area where buyer stays
-    const gps = await getGPSLocation()
-    if (gps?.label) {
-      setGpsDetected(gps)
-      setViewerCity(gps.label)
-      setHomeLocation(gps.label)
-      if (selectedCities.length === 0) {
-        // Default looking area to detected district/city (user can change)
-        const seed = gps.district || gps.city || gps.label
-        setSelectedCities([seed])
-      }
-      if (gps.district && !cities.includes(gps.district)) {
-        setDbCities(prev => [gps.district, ...prev])
-      }
-      if (gps.area && !cities.includes(gps.area) && gps.area !== gps.district) {
-        setDbCities(prev => [gps.area, ...prev.filter(c => c !== gps.area)])
-      }
-    } else {
-      // Fallback: profile / previous viewerCity
-      const home = user?.city || user?.district || viewerCity || ''
-      if (home) setHomeLocation(home)
-      if (selectedCities.length === 0 && home) setSelectedCities([home])
-    }
-    setDetectingCity(false)
-  }
-
-  async function redetectHomeGps() {
-    setDetectingCity(true)
-    const gps = await getGPSLocation()
-    setDetectingCity(false)
-    if (!gps?.label) {
-      showToast('Could not detect GPS location. Type your area instead.', 'warning')
-      return
-    }
-    setGpsDetected(gps)
-    setViewerCity(gps.label)
-    setHomeLocation(gps.label)
-    setHomeSearch('')
-    showToast(`Detected: ${gps.label}`, 'success')
-  }
-
-  /* ── post request ── */
-  async function handlePost() {
-    if (!form.title.trim()) return
-    if (!(homeLocation || '').trim()) {
-      showToast('Please set where you stay', 'error')
-      return
-    }
-    if (!selectedCities.length) {
-      showToast('Add at least one area where you are looking', 'error')
-      return
-    }
-    setPosting(true)
-    let image_url = null
-    let image_urls = []
-    if (images.length > 0) {
-      for (const img of images) {
-        try {
-          const ext = img.file.name.split('.').pop().toLowerCase()
-          const path = `${user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
-          console.log('Uploading:', path, img.file.type, img.file.size)
-          const url = await uploadToR2(img.file, 'buyer-requests/' + path)
-          if (!url) {
-            showToast('Image upload failed', 'error')
-            setPosting(false)
-            return
-          }
-          console.log('Uploaded URL:', url)
-          image_urls.push(url)
-        } catch (e) {
-          console.error('Upload exception:', e)
-          showToast('Image upload error', 'error')
-          setPosting(false)
-          return
-        }
-      }
-      image_url = image_urls[coverIndex] ?? image_urls[0] ?? null
-    }
-    // Duration: number days | custom (uses form.customDays) | null = no expiry
-    let durationDays = form.durationDays
-    if (durationDays === 'custom') {
-      durationDays = Number(form.customDays)
-      if (!Number.isFinite(durationDays) || durationDays < 1) {
-        showToast('Enter a custom duration of at least 1 day', 'error')
-        setPosting(false)
-        return
-      }
-      durationDays = Math.min(365, Math.floor(durationDays))
-    } else if (durationDays == null || durationDays === 'none') {
-      durationDays = null
-    } else {
-      durationDays = Number(durationDays)
-      if (!Number.isFinite(durationDays) || durationDays <= 0) durationDays = 7
-    }
-    const expires_at = expiresAtFromDays(durationDays)
-
-    // city = where buyer stays; cities = areas they are looking for the product
-    const stay = homeLocation.trim()
-    const lookingAreas = selectedCities.filter(Boolean)
-
-    // Prefer GPS coords from stay detection when label still matches
-    const stayGps =
-      gpsDetected &&
-      Number.isFinite(gpsDetected.lat) &&
-      Number.isFinite(gpsDetected.lng) &&
-      (!homeLocation || !gpsDetected.label || homeLocation === gpsDetected.label ||
-        homeLocation.toLowerCase().includes(String(gpsDetected.district || '').toLowerCase()))
-        ? gpsDetected
-        : null
-
-    const payload = {
-      user_id: user.id,
-      title: form.title.trim(),
-      category: form.category,
-      budget: form.budget ? Number(form.budget) : null,
-      city: stay,
-      cities: lookingAreas,
-      detected_city: gpsDetected?.label || viewerCity || null,
-      lat: stayGps?.lat ?? null,
-      lng: stayGps?.lng ?? null,
-      description: form.description.trim() || null,
-      urgency: form.urgency,
-      image_url,
-      image_urls,
-      status: 'open',
-      offer_count: 0,
-      view_count: 0,
-      duration_days: durationDays,
-      expires_at,
-    }
-
-    let { error } = await supabase.from('buyer_requests').insert(payload)
-    // Older DBs without duration / lat-lng columns
-    if (error && /expires_at|duration_days|lat|lng|column/i.test(error.message || '')) {
-      const legacy = { ...payload }
-      delete legacy.expires_at
-      delete legacy.duration_days
-      delete legacy.lat
-      delete legacy.lng
-      ;({ error } = await supabase.from('buyer_requests').insert(legacy))
-      if (error && /expires_at|duration_days|column/i.test(error.message || '')) {
-        const older = { ...legacy }
-        delete older.expires_at
-        delete older.duration_days
-        ;({ error } = await supabase.from('buyer_requests').insert(older))
-      }
-    }
-    setPosting(false)
-    if (error) { showToast(`Failed: ${error.message}`, 'error'); console.error('Post error:', error); return }
-    showToast(
-      durationDays == null
-        ? 'Request posted · prefer not to say (no auto-expiry)'
-        : `Request posted · visible ${durationDays} day${durationDays === 1 ? '' : 's'}`,
-      'success',
-    )
-    setForm({
-      title: '', category: 'Electronics', budget: '', description: '',
-      urgency: 'flexible', durationDays: 7, customDays: '',
+  function handleOpenComposer(prefillTitle) {
+    setComposerPrefill({
+      title: typeof prefillTitle === 'string' ? prefillTitle.trim() : '',
+      category: '',
     })
-    setImages([]); setCoverIndex(0); setSelectedCities([])
-    setHomeLocation(gpsDetected?.label || user?.city || user?.district || viewerCity || '')
-    setHomeSearch(''); setCitySearch('')
-    setComposerOpen(false)
-    loadRequests()
+    setComposerOpen(true)
   }
 
   /* ── send offer ── */
@@ -1313,37 +1129,15 @@ const myAlertsRef = useRef([])
       )}
 
       {/* ── COMPOSER ── */}
-      <RequestComposer
+      <RequestComposerModal
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
-        form={form}
-        onFormChange={patch => setForm(f => ({ ...f, ...patch }))}
-        images={images}
-        coverIndex={coverIndex}
-        onImageChange={files => {
-          const newImgs = files.slice(0, 5 - images.length).map(f => ({ file: f, preview: URL.createObjectURL(f) }))
-          setImages(prev => [...prev, ...newImgs].slice(0, 5))
-        }}
-        onImageRemove={i => {
-          setImages(prev => prev.filter((_, idx) => idx !== i))
-          setCoverIndex(prev => prev >= i && prev > 0 ? prev - 1 : prev)
-        }}
-        onSetCover={setCoverIndex}
-        homeLocation={homeLocation}
-        onHomeLocationChange={setHomeLocation}
-        homeSearch={homeSearch}
-        onHomeSearch={setHomeSearch}
-        gpsDetected={gpsDetected}
-        onRedetectGps={redetectHomeGps}
-        selectedCities={selectedCities}
-        onAddCity={city => setSelectedCities(p => p.includes(city) ? p : [...p, city])}
-        onRemoveCity={city => setSelectedCities(p => p.filter(c => c !== city))}
-        dbCities={dbCities}
-        citySearch={citySearch}
-        onCitySearch={setCitySearch}
-        detectingCity={detectingCity}
-        posting={posting}
-        onPost={handlePost}
+        onPosted={() => { loadRequests() }}
+        prefillTitle={composerPrefill.title}
+        prefillCategory={composerPrefill.category}
+        user={user}
+        fallbackCity={viewerCity || viewerLocation?.city || ''}
+        onLocationDetected={gps => { if (gps?.label) setViewerCity(gps.label) }}
       />
 
       {/* ── TOAST ── */}
