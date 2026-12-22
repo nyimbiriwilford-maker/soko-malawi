@@ -59,7 +59,6 @@ const NAV_TABS = [
   { label: 'Shops', icon: Store, path: '/shops' },
   { label: 'People Looking For', icon: UserSearch, path: '/looking-for' },
   { label: 'Services', icon: Wrench, path: '/services' },
-  { label: 'Statuses (Stories)', icon: Clock, path: '/status' },
   { label: 'Verification', icon: ShieldCheck, path: null },
 ]
 

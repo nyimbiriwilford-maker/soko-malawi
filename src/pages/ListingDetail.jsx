@@ -17,8 +17,6 @@ import Comments from '../components/Comments'
 import VouchChainBanner from '../components/VouchChainBanner'
 import TrustBadge from '../components/TrustBadge'
 import { resolveVouchChain, getTrustScore, getConfirmedDealCount } from '../utils/vouchUtils'
-import StatusBadge from '../components/StatusBadge'
-import { fetchListingStatus, fetchUserActiveStatus } from '../hooks/useStatuses'
 import { isListingFeatured } from '../utils/homeUtils'
 import { featureExistingListing } from '../lib/featureListing'
 import { featuredPriceLabel } from '../constants/featuredPricing'
@@ -135,8 +133,6 @@ export default function ListingDetail() {
   const [vouchChain, setVouchChain] = useState(null)
   const [sellerTrust, setSellerTrust] = useState(null)
   const [sellerDeals, setSellerDeals] = useState(0)
-  const [listingStatus, setListingStatus] = useState(null)
-  const [sellerStatus, setSellerStatus]   = useState(null)
   const [isFavorited, setIsFavorited]     = useState(false)
   const [featuring, setFeaturing]         = useState(false)
   const [featureError, setFeatureError]   = useState(null)
@@ -263,13 +259,6 @@ export default function ListingDetail() {
       console.warn('Shop owner lookup failed:', e)
       setOwnerShop(null)
     }
-
-    const [ls, ss] = await Promise.all([
-      fetchListingStatus(data.id),
-      fetchUserActiveStatus(data?.seller_id),
-    ])
-    setListingStatus(ls)
-    setSellerStatus(ss)
 
     if (user && data?.seller_id && user.id !== data.seller_id) {
       const [chain, ts, dc] = await Promise.all([
@@ -996,7 +985,6 @@ export default function ListingDetail() {
             )}
 
             {/* Status badges */}
-            {listingStatus && <div style={{ marginBottom: 16 }}><StatusBadge status={listingStatus} /></div>}
 
             {/* Comments */}
             <div style={S.card}>
@@ -1220,7 +1208,6 @@ export default function ListingDetail() {
                 )}
               </div>
 
-              {sellerStatus && !ownerIsShop && <div style={{ marginBottom: 10 }}><StatusBadge status={sellerStatus} /></div>}
 
               {!isOwner && (
                 <button

@@ -3543,7 +3543,6 @@ async function uploadAndSend(file, type, caption = '') {
                       style={{ cursor: 'pointer' }}
                       onClick={() => {
                         if (decoded.replyPreview?.startsWith('Status reply')) {
-                          navigate(`/status?status=${decoded.replyToId}`)
                           return
                         }
                         const el = document.getElementById(`msg-${decoded.replyToId}`)

@@ -90,14 +90,6 @@ const SOKO_PILLARS = [
     ),
   },
   {
-    key: 'stories', label: 'Statuses (Stories)', path: '/status',
-    icon: (s) => (
-      <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
-      </svg>
-    ),
-  },
-  {
     key: 'verify', label: 'Verification', path: '/profile',
     icon: (s) => (
       <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -224,7 +216,6 @@ export default function SokoNav({
     { label: 'Listing', desc: 'Sell a product or item', path: '/post', icon: <ImageIcon size={20} strokeWidth={1.85} /> },
     { label: 'Looking For', desc: 'Post what you need · get offers', path: '/looking-for', state: { openComposer: true }, icon: <Search size={20} strokeWidth={1.85} /> },
     { label: 'Service', desc: 'Offer your skills', path: '/services?tab=post', icon: <Wrench size={20} strokeWidth={1.85} /> },
-    { label: 'Status', desc: 'Share a quick update', path: '/status?compose=1', status: true, icon: <Clock size={20} strokeWidth={1.75} /> },
   ]
 
  function changeDistrict(d) {
