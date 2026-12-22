@@ -33,6 +33,7 @@ import { useNetwork }            from '../context/NetworkContext'
 import VerificationAttentionBanner from '../components/VerificationAttentionBanner'
 import SokoNav from '../components/SokoNav'
 import LookingForRequestCard, { LOOKING_FOR_CARD_CSS } from '../components/LookingFor/LookingForRequestCard'
+import RequestComposerModal from '../components/LookingFor/RequestComposerModal'
 import { makeOffer } from '../lib/makeOffer'
 import { rankServices, isServiceVerified } from '../lib/serviceRanking'
 import {
@@ -656,7 +657,10 @@ function GlobalStyles() {
       @media (max-width: 768px) {
         .cat-header-row {
           padding: 0 14px;
+          gap: 12px;
         }
+        .cat-header-row > div:first-child { flex: 1; min-width: 0; }
+        .cat-header-row > button { flex-shrink: 0; }
         .soko-cat-grid {
           display: flex !important;
           flex-direction: row !important;
@@ -938,6 +942,14 @@ function GlobalStyles() {
           border-radius: 0 !important;
           margin: 0 !important;
         }
+      }
+      @media (min-width: 768px) {
+        .soko-cat-section { padding: 0 24px 0 !important; }
+        .cat-header-row { padding: 0 !important; }
+        .soko-cat-grid { padding: 8px 0 16px !important; }
+      }
+      @media (min-width: 1024px) {
+        .soko-cat-grid { grid-template-columns: repeat(8, minmax(0, 1fr)) !important; }
       }
       @media (max-width: 380px) {
         .soko-listings-grid {
@@ -1889,7 +1901,14 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 
 const LF_WEIGHTS = { verified: 15, location: 35, recency: 30, exposure: 20, urgencyNonFlexible: 10, urgencyMedium: 5 }
 const LF_NEAR_KM = 25
-function LookingForSection({ navigate, requests, loading, userLat, userLng, activeDistrict, viewerLocation: viewerLocationProp, user, onOffer, browseButtonVisible = false }) {
+function LookingForSection({ navigate, requests, loading, userLat, userLng, activeDistrict, viewerLocation: viewerLocationProp, user, onOffer, onOpenComposer, browseButtonVisible = false }) {
+  function openComposer(prefillTitle) {
+    if (typeof onOpenComposer === 'function') {
+      onOpenComposer(prefillTitle)
+      return
+    }
+    navigate('/looking-for', { state: { openComposer: true, prefillTitle } })
+  }
   const [viewerLoc,    setViewerLoc]    = React.useState(viewerLocationProp || null)
   const [detectingGps, setDetectingGps] = React.useState(!viewerLocationProp)
   const [gpsError,     setGpsError]     = React.useState(null)
@@ -2109,7 +2128,24 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
 
   const displayCount = Math.min(LF_INITIAL_COUNT, ranked.length || LF_INITIAL_COUNT)
   const hasMoreLf = ranked.length > displayCount
-  const shown = ranked.slice(0, displayCount)
+  const latestOpenElsewhere = React.useMemo(() => {
+    const now = Date.now()
+    const thirtyDays = 30 * 24 * 60 * 60 * 1000
+    return (requests || [])
+      .filter(r => {
+        if (r.status === 'fulfilled') return false
+        if (r.approved != null && r.approved !== true) return false
+        if (r.deleted === true) return false
+        if (r.expires_at && new Date(r.expires_at).getTime() <= now) return false
+        if (r.created_at && (now - new Date(r.created_at).getTime()) > thirtyDays) return false
+        return true
+      })
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+      .slice(0, LF_INITIAL_COUNT)
+  }, [requests, LF_INITIAL_COUNT])
+  const shown = ranked.length > 0 ? ranked.slice(0, displayCount) : latestOpenElsewhere
+  const lfEmpty = !loading && shown.length === 0
+  const lfShowHeaderPost = !loading && shown.length >= 4
 
   React.useEffect(() => {
     const ic = impressionCounts.current
@@ -2224,9 +2260,39 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
     }}>
       <style>{`
           ${LOOKING_FOR_CARD_CSS}
-          .lfr-grid { display:grid; grid-template-columns:1fr; gap:12px; padding:4px 0 16px; }
-          @media (min-width:768px) { .lfr-grid { grid-template-columns:repeat(2,1fr); gap:16px; } }
+          .lfr-grid { display:grid; grid-template-columns:1fr; gap:12px; padding:4px 0 16px; align-items:start; }
+          @media (min-width:768px) {
+            .lfr-grid { grid-template-columns:repeat(2,1fr); gap:16px; align-items:stretch; }
+            .lf-card--home { flex-direction: row; align-items: flex-start; gap: 12px; }
+            .lf-card--home .lf-card-media { width: 84px; height: 84px; }
+            .lf-card--home .lf-card-body { align-self: stretch; gap: 4px; }
+            .lf-card--home .lf-card-bottom { flex-direction: row; gap: 8px; margin: 0; margin-top: auto; }
+            .lf-card--home .lf-card-buyer { justify-content: flex-start; flex: 1; width: auto; }
+            .lf-card--home .lf-card-btn { width: auto; margin: 0; }
+          }
           @media (min-width:1100px) { .lfr-grid { grid-template-columns:repeat(4,1fr); gap:16px; } }
+          .lf-post-card {
+            width: 100%; box-sizing: border-box; padding: 12px 16px;
+            border-radius: 16px; border: 1.5px dashed rgba(15,157,88,0.45);
+            background: #f8fcf9; color: #166534; cursor: pointer; font-family: inherit;
+            display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px;
+            transition: border-color 0.15s, background 0.15s;
+          }
+          .lf-post-card:hover { border-color: #0F9D58; background: #eef9f2; }
+          .lf-post-card-icon {
+            width: 36px; height: 36px; border-radius: 50%; background: #e8f5ee; color: #0F9D58;
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+          }
+          .lf-post-card-label { font-size: 13px; font-weight: 700; line-height: 1.2; }
+          @media (min-width:768px) {
+            .lf-post-card {
+              align-self: stretch; flex-direction: column; gap: 8px; padding: 18px 12px;
+            }
+          }
+          .lf-skel-card { cursor: default; }
+          .lf-card-media.lf-skel-block { border-radius: 12px; }
+          .lf-card-compact-icon.lf-skel-block { border-radius: 10px; }
+          .lf-card-btn-skel { width: 100px; height: 44px; border-radius: 12px; flex-shrink: 0; }
           @media (min-width:1100px) { .soko-section-pad { padding-left: 24px !important; padding-right: 24px !important; } }
           .lf-home-head {
             display: flex; align-items: center; gap: 12px; flex-wrap: nowrap;
@@ -2242,7 +2308,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
             display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0;
           }
           .lf-home-seeall {
-            display: none; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px;
+            display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px;
             background: none; border: none; color: #0F9D58; font-size: 14px; font-weight: 700;
             cursor: pointer; font-family: inherit; white-space: nowrap;
           }
@@ -2256,7 +2322,6 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
           .lf-home-postbtn:active { opacity: 0.6; }
           .lf-home-postlabel { display: none; }
           @media (min-width: 768px) {
-            .lf-home-seeall { display: inline-flex; }
             .lf-home-postbtn { width: auto; height: 44px; border-radius: 999px; padding: 0 16px; gap: 6px; background: #0F9D58; border: 1.5px solid #0F9D58; color: #fff; box-shadow: 0 3px 10px rgba(22,101,52,0.25); }
             .lf-home-postlabel { display: inline; }
           }
@@ -2287,13 +2352,68 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
             .lf-post-btn { width: auto; height: 44px; border-radius: 999px; padding: 0 16px; gap: 6px; margin-left: auto; }
             .lf-post-label { display: inline; }
           }
-         .lf-section { padding-top: 0 !important; }
-         .lf-spacing-browse { margin-top: 32px; }
-         @media (min-width: 768px) { .lf-spacing-browse { margin-top: 40px; } }
-         @media (min-width: 1100px) { .lf-spacing-browse { margin-top: 48px; } }
-         .lf-spacing-nobrowse { margin-top: 40px; }
-         @media (min-width: 768px) { .lf-spacing-nobrowse { margin-top: 48px; } }
-         @media (min-width: 1100px) { .lf-spacing-nobrowse { margin-top: 56px; } }
+         .lf-section { padding-top: 0 !important; padding-bottom: 16px !important; }
+         .lf-spacing-browse, .lf-spacing-nobrowse { margin-top: 8px; }
+         @media (min-width: 768px) {
+           .lf-section { padding-bottom: 24px !important; }
+           .lf-spacing-browse, .lf-spacing-nobrowse { margin-top: 12px; }
+         }
+         .lf-empty-card {
+           width: 100%; box-sizing: border-box; margin: 0;
+           display: flex; align-items: center; justify-content: space-between; gap: 24px;
+           min-height: 124px; padding: 20px 24px; border-radius: 16px;
+           background: #fff; border: 1px solid #f1f5f9;
+           box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+         }
+         .lf-empty-main { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1; }
+         .lf-empty-icon {
+           width: 44px; height: 44px; border-radius: 50%; background: #e8f5ee;
+           display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+         }
+         .lf-empty-icon.lf-skel-block { border-radius: 50%; }
+         .lf-empty-copy { min-width: 0; }
+         .lf-empty-title {
+           margin: 0 0 4px; font-family: Sora, system-ui, sans-serif; font-size: 16px;
+           font-weight: 800; color: #0f172a; line-height: 1.25;
+         }
+         .lf-empty-text { margin: 0; font-size: 13px; color: #64748b; font-weight: 500; line-height: 1.4; }
+         .lf-empty-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex-shrink: 0; }
+         .lf-empty-post {
+           display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+           min-height: 40px; border-radius: 999px; padding: 0 20px; box-sizing: border-box;
+           font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; white-space: nowrap;
+           background: #166534; border: 1.5px solid #166534; color: #fff;
+           box-shadow: 0 3px 12px rgba(22,101,52,0.3);
+         }
+         .lf-empty-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 100%; }
+         .lf-empty-chips-desktop { display: none; }
+         @media (min-width: 768px) {
+           .lf-empty-chips-desktop { display: flex; justify-content: flex-start; margin-top: 10px; }
+           .lf-empty-chips-mobile { display: none; }
+         }
+         .lf-empty-chip { display:inline-flex; align-items:center; border-radius:999px; padding:5px 10px; font-size:11.5px; font-weight:600; color:#475569; background:#f8f9fa; border:1px solid #e2e8f0; cursor:pointer; font-family:inherit; white-space:nowrap; flex:0 0 auto; }
+         .lf-empty-chip:hover { border-color:#0F9D58; color:#0F9D58; background:#e8f5ee; }
+         .lf-skel-block { background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%); background-size:600px 100%; animation:lfrShimmer 1.4s infinite; border-radius:8px; }
+         .lf-empty-skel .lf-empty-copy { display: flex; flex-direction: column; gap: 0; }
+         .lf-empty-skel-lines { display: flex; flex-direction: column; gap: 4px; }
+         .lf-empty-skel .lf-empty-copy .lf-skel-block { max-width: 100%; }
+         .lf-empty-post-skel { width: 142px; height: 40px; border-radius: 999px; }
+         .lf-empty-chip-skel { border-color: #f1f5f9; pointer-events: none; }
+         .lf-empty-chip.lf-skel-block { border-radius: 999px; }
+         @media (max-width: 767px) {
+           .lf-empty-card { flex-direction: column; align-items: stretch; gap: 12px; min-height: 0; padding: 16px; }
+           .lf-empty-main { align-items: center; gap: 12px; }
+           .lf-empty-title { margin-bottom: 3px; font-size: 15px; }
+           .lf-empty-text { font-size: 12.5px; }
+           .lf-empty-actions { width: 100%; align-items: stretch; gap: 10px; }
+           .lf-empty-post { width: 100%; }
+           .lf-empty-chips {
+             flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto;
+             padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+           }
+           .lf-empty-chips::-webkit-scrollbar { display: none; }
+           .lf-empty-post-skel { width: 100%; }
+         }
          .lfr-skel { border-radius:20px; background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%); background-size:600px 100%; animation:lfrShimmer 1.4s infinite; border:1px solid #f1f5f9; }
          @keyframes lfrShimmer { 0%{background-position:600px 0} 100%{background-position:-600px 0} }
          @media (max-width:640px) {
@@ -2311,20 +2431,50 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
               <button type="button" className="lf-home-seeall" onClick={() => navigate('/looking-for')}>
                 See all <ArrowRight size={14} />
               </button>
-              <button type="button" className="lf-home-postbtn" onClick={() => navigate('/looking-for')} aria-label="Post Request">
-                <Plus size={28} strokeWidth={2.5} />
-                <span className="lf-home-postlabel">Post Request</span>
-              </button>
+              {lfShowHeaderPost && (
+                <button type="button" className="lf-home-postbtn" onClick={() => openComposer()} aria-label="Post Request">
+                  <Plus size={28} strokeWidth={2.5} />
+                  <span className="lf-home-postlabel">Post Request</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
 
         {/* ─── Cards ─── */}
         {loading ? (
-          <div className="lfr-grid">
-            {[1,2,3,4,5,6,7,8].map(i => (
-              <div key={i} className="lfr-skel" style={{ aspectRatio:'1 / 1', minHeight:400 }} />
-            ))}
+          <div className="lfr-grid" aria-busy="true" aria-live="polite">
+            <span className="sk-sr-only">Loading requests</span>
+            {Array.from({ length: LF_INITIAL_COUNT }).map((_, i) => {
+              const withPhoto = i < Math.ceil(LF_INITIAL_COUNT / 2)
+              return (
+                <div
+                  key={i}
+                  className={`lf-card lf-card--home lf-skel-card${withPhoto ? '' : ' lf-card--compact'}`}
+                  aria-hidden="true"
+                >
+                  {withPhoto && <div className="lf-card-media lf-skel-block" />}
+                  <div className="lf-card-body">
+                    {withPhoto ? (
+                      <div className="lf-skel-block" style={{ width: '78%', height: 19 }} />
+                    ) : (
+                      <div className="lf-card-compact-head">
+                        <div className="lf-card-compact-icon lf-skel-block" />
+                        <div className="lf-skel-block" style={{ width: '72%', height: 19 }} />
+                      </div>
+                    )}
+                    <div className="lf-skel-block" style={{ width: '46%', height: 19 }} />
+                    <div className="lf-skel-block" style={{ width: '64%', height: 15 }} />
+                    <div className="lf-card-bottom">
+                      <div className="lf-card-buyer">
+                        <div className="lf-skel-block" style={{ width: 64, height: 18 }} />
+                      </div>
+                      <div className="lf-skel-block lf-card-btn-skel" />
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
           </div>
         ) : shown.length > 0 ? (
            <div className="lfr-grid">
@@ -2333,62 +2483,62 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
                     key={r.id}
                     req={r}
                     user={user}
+                    homeVariant
                     onViewDetails={(req) => navigate(`/looking-for?request=${req.id}`)}
                     onOffer={onOffer}
                   />
                ))}
+               {shown.length < 4 && (
+                  <button type="button" className="lf-post-card" onClick={() => openComposer()}>
+                    <span className="lf-post-card-icon" aria-hidden="true">
+                      <Plus size={18} strokeWidth={2.5} />
+                    </span>
+                    <span className="lf-post-card-label">Post a request</span>
+                  </button>
+               )}
              </div>
         ) : (
-          <div style={{ textAlign:'center', padding:'52px 24px', borderRadius:20, background:'#fff', border:'1px solid #f1f5f9', boxShadow:'0 1px 3px rgba(0,0,0,0.03)' }}>
-            <svg width="80" height="80" viewBox="0 0 80 80" fill="none" style={{ margin:'0 auto 16px', display:'block' }}>
-              <rect x="8" y="12" width="64" height="56" rx="12" fill="#f0fdf4" stroke="#bbf7d0" strokeWidth="2"/>
-              <rect x="16" y="24" width="16" height="10" rx="3" fill="#22c55e" opacity="0.3"/>
-              <rect x="36" y="24" width="28" height="6" rx="3" fill="#e2e8f0"/>
-              <rect x="36" y="34" width="20" height="4" rx="2" fill="#e2e8f0"/>
-              <circle cx="20" cy="56" r="10" fill="#fff" stroke="#cbd5e1" strokeWidth="1.5"/>
-              <circle cx="20" cy="56" r="4" fill="#16a34a"/>
-              <line x1="20" y1="52" x2="20" y2="60" stroke="#fff" strokeWidth="1.5" strokeLinecap="round"/>
-              <line x1="16" y1="56" x2="24" y2="56" stroke="#fff" strokeWidth="1.5" strokeLinecap="round"/>
-              <rect x="44" y="48" width="20" height="14" rx="7" fill="#166534"/>
-              <path d="M50 55l4 4 8-8" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-            <h3 style={{ margin:'0 0 6px', fontSize:16, fontWeight:800, color:'#0f172a', fontFamily:'Sora, system-ui, sans-serif' }}>No buyers looking nearby</h3>
-            <p style={{ margin:'0 0 20px', fontSize:13, color:'#64748b', fontWeight:500, lineHeight:1.4, maxWidth:260, marginLeft:'auto', marginRight:'auto' }}>
-              Be the first to post a request.
-            </p>
-            <button type="button" onClick={() => navigate('/looking-for')} style={{
-              display:'inline-flex', alignItems:'center', gap:6, borderRadius:999, padding:'10px 20px',
-              fontSize:13, fontWeight:700, cursor:'pointer', fontFamily:'inherit',
-              background:'#166534', border:'1.5px solid #166534', color:'#fff',
-              boxShadow:'0 3px 12px rgba(22,101,52,0.3)',
-            }}>
-              <Plus size={14} strokeWidth={3} /> Post Request
-            </button>
-            {lfNearby !== 'all' && (
-              <button type="button" onClick={() => { lfNearbyPickedRef.current = true; setLfNearby('all') }} style={{
-                display:'inline-flex', alignItems:'center', gap:6, borderRadius:12, padding:'0 16px',
-                fontSize:13, fontWeight:700, cursor:'pointer', fontFamily:'inherit',
-                background:'transparent', border:'1.5px solid #0F9D58', color:'#0F9D58',
-                height:44, marginTop:8,
-              }}>
-                Show all Malawi
+          <div className="lf-empty-card">
+            <div className="lf-empty-main">
+              <div className="lf-empty-icon">
+                <Search size={20} strokeWidth={2.4} color="#0F9D58" aria-hidden="true" />
+              </div>
+              <div className="lf-empty-copy">
+                <h3 className="lf-empty-title">What are you looking for?</h3>
+                <p className="lf-empty-text">Post a request and let sellers come to you.</p>
+                <div className="lf-empty-chips lf-empty-chips-desktop">
+                  {['Phone', 'House to rent', 'Car', 'Furniture'].map(chip => (
+                    <button
+                      key={chip}
+                      type="button"
+                      className="lf-empty-chip"
+                      onClick={() => openComposer(chip)}
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="lf-empty-actions">
+              <button type="button" className="lf-empty-post" onClick={() => openComposer()}>
+                <Plus size={14} strokeWidth={3} /> Post a request
               </button>
-            )}
+              <div className="lf-empty-chips lf-empty-chips-mobile">
+                {['Phone', 'House to rent', 'Car', 'Furniture'].map(chip => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className="lf-empty-chip"
+                    onClick={() => openComposer(chip)}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
-
-        {/* See all requests */}
-        <div style={{ textAlign:'center', marginTop:12 }}>
-          <button type="button" onClick={() => navigate('/looking-for')} style={{
-            display:'inline-flex', alignItems:'center', justifyContent:'center', gap:6,
-            height:44, padding:'0 24px', margin:'0 auto',
-            fontSize:14, fontWeight:700, color:'#0F9D58', cursor:'pointer', fontFamily:'inherit',
-            background:'transparent', border:'1.5px solid #0F9D58', borderRadius:12,
-          }}>
-            See all requests <ArrowRight size={14} />
-          </button>
-        </div>
-
       </div>
 
       {/* ─── Premium Image Gallery ─── */}
@@ -4199,20 +4349,20 @@ function HeroBanner({ navigate, onSearch, onNotify, slides: externalSlides }) {
         .hero-banner-wrap {
           padding: 0 14px !important;
           margin-top: 12px !important;
-          margin-bottom: 8px !important;
+          margin-bottom: 0 !important;
         }
         @media (min-width: 768px) {
           .hero-banner-wrap {
             padding: 0 14px !important;
             margin-top: 16px !important;
-            margin-bottom: 12px !important;
+            margin-bottom: 0 !important;
           }
         }
         @media (min-width: 1100px) {
           .hero-banner-wrap {
             padding: 0 24px !important;
             margin-top: 20px !important;
-            margin-bottom: 16px !important;
+            margin-bottom: 0 !important;
           }
         }
         .hero-inner {
@@ -4361,7 +4511,7 @@ function HeroBanner({ navigate, onSearch, onNotify, slides: externalSlides }) {
           .hero-dots { padding: 10px 0 0; }
           .hero-search { max-width: 100% !important; height: 56px; border-radius: 16px; }
           .hero-search-input { width: 100%; }
-          .hero-dots { padding: 14px 16px 20px; }
+          .hero-dots { padding: 10px 16px 0; }
         }
          @media (min-width: 768px) and (max-width: 1099px) {
            .hero-visual { height: 200px; border-radius: 16px; }
@@ -5008,6 +5158,8 @@ export default function Home() {
   const [services, setServices] = useState([])
   const [requests, setRequests] = useState([])
   const [sectionsLoading, setSectionsLoading] = useState(true)
+  const [requestComposerOpen, setRequestComposerOpen] = useState(false)
+  const [requestPrefill, setRequestPrefill] = useState({ title: '', category: '' })
   const listingsRequestRef = useRef(0)
   const sectionsRequestRef = useRef(0)
 
@@ -5472,6 +5624,40 @@ export default function Home() {
     }
   }
 
+  function openRequestComposer(prefillTitle) {
+    if (!user?.id) {
+      navigate('/login')
+      return
+    }
+    setRequestPrefill({
+      title: typeof prefillTitle === 'string' ? prefillTitle.trim() : '',
+      category: '',
+    })
+    setRequestComposerOpen(true)
+  }
+
+  async function refreshHomeRequests() {
+    try { sessionStorage.removeItem('soko_lf_requests_v2') } catch { /* ignore */ }
+    try {
+      const nowIso = new Date().toISOString()
+      const selectBase = 'id, title, description, category, city, cities, created_at, budget, offer_count, view_count, urgency, image_url, image_urls, expires_at, user_id, profiles:user_id(full_name,avatar_url,is_verified)'
+      const { data } = await supabase.from('buyer_requests')
+        .select(selectBase)
+        .neq('status', 'fulfilled')
+        .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+        .order('created_at', { ascending: false })
+        .limit(16)
+      if (data) {
+        setRequests(data)
+        try {
+          sessionStorage.setItem('soko_lf_requests_v2', JSON.stringify({ data, ts: Date.now() }))
+        } catch { /* ignore */ }
+      }
+    } catch (e) {
+      console.error('refreshHomeRequests:', e)
+    }
+  }
+
   const pageBusy = loading || sectionsLoading
 
   // Dedupe: don't re-stack the same featured products in Latest
@@ -5546,6 +5732,7 @@ export default function Home() {
                   x.id === r.id ? (isNew ? { ...x, offer_count: (x.offer_count || 0) + 1, user_has_offered: true } : { ...x, user_has_offered: true }) : x
                 ))
               } })}
+              onOpenComposer={openRequestComposer}
               browseButtonVisible={latestHasMore}
             />
         </div>
@@ -5558,9 +5745,6 @@ export default function Home() {
 
       {/* — Categories → Featured transition — */}
       <div className="soko-banner-featured-wrap">
-      <div className="soko-settle soko-settle-d3">
-        <FeaturedRevenueBanner navigate={navigate} user={user} />
-      </div>
 
       <style>{`
         .soko-featured-banner { margin-top: 8px !important; margin-bottom: 0 !important; }
@@ -5617,6 +5801,17 @@ export default function Home() {
       {notifyOpen && (
         <NotifyMeModal query={notifyQuery} user={user} onClose={() => setNotifyOpen(false)} />
       )}
+
+      <RequestComposerModal
+        open={requestComposerOpen}
+        onClose={() => setRequestComposerOpen(false)}
+        onPosted={refreshHomeRequests}
+        prefillTitle={requestPrefill.title}
+        prefillCategory={requestPrefill.category}
+        user={user}
+        fallbackCity={homeGpsLocation?.city || homeGpsLocation?.label || (activeDistrict !== 'All Districts' ? activeDistrict : '')}
+        onLocationDetected={gps => { if (gps) setHomeGpsLocation(gps) }}
+      />
 
     </div>
   )
