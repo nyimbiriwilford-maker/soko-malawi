@@ -4,9 +4,7 @@ const IMAGES_CACHE = 'sokomw-images-v1'
 const MAX_CACHED_IMAGES = 120
 
 // ── Install ──────────────────────────────────────────────
-self.addEventListener('install', e => {
-  self.skipWaiting()
-})
+// Wait for the page to send SKIP_WAITING so the update toast can be shown.
 
 // ── Activate & clean old caches ──────────────────────────
 self.addEventListener('activate', e => {
@@ -18,7 +16,9 @@ self.addEventListener('activate', e => {
 })
 
 self.addEventListener('message', e => {
-  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting()
+  if (e.data && e.data.type === 'SKIP_WAITING') {
+    e.waitUntil(self.skipWaiting())
+  }
 })
 
 function isDevBypass(url) {

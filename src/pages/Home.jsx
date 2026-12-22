@@ -24,7 +24,7 @@ import React, {
   useEffect, useState, useMemo, useRef, useCallback, useLayoutEffect,
 } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { MapPin, Clock, Zap, Eye, MessageCircle, Plus, ChevronRight, Navigation, Sparkles, TrendingUp, Star, UserCheck, AlertTriangle, DollarSign, ArrowRight, ShieldCheck, Search, Heart, Share2, Flag, ExternalLink, Check, BadgeCheck, Store } from 'lucide-react'
+import { MapPin, Clock, Zap, Eye, MessageCircle, Plus, ChevronRight, Navigation, Sparkles, TrendingUp, Star, UserCheck, AlertTriangle, DollarSign, ArrowRight, ShieldCheck, Search, Heart, Share2, Flag, ExternalLink, Check, BadgeCheck, Store, LayoutGrid, Car, Smartphone, Shirt, House, Sprout, Wrench, Ellipsis } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { supabase }              from '../lib/supabase'
 import useSearchAnimation        from '../hooks/useSearchAnimation'
@@ -1052,20 +1052,20 @@ function formatPrice(n) {
    no overflow tile).
 ───────────────────────────────────────────────────────────────────────────── */
 const QUICK_CATEGORIES = [
-  { key: 'all',         label: 'All Categories', sub: 'Browse everything', icon: Icon.grid,        fg: '#1f2937', bg: '#eef2f7', isAll: true },
-  { key: 'Vehicles',    label: 'Vehicles',       sub: 'Cars and bikes',    icon: Icon.car,         fg: '#0369a1', bg: '#e0f2fe' },
-  { key: 'Electronics', label: 'Electronics',    sub: 'Phones and laptops',icon: Icon.phone,       fg: '#6d28d9', bg: '#f3e8ff' },
-  { key: 'Clothing',    label: 'Fashion',        sub: 'Clothes and shoes', icon: Icon.shirt,       fg: '#be185d', bg: '#fce7f3' },
-  { key: 'Property',    label: 'Property',       sub: 'Houses and land',   icon: Icon.houseFilled, fg: '#c2410c', bg: '#fff7ed' },
-  { key: 'Agriculture', label: 'Agriculture',    sub: 'Farm and produce',  icon: Icon.leaf,        fg: '#0f766e', bg: '#ecfdf5' },
-  { key: 'Services',    label: 'Services',       sub: 'Trusted experts',   icon: Icon.tools,       fg: '#475569', bg: '#f1f5f9', isServices: true },
+  { key: 'all',         label: 'All Categories', sub: 'Browse everything', icon: LayoutGrid, fg: '#1a7a4a', bg: '#e8f5ee', isAll: true },
+  { key: 'Vehicles',    label: 'Vehicles',       sub: 'Cars and bikes',    icon: Car,        fg: '#1d4ed8', bg: '#dbeafe' },
+  { key: 'Electronics', label: 'Electronics',    sub: 'Phones and laptops',icon: Smartphone, fg: '#7c3aed', bg: '#ede9fe' },
+  { key: 'Clothing',    label: 'Fashion',        sub: 'Clothes and shoes', icon: Shirt,      fg: '#be185d', bg: '#fce7f3' },
+  { key: 'Property',    label: 'Property',       sub: 'Houses and land',   icon: House,      fg: '#ea580c', bg: '#ffedd5' },
+  { key: 'Agriculture', label: 'Agriculture',    sub: 'Farm and produce',  icon: Sprout,     fg: '#16a34a', bg: '#dcfce7' },
+  { key: 'Services',    label: 'Services',       sub: 'Trusted experts',   icon: Wrench,     fg: '#475569', bg: '#f1f5f9', isServices: true },
 ]
 
 function CategoryGrid({ navigate, onCategoryChange }) {
   function handleClick(item) {
     if (item.isServices)  return navigate('/services')
-    if (item.isAll) return navigate('/listings')
-    navigate(`/listings?cat=${encodeURIComponent(item.key)}`)
+    if (item.isAll) return navigate('/search')
+    navigate(`/search?category=${encodeURIComponent(item.key)}`)
   }
 
   return (
@@ -1077,7 +1077,7 @@ function CategoryGrid({ navigate, onCategoryChange }) {
             <div className="soko-std-title" style={{ fontFamily:T.fontDisplay, fontSize:20, fontWeight:800, color:'#202124', letterSpacing:-0.3, lineHeight:1.2, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>Shop by Category</div>
             <div style={{ fontSize:13, color:'#5f6368', fontWeight:500, marginTop:4, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>Trusted categories for faster discovery</div>
           </div>
-          <button type="button" onClick={() => navigate('/categories')}
+          <button type="button" onClick={() => navigate('/search')}
             style={{ background:'none', border:'none', padding:0, fontSize:13, fontWeight:700, color:T.green, cursor:'pointer', fontFamily:'inherit', whiteSpace:'nowrap', display:'flex', alignItems:'center', gap:4 }}>
             View All <span style={{ fontSize:14, lineHeight:1 }}>→</span>
           </button>
@@ -1098,7 +1098,7 @@ function CategoryGrid({ navigate, onCategoryChange }) {
               boxSizing: 'border-box',
             }}>
               <div className="soko-cat-icon-wrap" style={{ width: 44, height: 44, borderRadius: 12, background: item.bg, color: item.fg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                {item.icon(19)}
+                <item.icon size={22} strokeWidth={2.2} aria-hidden />
               </div>
               <div style={{ textAlign: 'center', minWidth: 0, width: '100%' }}>
                 <div className="soko-cat-label" style={{ fontSize: 13, fontWeight: 700, color: T.gray900 }}>{item.label}</div>
@@ -1106,16 +1106,16 @@ function CategoryGrid({ navigate, onCategoryChange }) {
               </div>
             </button>
           ))}
-          <button onClick={() => navigate('/categories')} className="soko-cat-tile soko-cat-more" style={{
+          <button onClick={() => navigate('/search')} className="soko-cat-tile soko-cat-more" style={{
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8,
             background: '#ffffff', border: '1px solid #e8eaed', boxShadow: '0 1px 2px rgba(16,24,40,0.04), 0 4px 12px rgba(16,24,40,0.05)', cursor: 'pointer', padding: '18px 8px 16px',
             borderRadius: 16, transition: 'border-color .15s, box-shadow .15s, transform .15s',
             boxSizing: 'border-box',
           }}>
-            <div className="soko-cat-icon-wrap" style={{ width: 44, height: 44, borderRadius: 12, background: '#fff4d8', color: T.amberD, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              {Icon.layers(18)}
+            <div className="soko-cat-icon-wrap" style={{ width: 44, height: 44, borderRadius: 12, background: '#f1f3f4', color: '#6b7280', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Ellipsis size={22} strokeWidth={2.2} aria-hidden />
             </div>
-            <div className="soko-cat-label" style={{ fontSize: 13.5, fontWeight: 700, color: T.amberD }}>More</div>
+            <div className="soko-cat-label" style={{ fontSize: 13.5, fontWeight: 700, color: T.gray900 }}>More</div>
             <div className="soko-cat-sub" style={{ fontSize: 10.5, color: T.gray600 }}>View all</div>
           </button>
         </div>
