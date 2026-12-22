@@ -657,7 +657,10 @@ function GlobalStyles() {
       @media (max-width: 768px) {
         .cat-header-row {
           padding: 0 14px;
+          gap: 12px;
         }
+        .cat-header-row > div:first-child { flex: 1; min-width: 0; }
+        .cat-header-row > button { flex-shrink: 0; }
         .soko-cat-grid {
           display: flex !important;
           flex-direction: row !important;
@@ -2258,7 +2261,15 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
       <style>{`
           ${LOOKING_FOR_CARD_CSS}
           .lfr-grid { display:grid; grid-template-columns:1fr; gap:12px; padding:4px 0 16px; align-items:start; }
-          @media (min-width:768px) { .lfr-grid { grid-template-columns:repeat(2,1fr); gap:16px; } }
+          @media (min-width:768px) {
+            .lfr-grid { grid-template-columns:repeat(2,1fr); gap:16px; align-items:stretch; }
+            .lf-card--home { flex-direction: row; align-items: flex-start; gap: 12px; }
+            .lf-card--home .lf-card-media { width: 84px; height: 84px; }
+            .lf-card--home .lf-card-body { align-self: stretch; gap: 4px; }
+            .lf-card--home .lf-card-bottom { flex-direction: row; gap: 8px; margin: 0; margin-top: auto; }
+            .lf-card--home .lf-card-buyer { justify-content: flex-start; flex: 1; width: auto; }
+            .lf-card--home .lf-card-btn { width: auto; margin: 0; }
+          }
           @media (min-width:1100px) { .lfr-grid { grid-template-columns:repeat(4,1fr); gap:16px; } }
           .lf-post-card {
             width: 100%; box-sizing: border-box; padding: 12px 16px;
@@ -2282,7 +2293,6 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
           .lf-card-media.lf-skel-block { border-radius: 12px; }
           .lf-card-compact-icon.lf-skel-block { border-radius: 10px; }
           .lf-card-btn-skel { width: 100px; height: 44px; border-radius: 12px; flex-shrink: 0; }
-          @media (min-width:768px) { .lf-card-btn-skel { width: 100%; } }
           @media (min-width:1100px) { .soko-section-pad { padding-left: 24px !important; padding-right: 24px !important; } }
           .lf-home-head {
             display: flex; align-items: center; gap: 12px; flex-wrap: nowrap;
