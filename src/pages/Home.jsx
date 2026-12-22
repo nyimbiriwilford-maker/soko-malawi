@@ -2142,7 +2142,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
   }, [requests, LF_INITIAL_COUNT])
   const shown = ranked.length > 0 ? ranked.slice(0, displayCount) : latestOpenElsewhere
   const lfEmpty = !loading && shown.length === 0
-  const lfHasRequests = !loading && shown.length > 0
+  const lfShowHeaderPost = !loading && shown.length >= 4
 
   React.useEffect(() => {
     const ic = impressionCounts.current
@@ -2257,9 +2257,32 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
     }}>
       <style>{`
           ${LOOKING_FOR_CARD_CSS}
-          .lfr-grid { display:grid; grid-template-columns:1fr; gap:12px; padding:4px 0 16px; }
+          .lfr-grid { display:grid; grid-template-columns:1fr; gap:12px; padding:4px 0 16px; align-items:start; }
           @media (min-width:768px) { .lfr-grid { grid-template-columns:repeat(2,1fr); gap:16px; } }
           @media (min-width:1100px) { .lfr-grid { grid-template-columns:repeat(4,1fr); gap:16px; } }
+          .lf-post-card {
+            width: 100%; box-sizing: border-box; padding: 12px 16px;
+            border-radius: 16px; border: 1.5px dashed rgba(15,157,88,0.45);
+            background: #f8fcf9; color: #166534; cursor: pointer; font-family: inherit;
+            display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px;
+            transition: border-color 0.15s, background 0.15s;
+          }
+          .lf-post-card:hover { border-color: #0F9D58; background: #eef9f2; }
+          .lf-post-card-icon {
+            width: 36px; height: 36px; border-radius: 50%; background: #e8f5ee; color: #0F9D58;
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+          }
+          .lf-post-card-label { font-size: 13px; font-weight: 700; line-height: 1.2; }
+          @media (min-width:768px) {
+            .lf-post-card {
+              align-self: stretch; flex-direction: column; gap: 8px; padding: 18px 12px;
+            }
+          }
+          .lf-skel-card { cursor: default; }
+          .lf-card-media.lf-skel-block { border-radius: 12px; }
+          .lf-card-compact-icon.lf-skel-block { border-radius: 10px; }
+          .lf-card-btn-skel { width: 100px; height: 44px; border-radius: 12px; flex-shrink: 0; }
+          @media (min-width:768px) { .lf-card-btn-skel { width: 100%; } }
           @media (min-width:1100px) { .soko-section-pad { padding-left: 24px !important; padding-right: 24px !important; } }
           .lf-home-head {
             display: flex; align-items: center; gap: 12px; flex-wrap: nowrap;
@@ -2275,7 +2298,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
             display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0;
           }
           .lf-home-seeall {
-            display: none; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px;
+            display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px;
             background: none; border: none; color: #0F9D58; font-size: 14px; font-weight: 700;
             cursor: pointer; font-family: inherit; white-space: nowrap;
           }
@@ -2289,7 +2312,6 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
           .lf-home-postbtn:active { opacity: 0.6; }
           .lf-home-postlabel { display: none; }
           @media (min-width: 768px) {
-            .lf-home-seeall { display: inline-flex; }
             .lf-home-postbtn { width: auto; height: 44px; border-radius: 999px; padding: 0 16px; gap: 6px; background: #0F9D58; border: 1.5px solid #0F9D58; color: #fff; box-shadow: 0 3px 10px rgba(22,101,52,0.25); }
             .lf-home-postlabel { display: inline; }
           }
@@ -2321,10 +2343,10 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
             .lf-post-label { display: inline; }
           }
          .lf-section { padding-top: 0 !important; padding-bottom: 16px !important; }
-         .lf-spacing-browse, .lf-spacing-nobrowse { margin-top: 16px; }
+         .lf-spacing-browse, .lf-spacing-nobrowse { margin-top: 8px; }
          @media (min-width: 768px) {
            .lf-section { padding-bottom: 24px !important; }
-           .lf-spacing-browse, .lf-spacing-nobrowse { margin-top: 24px; }
+           .lf-spacing-browse, .lf-spacing-nobrowse { margin-top: 12px; }
          }
          .lf-empty-card {
            width: 100%; box-sizing: border-box; margin: 0;
@@ -2399,7 +2421,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
               <button type="button" className="lf-home-seeall" onClick={() => navigate('/looking-for')}>
                 See all <ArrowRight size={14} />
               </button>
-              {lfHasRequests && (
+              {lfShowHeaderPost && (
                 <button type="button" className="lf-home-postbtn" onClick={() => openComposer()} aria-label="Post Request">
                   <Plus size={28} strokeWidth={2.5} />
                   <span className="lf-home-postlabel">Post Request</span>
@@ -2411,46 +2433,38 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
 
         {/* ─── Cards ─── */}
         {loading ? (
-          <div className="lf-empty-card lf-empty-skel" aria-busy="true" aria-live="polite">
+          <div className="lfr-grid" aria-busy="true" aria-live="polite">
             <span className="sk-sr-only">Loading requests</span>
-            <div className="lf-empty-main">
-              <div className="lf-empty-icon lf-skel-block" aria-hidden="true" />
-              <div className="lf-empty-copy">
-                <div className="lf-empty-skel-lines">
-                  <div className="lf-skel-block" style={{ width: 170, height: 20 }} />
-                  <div className="lf-skel-block" style={{ width: 210, height: 18 }} />
+            {Array.from({ length: LF_INITIAL_COUNT }).map((_, i) => {
+              const withPhoto = i < Math.ceil(LF_INITIAL_COUNT / 2)
+              return (
+                <div
+                  key={i}
+                  className={`lf-card lf-card--home lf-skel-card${withPhoto ? '' : ' lf-card--compact'}`}
+                  aria-hidden="true"
+                >
+                  {withPhoto && <div className="lf-card-media lf-skel-block" />}
+                  <div className="lf-card-body">
+                    {withPhoto ? (
+                      <div className="lf-skel-block" style={{ width: '78%', height: 19 }} />
+                    ) : (
+                      <div className="lf-card-compact-head">
+                        <div className="lf-card-compact-icon lf-skel-block" />
+                        <div className="lf-skel-block" style={{ width: '72%', height: 19 }} />
+                      </div>
+                    )}
+                    <div className="lf-skel-block" style={{ width: '46%', height: 19 }} />
+                    <div className="lf-skel-block" style={{ width: '64%', height: 15 }} />
+                    <div className="lf-card-bottom">
+                      <div className="lf-card-buyer">
+                        <div className="lf-skel-block" style={{ width: 64, height: 18 }} />
+                      </div>
+                      <div className="lf-skel-block lf-card-btn-skel" />
+                    </div>
+                  </div>
                 </div>
-                <div className="lf-empty-chips lf-empty-chips-desktop">
-                  {['Phone', 'House to rent', 'Car', 'Furniture'].map(chip => (
-                    <button
-                      key={chip}
-                      type="button"
-                      tabIndex={-1}
-                      aria-hidden="true"
-                      className="lf-empty-chip lf-skel-block lf-empty-chip-skel"
-                    >
-                      <span style={{ visibility: 'hidden' }}>{chip}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="lf-empty-actions">
-              <div className="lf-skel-block lf-empty-post-skel" />
-              <div className="lf-empty-chips lf-empty-chips-mobile">
-                {['Phone', 'House to rent', 'Car', 'Furniture'].map(chip => (
-                  <button
-                    key={chip}
-                    type="button"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    className="lf-empty-chip lf-skel-block lf-empty-chip-skel"
-                  >
-                    <span style={{ visibility: 'hidden' }}>{chip}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+              )
+            })}
           </div>
         ) : shown.length > 0 ? (
            <div className="lfr-grid">
@@ -2459,10 +2473,19 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
                     key={r.id}
                     req={r}
                     user={user}
+                    homeVariant
                     onViewDetails={(req) => navigate(`/looking-for?request=${req.id}`)}
                     onOffer={onOffer}
                   />
                ))}
+               {shown.length < 4 && (
+                  <button type="button" className="lf-post-card" onClick={() => openComposer()}>
+                    <span className="lf-post-card-icon" aria-hidden="true">
+                      <Plus size={18} strokeWidth={2.5} />
+                    </span>
+                    <span className="lf-post-card-label">Post a request</span>
+                  </button>
+               )}
              </div>
         ) : (
           <div className="lf-empty-card">
@@ -2506,20 +2529,6 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
             </div>
           </div>
         )}
-        {/* See all requests */}
-        {lfHasRequests && (
-          <div style={{ textAlign:'center', marginTop:12 }}>
-            <button type="button" onClick={() => navigate('/looking-for')} style={{
-              display:'inline-flex', alignItems:'center', justifyContent:'center', gap:6,
-              height:44, padding:'0 24px', margin:'0 auto',
-              fontSize:14, fontWeight:700, color:'#0F9D58', cursor:'pointer', fontFamily:'inherit',
-              background:'transparent', border:'1.5px solid #0F9D58', borderRadius:12,
-            }}>
-              See all requests <ArrowRight size={14} />
-            </button>
-          </div>
-        )}
-
       </div>
 
       {/* ─── Premium Image Gallery ─── */}

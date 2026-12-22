@@ -1,6 +1,7 @@
 /**
  * Shared Looking For request card — used on Looking For page + Home section.
  */
+import { Car, Smartphone, Shirt, House, Sprout, Wrench, LayoutGrid, Ellipsis, BadgeCheck } from 'lucide-react'
 import { Icon } from './Icons'
 import { URGENCY_OPTIONS, CAT_EMOJI } from '../../constants/lookingFor'
 import { timeAgo, fmtMWK } from '../../utils/lookingFor'
@@ -15,6 +16,18 @@ const C = {
   amber: '#92400e',
   amberBg: '#fef3c7',
   blue: '#1A73E8',
+}
+
+const HOME_CATEGORY_VISUAL = {
+  All:                { Icon: LayoutGrid, fg: '#1a7a4a', bg: '#e8f5ee' },
+  Vehicles:           { Icon: Car,        fg: '#1d4ed8', bg: '#dbeafe' },
+  Electronics:        { Icon: Smartphone, fg: '#7c3aed', bg: '#ede9fe' },
+  Fashion:            { Icon: Shirt,      fg: '#be185d', bg: '#fce7f3' },
+  Clothing:           { Icon: Shirt,      fg: '#be185d', bg: '#fce7f3' },
+  Property:           { Icon: House,      fg: '#ea580c', bg: '#ffedd5' },
+  Agriculture:        { Icon: Sprout,     fg: '#16a34a', bg: '#dcfce7' },
+  Services:           { Icon: Wrench,     fg: '#475569', bg: '#f1f5f9' },
+  Other:              { Icon: Ellipsis,   fg: '#64748b', bg: '#f8fafc' },
 }
 
 /** CSS for .lf-card* — inject once via <style>{LOOKING_FOR_CARD_CSS}</style> */
@@ -94,6 +107,7 @@ export const LOOKING_FOR_CARD_CSS = `
     display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;
     font-size: 12px; color: ${C.textSub};
   }
+  .lf-card-buyer-name-wrap { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
   .lf-card-buyer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 96px; font-weight: 600; }
   .lf-card-tick { display: inline-flex; flex-shrink: 0; }
   .lf-card-msg {
@@ -111,6 +125,15 @@ export const LOOKING_FOR_CARD_CSS = `
   .lf-card-btn.is-done {
     background: ${C.border}; color: ${C.textSub};
   }
+  .lf-card-compact-head {
+    display: flex; align-items: center; gap: 10px; min-width: 0;
+  }
+  .lf-card-compact-icon {
+    width: 32px; height: 32px; border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .lf-card-compact-head .lf-card-title { flex: 1; min-width: 0; }
   /* Tablet + laptop: vertical layout */
   @media (min-width: 768px) {
     .lf-card {
@@ -160,11 +183,14 @@ export default function LookingForRequestCard({
   onDelete,
   onViewDetails,
   compactCta = false,
+  homeVariant = false,
 }) {
   const isOwn = user?.id && req.user_id === user.id
   const urgOpt = (URGENCY_OPTIONS || []).find(u => u.value === req.urgency)
   const showUrgency = !!(urgOpt && req.urgency !== 'flexible')
-  const budget = req.budget ? fmtMWK(req.budget) : 'Negotiable'
+  const budget = req.budget
+    ? (homeVariant ? `MK ${Number(req.budget).toLocaleString()}` : fmtMWK(req.budget))
+    : 'Negotiable'
   const lookingAreas = (req.cities?.length ? req.cities : []).filter(Boolean)
   const firstCity = lookingAreas.length ? lookingAreas[0] : (req.city || 'Remote')
   const moreCount = Math.max(0, lookingAreas.length - 1)
@@ -176,10 +202,23 @@ export default function LookingForRequestCard({
   const offersCount = req.offer_count || 0
   const catEmoji = (CAT_EMOJI && CAT_EMOJI[req.category]) || '📋'
   const hasPhoto = !!req.image_url
+  const homeCompact = homeVariant && !hasPhoto
+  const catVisual = HOME_CATEGORY_VISUAL[req.category] || HOME_CATEGORY_VISUAL.Other
+  const CatIcon = catVisual.Icon
+  const titleNode = (
+    <h3 className="lf-card-title" title={req.title || ''}>
+      {req.title || 'Untitled request'}
+    </h3>
+  )
+  const offerClick = (e) => {
+    e.stopPropagation(); e.preventDefault()
+    if (onOffer) onOffer(req)
+    else onViewDetails?.(req)
+  }
 
   return (
     <article
-      className={`lf-card${isNearYou ? ' is-near' : ''}${carousel ? ' is-carousel' : ''}`}
+      className={`lf-card${homeVariant ? ' lf-card--home' : ''}${homeCompact ? ' lf-card--compact' : ''}${isNearYou ? ' is-near' : ''}${carousel ? ' is-carousel' : ''}`}
       role="link"
       tabIndex={0}
       onClick={() => onViewDetails?.(req) }
@@ -190,17 +229,28 @@ export default function LookingForRequestCard({
         }
       }}
     >
-      <div className="lf-card-media">
-        {hasPhoto
-          ? <img src={req.image_url} alt="" className="lf-card-img" loading="lazy" />
-          : <div className="lf-card-media-empty">{catEmoji}</div>}
-        {showUrgency && <span className="lf-card-urgent">{urgOpt?.label || 'Urgent'}</span>}
-      </div>
+      {(hasPhoto || !homeVariant) && (
+        <div className="lf-card-media">
+          {hasPhoto
+            ? <img src={req.image_url} alt="" className="lf-card-img" loading="lazy" />
+            : <div className="lf-card-media-empty">{catEmoji}</div>}
+          {showUrgency && <span className="lf-card-urgent">{urgOpt?.label || 'Urgent'}</span>}
+        </div>
+      )}
 
       <div className="lf-card-body">
-        <h3 className="lf-card-title" title={req.title || ''}>
-          {req.title || 'Untitled request'}
-        </h3>
+        {homeCompact ? (
+          <div className="lf-card-compact-head">
+            <span
+              className="lf-card-compact-icon"
+              style={{ background: catVisual.bg, color: catVisual.fg }}
+              aria-hidden="true"
+            >
+              <CatIcon size={16} strokeWidth={2.2} />
+            </span>
+            {titleNode}
+          </div>
+        ) : titleNode}
 
         <div className="lf-card-budget-row">
           <span className="lf-card-budget">{budget}</span>
@@ -212,25 +262,39 @@ export default function LookingForRequestCard({
             {Icon.pin(11, C.textSub)}
             {firstCity}
           </span>
-          {moreCount > 0 && <span className="lf-card-chip-more">+{moreCount}</span>}
+          {moreCount > 0 && <span className="lf-card-chip-more">{homeVariant ? `+${moreCount} more` : `+${moreCount}`}</span>}
           <span className="lf-card-meta-dot">·</span>
           <span>{daysAgo}</span>
         </div>
 
         <div className="lf-card-bottom">
           <div className="lf-card-buyer">
-            <span className="lf-card-buyer-name">{buyerName}</span>
-            {isVerified && (
-              <span className="lf-card-tick" style={{ color: C.blue }}>
-                {Icon.check(12, C.blue)}
+            <span className="lf-card-buyer-name-wrap">
+              <span className="lf-card-buyer-name">{buyerName}</span>
+              {isVerified && (
+                <span className="lf-card-tick">
+                  <BadgeCheck size={18} fill="#1d9bf0" stroke="white" title="Verified" />
+                </span>
+              )}
+            </span>
+            {isOwn && (
+              <span className="lf-card-msg">
+                {Icon.message(12, C.textSub)}
+                {offersCount}
               </span>
             )}
-            <span className="lf-card-msg">
-              {Icon.message(12, C.textSub)}
-              {offersCount}
-            </span>
           </div>
-          {isOwn && onFulfill ? (
+          {homeVariant ? (
+            isOwn ? null : (
+              <button
+                type="button"
+                className={`lf-card-btn${req.user_has_offered ? ' is-done' : ''}`}
+                onClick={offerClick}
+              >
+                {req.user_has_offered ? 'Offered' : 'I have this'}
+              </button>
+            )
+          ) : isOwn && onFulfill ? (
             <button
               type="button"
               className="lf-card-btn is-done"
@@ -242,7 +306,7 @@ export default function LookingForRequestCard({
             <button
               type="button"
               className={`lf-card-btn${req.user_has_offered ? ' is-done' : ''}`}
-              onClick={e => { e.stopPropagation(); e.preventDefault(); (onOffer ? onOffer(req) : onViewDetails?.(req)) }}
+              onClick={offerClick}
             >
               {req.user_has_offered ? 'Offered' : 'Make offer'}
             </button>
