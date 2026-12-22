@@ -940,6 +940,14 @@ function GlobalStyles() {
           margin: 0 !important;
         }
       }
+      @media (min-width: 768px) {
+        .soko-cat-section { padding: 0 24px 0 !important; }
+        .cat-header-row { padding: 0 !important; }
+        .soko-cat-grid { padding: 8px 0 16px !important; }
+      }
+      @media (min-width: 1024px) {
+        .soko-cat-grid { grid-template-columns: repeat(8, minmax(0, 1fr)) !important; }
+      }
       @media (max-width: 380px) {
         .soko-listings-grid {
           gap: 8px !important;
@@ -2134,6 +2142,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
   }, [requests, LF_INITIAL_COUNT])
   const shown = ranked.length > 0 ? ranked.slice(0, displayCount) : latestOpenElsewhere
   const lfEmpty = !loading && shown.length === 0
+  const lfHasRequests = !loading && shown.length > 0
 
   React.useEffect(() => {
     const ic = impressionCounts.current
@@ -2311,17 +2320,68 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
             .lf-post-btn { width: auto; height: 44px; border-radius: 999px; padding: 0 16px; gap: 6px; margin-left: auto; }
             .lf-post-label { display: inline; }
           }
-         .lf-section { padding-top: 0 !important; }
-         .lf-spacing-browse { margin-top: 32px; }
-         @media (min-width: 768px) { .lf-spacing-browse { margin-top: 40px; } }
-         @media (min-width: 1100px) { .lf-spacing-browse { margin-top: 48px; } }
-         .lf-spacing-nobrowse { margin-top: 40px; }
-         @media (min-width: 768px) { .lf-spacing-nobrowse { margin-top: 48px; } }
-         @media (min-width: 1100px) { .lf-spacing-nobrowse { margin-top: 56px; } }
-         .lf-empty-card { max-width: 560px; margin: 0 auto; box-sizing: border-box; }
-         @media (min-width: 768px) { .lf-empty-card { max-height: 260px; } }
-         .lf-empty-chip { display:inline-flex; align-items:center; border-radius:999px; padding:5px 10px; font-size:11.5px; font-weight:600; color:#475569; background:#f8f9fa; border:1px solid #e2e8f0; cursor:pointer; font-family:inherit; }
+         .lf-section { padding-top: 0 !important; padding-bottom: 16px !important; }
+         .lf-spacing-browse, .lf-spacing-nobrowse { margin-top: 16px; }
+         @media (min-width: 768px) {
+           .lf-section { padding-bottom: 24px !important; }
+           .lf-spacing-browse, .lf-spacing-nobrowse { margin-top: 24px; }
+         }
+         .lf-empty-card {
+           width: 100%; box-sizing: border-box; margin: 0;
+           display: flex; align-items: center; justify-content: space-between; gap: 24px;
+           min-height: 124px; padding: 20px 24px; border-radius: 16px;
+           background: #fff; border: 1px solid #f1f5f9;
+           box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+         }
+         .lf-empty-main { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1; }
+         .lf-empty-icon {
+           width: 44px; height: 44px; border-radius: 50%; background: #e8f5ee;
+           display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+         }
+         .lf-empty-icon.lf-skel-block { border-radius: 50%; }
+         .lf-empty-copy { min-width: 0; }
+         .lf-empty-title {
+           margin: 0 0 4px; font-family: Sora, system-ui, sans-serif; font-size: 16px;
+           font-weight: 800; color: #0f172a; line-height: 1.25;
+         }
+         .lf-empty-text { margin: 0; font-size: 13px; color: #64748b; font-weight: 500; line-height: 1.4; }
+         .lf-empty-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex-shrink: 0; }
+         .lf-empty-post {
+           display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+           min-height: 40px; border-radius: 999px; padding: 0 20px; box-sizing: border-box;
+           font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; white-space: nowrap;
+           background: #166534; border: 1.5px solid #166534; color: #fff;
+           box-shadow: 0 3px 12px rgba(22,101,52,0.3);
+         }
+         .lf-empty-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 100%; }
+         .lf-empty-chips-desktop { display: none; }
+         @media (min-width: 768px) {
+           .lf-empty-chips-desktop { display: flex; justify-content: flex-start; margin-top: 10px; }
+           .lf-empty-chips-mobile { display: none; }
+         }
+         .lf-empty-chip { display:inline-flex; align-items:center; border-radius:999px; padding:5px 10px; font-size:11.5px; font-weight:600; color:#475569; background:#f8f9fa; border:1px solid #e2e8f0; cursor:pointer; font-family:inherit; white-space:nowrap; flex:0 0 auto; }
          .lf-empty-chip:hover { border-color:#0F9D58; color:#0F9D58; background:#e8f5ee; }
+         .lf-skel-block { background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%); background-size:600px 100%; animation:lfrShimmer 1.4s infinite; border-radius:8px; }
+         .lf-empty-skel .lf-empty-copy { display: flex; flex-direction: column; gap: 0; }
+         .lf-empty-skel-lines { display: flex; flex-direction: column; gap: 4px; }
+         .lf-empty-skel .lf-empty-copy .lf-skel-block { max-width: 100%; }
+         .lf-empty-post-skel { width: 142px; height: 40px; border-radius: 999px; }
+         .lf-empty-chip-skel { border-color: #f1f5f9; pointer-events: none; }
+         .lf-empty-chip.lf-skel-block { border-radius: 999px; }
+         @media (max-width: 767px) {
+           .lf-empty-card { flex-direction: column; align-items: stretch; gap: 12px; min-height: 0; padding: 16px; }
+           .lf-empty-main { align-items: center; gap: 12px; }
+           .lf-empty-title { margin-bottom: 3px; font-size: 15px; }
+           .lf-empty-text { font-size: 12.5px; }
+           .lf-empty-actions { width: 100%; align-items: stretch; gap: 10px; }
+           .lf-empty-post { width: 100%; }
+           .lf-empty-chips {
+             flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto;
+             padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+           }
+           .lf-empty-chips::-webkit-scrollbar { display: none; }
+           .lf-empty-post-skel { width: 100%; }
+         }
          .lfr-skel { border-radius:20px; background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%); background-size:600px 100%; animation:lfrShimmer 1.4s infinite; border:1px solid #f1f5f9; }
          @keyframes lfrShimmer { 0%{background-position:600px 0} 100%{background-position:-600px 0} }
          @media (max-width:640px) {
@@ -2339,7 +2399,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
               <button type="button" className="lf-home-seeall" onClick={() => navigate('/looking-for')}>
                 See all <ArrowRight size={14} />
               </button>
-              {!lfEmpty && (
+              {lfHasRequests && (
                 <button type="button" className="lf-home-postbtn" onClick={() => openComposer()} aria-label="Post Request">
                   <Plus size={28} strokeWidth={2.5} />
                   <span className="lf-home-postlabel">Post Request</span>
@@ -2351,10 +2411,46 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
 
         {/* ─── Cards ─── */}
         {loading ? (
-          <div className="lfr-grid">
-            {[1,2,3,4,5,6,7,8].map(i => (
-              <div key={i} className="lfr-skel" style={{ aspectRatio:'1 / 1', minHeight:400 }} />
-            ))}
+          <div className="lf-empty-card lf-empty-skel" aria-busy="true" aria-live="polite">
+            <span className="sk-sr-only">Loading requests</span>
+            <div className="lf-empty-main">
+              <div className="lf-empty-icon lf-skel-block" aria-hidden="true" />
+              <div className="lf-empty-copy">
+                <div className="lf-empty-skel-lines">
+                  <div className="lf-skel-block" style={{ width: 170, height: 20 }} />
+                  <div className="lf-skel-block" style={{ width: 210, height: 18 }} />
+                </div>
+                <div className="lf-empty-chips lf-empty-chips-desktop">
+                  {['Phone', 'House to rent', 'Car', 'Furniture'].map(chip => (
+                    <button
+                      key={chip}
+                      type="button"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      className="lf-empty-chip lf-skel-block lf-empty-chip-skel"
+                    >
+                      <span style={{ visibility: 'hidden' }}>{chip}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="lf-empty-actions">
+              <div className="lf-skel-block lf-empty-post-skel" />
+              <div className="lf-empty-chips lf-empty-chips-mobile">
+                {['Phone', 'House to rent', 'Car', 'Furniture'].map(chip => (
+                  <button
+                    key={chip}
+                    type="button"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="lf-empty-chip lf-skel-block lf-empty-chip-skel"
+                  >
+                    <span style={{ visibility: 'hidden' }}>{chip}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         ) : shown.length > 0 ? (
            <div className="lfr-grid">
@@ -2369,46 +2465,49 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
                ))}
              </div>
         ) : (
-          <div className="lf-empty-card" style={{
-            textAlign:'center', padding:'22px 18px', borderRadius:20, background:'#fff',
-            border:'1px solid #f1f5f9', boxShadow:'0 1px 3px rgba(0,0,0,0.03)',
-          }}>
-            <div style={{
-              width:44, height:44, borderRadius:'50%', background:'#e8f5ee',
-              display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 10px',
-            }}>
-              <Search size={20} strokeWidth={2.4} color="#0F9D58" aria-hidden="true" />
+          <div className="lf-empty-card">
+            <div className="lf-empty-main">
+              <div className="lf-empty-icon">
+                <Search size={20} strokeWidth={2.4} color="#0F9D58" aria-hidden="true" />
+              </div>
+              <div className="lf-empty-copy">
+                <h3 className="lf-empty-title">What are you looking for?</h3>
+                <p className="lf-empty-text">Post a request and let sellers come to you.</p>
+                <div className="lf-empty-chips lf-empty-chips-desktop">
+                  {['Phone', 'House to rent', 'Car', 'Furniture'].map(chip => (
+                    <button
+                      key={chip}
+                      type="button"
+                      className="lf-empty-chip"
+                      onClick={() => openComposer(chip)}
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-            <h3 style={{ margin:'0 0 4px', fontSize:16, fontWeight:800, color:'#0f172a', fontFamily:'Sora, system-ui, sans-serif' }}>
-              What are you looking for?
-            </h3>
-            <p style={{ margin:'0 0 14px', fontSize:13, color:'#64748b', fontWeight:500, lineHeight:1.4 }}>
-              Post a request and let sellers come to you.
-            </p>
-            <button type="button" onClick={() => openComposer()} style={{
-              display:'inline-flex', alignItems:'center', gap:6, borderRadius:999, padding:'10px 20px',
-              fontSize:13, fontWeight:700, cursor:'pointer', fontFamily:'inherit',
-              background:'#166534', border:'1.5px solid #166534', color:'#fff',
-              boxShadow:'0 3px 12px rgba(22,101,52,0.3)',
-            }}>
-              <Plus size={14} strokeWidth={3} /> Post a request
-            </button>
-            <div style={{ display:'flex', flexWrap:'wrap', justifyContent:'center', gap:6, marginTop:10 }}>
-              {['Phone', 'House to rent', 'Car', 'Furniture'].map(chip => (
-                <button
-                  key={chip}
-                  type="button"
-                  className="lf-empty-chip"
-                  onClick={() => openComposer(chip)}
-                >
-                  {chip}
-                </button>
-              ))}
+            <div className="lf-empty-actions">
+              <button type="button" className="lf-empty-post" onClick={() => openComposer()}>
+                <Plus size={14} strokeWidth={3} /> Post a request
+              </button>
+              <div className="lf-empty-chips lf-empty-chips-mobile">
+                {['Phone', 'House to rent', 'Car', 'Furniture'].map(chip => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className="lf-empty-chip"
+                    onClick={() => openComposer(chip)}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
         {/* See all requests */}
-        {!lfEmpty && (
+        {lfHasRequests && (
           <div style={{ textAlign:'center', marginTop:12 }}>
             <button type="button" onClick={() => navigate('/looking-for')} style={{
               display:'inline-flex', alignItems:'center', justifyContent:'center', gap:6,
@@ -4231,20 +4330,20 @@ function HeroBanner({ navigate, onSearch, onNotify, slides: externalSlides }) {
         .hero-banner-wrap {
           padding: 0 14px !important;
           margin-top: 12px !important;
-          margin-bottom: 8px !important;
+          margin-bottom: 0 !important;
         }
         @media (min-width: 768px) {
           .hero-banner-wrap {
             padding: 0 14px !important;
             margin-top: 16px !important;
-            margin-bottom: 12px !important;
+            margin-bottom: 0 !important;
           }
         }
         @media (min-width: 1100px) {
           .hero-banner-wrap {
             padding: 0 24px !important;
             margin-top: 20px !important;
-            margin-bottom: 16px !important;
+            margin-bottom: 0 !important;
           }
         }
         .hero-inner {
@@ -4393,7 +4492,7 @@ function HeroBanner({ navigate, onSearch, onNotify, slides: externalSlides }) {
           .hero-dots { padding: 10px 0 0; }
           .hero-search { max-width: 100% !important; height: 56px; border-radius: 16px; }
           .hero-search-input { width: 100%; }
-          .hero-dots { padding: 14px 16px 20px; }
+          .hero-dots { padding: 10px 16px 0; }
         }
          @media (min-width: 768px) and (max-width: 1099px) {
            .hero-visual { height: 200px; border-radius: 16px; }
