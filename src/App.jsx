@@ -1,4 +1,3 @@
-/* global __BUILD_ID__ */
 import { useEffect, useLayoutEffect, useState, useRef, lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
@@ -168,74 +167,49 @@ function lazyRetry(factory) {
 }
 
 function VersionWatcher() {
-  const location = useLocation()
   const [updateAvailable, setUpdateAvailable] = useState(false)
-  const shownRef = useRef(false)
   const reloadedRef = useRef(false)
 
   useEffect(() => {
-    const BUILD_ID = __BUILD_ID__
+    if (!('serviceWorker' in navigator)) return
     let interval
-    const check = async () => {
+    const sync = async () => {
       try {
-        const res = await fetch('/version.json', { cache: 'no-store' })
-        if (!res.ok) return
-        const data = await res.json()
-        if (data?.buildId && data.buildId !== BUILD_ID && !shownRef.current) {
-          shownRef.current = true
-          setUpdateAvailable(true)
-        }
+        const reg = await navigator.serviceWorker.getRegistration()
+        setUpdateAvailable(!!reg?.waiting)
       } catch { /* ignore */ }
     }
-    check()
-    interval = setInterval(check, 5 * 60 * 1000)
-    const onFocus = () => check()
-    const onVis = () => { if (document.visibilityState === 'visible') check() }
+    const onSwUpdate = (e) => setUpdateAvailable(!!e?.detail?.waiting)
+    sync()
+    navigator.serviceWorker.ready.then(sync).catch(() => {})
+    window.addEventListener('soko-sw-update', onSwUpdate)
+    interval = setInterval(sync, 5 * 60 * 1000)
+    const onFocus = () => sync()
+    const onVis = () => { if (document.visibilityState === 'visible') sync() }
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onVis)
     return () => {
       clearInterval(interval)
+      window.removeEventListener('soko-sw-update', onSwUpdate)
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onVis)
     }
   }, [])
 
-  useEffect(() => {
-    if (!updateAvailable || reloadedRef.current) return
-    reloadedRef.current = true
-    // auto-reload on next route navigation
-  }, [location.pathname, updateAvailable])
-
-  // trigger reload on navigation
-  useEffect(() => {
-    if (!updateAvailable || !reloadedRef.current) return
-    // already handled by setting reloadedRef; reload now
-  }, [location.pathname])
-
-  // We need actual reload when navigating after update:
-  const prevPathRef = useRef(location.pathname)
-  useEffect(() => {
-    if (updateAvailable && location.pathname !== prevPathRef.current && !reloadedRef.current) {
-      reloadedRef.current = true
-      reloadAll()
-    }
-    prevPathRef.current = location.pathname
-  }, [location.pathname, updateAvailable])
-
   async function reloadAll() {
+    if (reloadedRef.current) return
     try {
       if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations()
-        await Promise.all(regs.map(r => r.unregister()))
+        const reg = await navigator.serviceWorker.getRegistration()
+        if (reg?.waiting) {
+          reloadedRef.current = true
+          window.__sokoSwReloadPending = true
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' })
+          return
+        }
       }
     } catch { /* ignore */ }
-    try {
-      if (window.caches) {
-        const keys = await caches.keys()
-        await Promise.all(keys.map(k => caches.delete(k)))
-      }
-    } catch { /* ignore */ }
-    try { sessionStorage.removeItem('chunk-reloaded') } catch { /* ignore */ }
+    reloadedRef.current = true
     window.location.reload()
   }
 

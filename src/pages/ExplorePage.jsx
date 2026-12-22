@@ -4,6 +4,7 @@
  * Matches the reference screenshot design exactly.
  */
 import { useNavigate } from 'react-router-dom'
+import { LayoutGrid, Car, Smartphone, Shirt, House, Sprout, Store, Ellipsis } from 'lucide-react'
 
 const GREEN  = '#1a7a4a'
 const GRAY50 = '#f8f9fa'
@@ -17,49 +18,14 @@ const Icon = {
       <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
     </svg>
   ),
-  allCats: (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={GREEN} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
-      <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
-    </svg>
-  ),
-  vehicles: (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5 17H3a1 1 0 0 1-1-1v-4l2-5h14l2 5v4a1 1 0 0 1-1 1h-2"/>
-      <circle cx="7.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="17.5" r="2.5"/>
-    </svg>
-  ),
-  electronics: (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
-    </svg>
-  ),
-  fashion: (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#be185d" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.57a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.57a2 2 0 0 0-1.34-2.23z"/>
-    </svg>
-  ),
-  property: (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ea580c" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m3 11 9-8 9 8"/><path d="M5 10v10a1 1 0 0 0 1 1h3v-6h6v6h3a1 1 0 0 0 1-1V10"/>
-    </svg>
-  ),
-  agriculture: (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 2a10 10 0 0 1 10 10c0 5.52-4.48 10-10 10S2 17.52 2 12"/>
-      <path d="M12 6v6l4 2"/>
-    </svg>
-  ),
-  shops: (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0891b2" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m2 7 4-4h12l4 4"/><path d="M3 7v13a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V7"/><path d="M16 11a4 4 0 0 1-8 0"/>
-    </svg>
-  ),
-  more: (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={GRAY600} strokeWidth="1.8" strokeLinecap="round">
-      <circle cx="5" cy="12" r="1.5" fill={GRAY600}/><circle cx="12" cy="12" r="1.5" fill={GRAY600}/><circle cx="19" cy="12" r="1.5" fill={GRAY600}/>
-    </svg>
-  ),
+  allCats: <LayoutGrid size={26} color={GREEN} strokeWidth={2.2} aria-hidden />,
+  vehicles: <Car size={26} color="#1d4ed8" strokeWidth={2.2} aria-hidden />,
+  electronics: <Smartphone size={26} color="#7c3aed" strokeWidth={2.2} aria-hidden />,
+  fashion: <Shirt size={26} color="#be185d" strokeWidth={2.2} aria-hidden />,
+  property: <House size={26} color="#ea580c" strokeWidth={2.2} aria-hidden />,
+  agriculture: <Sprout size={26} color="#16a34a" strokeWidth={2.2} aria-hidden />,
+  shops: <Store size={26} color="#0891b2" strokeWidth={2.2} aria-hidden />,
+  more: <Ellipsis size={26} color={GRAY600} strokeWidth={2.2} aria-hidden />,
   people: (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={GREEN} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
@@ -85,11 +51,11 @@ const Icon = {
 
 const CATS = [
   { label: 'All Categories',  icon: Icon.allCats,     bg: '#e8f5ee', path: '/search' },
-  { label: 'Vehicles',        icon: Icon.vehicles,    bg: '#dbeafe', path: '/search?cat=Vehicles' },
-  { label: 'Electronics',     icon: Icon.electronics, bg: '#ede9fe', path: '/search?cat=Electronics' },
-  { label: 'Fashion',         icon: Icon.fashion,     bg: '#fce7f3', path: '/search?cat=Clothing' },
-  { label: 'Property',        icon: Icon.property,    bg: '#ffedd5', path: '/search?cat=Property' },
-  { label: 'Agriculture',     icon: Icon.agriculture, bg: '#dcfce7', path: '/search?cat=Agriculture' },
+  { label: 'Vehicles',        icon: Icon.vehicles,    bg: '#dbeafe', path: '/search?category=Vehicles' },
+  { label: 'Electronics',     icon: Icon.electronics, bg: '#ede9fe', path: '/search?category=Electronics' },
+  { label: 'Fashion',         icon: Icon.fashion,     bg: '#fce7f3', path: '/search?category=Clothing' },
+  { label: 'Property',        icon: Icon.property,    bg: '#ffedd5', path: '/search?category=Property' },
+  { label: 'Agriculture',     icon: Icon.agriculture, bg: '#dcfce7', path: '/search?category=Agriculture' },
   { label: 'Shops',           icon: Icon.shops,       bg: '#cffafe', path: '/shops' },
   { label: 'More Categories', icon: Icon.more,        bg: GRAY100,   path: '/search' },
 ]

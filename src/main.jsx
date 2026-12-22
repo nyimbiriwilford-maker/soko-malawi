@@ -46,24 +46,33 @@ window.addEventListener('unhandledrejection', async (e) => {
 
 // Register the service worker only in production builds.
 if ('serviceWorker' in navigator) {
-  if (import.meta.env.PROD) {
+  if (import.meta.env.DEV) {
+    navigator.serviceWorker.getRegistrations()
+      .then(regs => Promise.all(regs.map(r => r.unregister())))
+      .catch(() => {})
+  } else {
     let refreshing = false
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (refreshing) return
+      if (refreshing || !window.__sokoSwReloadPending) return
       refreshing = true
+      window.__sokoSwReloadPending = false
       window.location.reload()
     })
+
+    const notifySwUpdate = (reg) => {
+      window.dispatchEvent(new CustomEvent('soko-sw-update', { detail: { waiting: !!reg?.waiting } }))
+    }
 
     window.addEventListener('load', async () => {
       try {
         const reg = await navigator.serviceWorker.register('/sw.js')
-        if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' })
+        notifySwUpdate(reg)
         reg.addEventListener('updatefound', () => {
           const nw = reg.installing
           if (!nw) return
           nw.addEventListener('statechange', () => {
-            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-              nw.postMessage({ type: 'SKIP_WAITING' })
+            if (nw.state === 'installed' || nw.state === 'activated' || nw.state === 'redundant') {
+              notifySwUpdate(reg)
             }
           })
         })
@@ -77,17 +86,9 @@ if ('serviceWorker' in navigator) {
       if (document.visibilityState !== 'visible') return
       try {
         const reg = await navigator.serviceWorker.getRegistration()
-        if (reg) await reg.update()
-      } catch { /* ignore */ }
-    })
-  } else {
-    window.addEventListener('load', async () => {
-      try {
-        const regs = await navigator.serviceWorker.getRegistrations()
-        await Promise.all(regs.map(r => r.unregister()))
-        if (window.caches?.keys) {
-          const keys = await caches.keys()
-          await Promise.all(keys.map(k => caches.delete(k)))
+        if (reg) {
+          await reg.update()
+          notifySwUpdate(reg)
         }
       } catch { /* ignore */ }
     })

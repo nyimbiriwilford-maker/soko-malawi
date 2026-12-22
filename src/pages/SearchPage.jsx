@@ -1574,7 +1574,7 @@ function FBListingCard({ listing, onClick }) {
         <div style={{ display:'flex', alignItems:'center', gap:4, fontSize:11.5, color:T.gray500, marginBottom: listing._distanceKm != null || views != null || chats != null ? 6 : 10 }}>
           <span style={{ display:'flex', color:T.gray500 }}>{Icon.pin(12)}</span>
           <span style={{ overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-            {[listing.district, listing.city].filter(Boolean).join(' "¢ ') || 'Malawi'}
+            {[listing.district, listing.city].filter(Boolean).join(' • ') || 'Malawi'}
           </span>
         </div>
 
@@ -1639,6 +1639,7 @@ export default function SearchPage() {
 const [searchParams, setSearchParams] = useSearchParams()
 const queryParam = searchParams.get('q') || ''
 const categoryParam = searchParams.get('category') || ''
+const categoryParamList = categoryParam ? categoryParam.split(',').filter(Boolean) : []
 const locationParam = searchParams.get('location') || ''
 
   const [search, setSearch]       = useState(queryParam)
@@ -1658,10 +1659,10 @@ const locationParam = searchParams.get('location') || ''
   const [page, setPage]             = useState(1)
 
   // -- Filter state (Marketplace tab only) --
-  const [checkedCats, setCheckedCats]   = useState(new Set())
+  const [checkedCats, setCheckedCats]   = useState(() => new Set(categoryParamList))
   const [priceMin, setPriceMin]         = useState('')
   const [priceMax, setPriceMax]         = useState('')
-  const [district, setDistrict]         = useState('All Districts')
+  const [district, setDistrict]         = useState(() => locationParam || 'All Districts')
   const [conditions, setConditions]     = useState(new Set())
   const [delivery, setDelivery]         = useState(new Set())
   const [verifiedOnly, setVerifiedOnly] = useState(false)
@@ -1682,11 +1683,12 @@ const locationParam = searchParams.get('location') || ''
   const liveRef                                 = useRef(null)
 
   // -- Applied (committed) filters - only change on "Apply" --
-  const [applied, setApplied] = useState({
-    cats: new Set(), priceMin:'', priceMax:'', district:'All Districts',
+  const [applied, setApplied] = useState(() => ({
+    cats: new Set(categoryParamList), priceMin:'', priceMax:'',
+    district: locationParam || 'All Districts',
     conditions: new Set(), delivery: new Set(), verifiedOnly: false,
     featuredOnly: false, nearMe: false, userCoords: null,
-  })
+  }))
   // Incrementing this guarantees the search useEffect re-fires even when
   // applied looks structurally identical (e.g. clearing already-empty filters)
   const [searchTick, setSearchTick] = useState(0)
@@ -1694,10 +1696,11 @@ const locationParam = searchParams.get('location') || ''
   /* Sync URL → search input */
   useEffect(() => { setSearch(queryParam) }, [queryParam])
 
-  /* Sync URL → category & location filters + auto-search */
+  /* Sync URL → category & location filters. */
+  const urlFiltersSynced = useRef(false)
   useEffect(() => {
-    if (!categoryParam && !locationParam) return
-    const newCats = categoryParam ? new Set([categoryParam]) : new Set()
+    if (!urlFiltersSynced.current) { urlFiltersSynced.current = true; return }
+    const newCats = new Set(categoryParamList)
     setCheckedCats(newCats)
     setDistrict(locationParam || 'All Districts')
     const next = {
@@ -1710,7 +1713,6 @@ const locationParam = searchParams.get('location') || ''
     setApplied(next)
     setPage(1)
     setSearchTick(t => t + 1)
-    doSearch(activeTab, next, sortBy, 1)
   }, [categoryParam, locationParam])
 
   /* Auth */
@@ -1886,14 +1888,22 @@ const locationParam = searchParams.get('location') || ''
   async function searchListings(filters, currentSort, currentPage) {
     let query = supabase
       .from('listings')
-      .select('id, title, price, images, city, district, category, condition, featured, is_featured, featured_until, created_at, seller_id, shop_id, description, latitude, longitude, precise_location, contact_methods, whatsapp_number, call_number', { count: 'exact' })
+      .select('id, title, price, images, city, district, category, subcategory, condition, featured, is_featured, featured_until, created_at, seller_id, shop_id, description, latitude, longitude, precise_location, contact_methods, whatsapp_number, call_number', { count: 'exact' })
       .eq('status', 'published')
 
     // Only filter by title when there's an actual search term - an empty
     // query means "browse everything" (needed for Near Me / filter-only browsing)
     if (queryParam) query = query.ilike('title', `%${queryParam}%`)
 
-    if (filters.cats.size > 0) query = query.in('category', [...filters.cats])
+    if (filters.cats.size > 0) {
+      const topLevelKeys = new Set(CATEGORY_TREE.map(n => n.key))
+      const checkedTop = [...filters.cats].filter(k => topLevelKeys.has(k))
+      const checkedSub = [...filters.cats].filter(k => !topLevelKeys.has(k))
+      const orParts = []
+      if (checkedTop.length > 0) orParts.push(`category.in.(${checkedTop.join(',')})`)
+      if (checkedSub.length > 0) orParts.push(`subcategory.in.(${checkedSub.join(',')})`)
+      if (orParts.length > 0) query = query.or(orParts.join(','))
+    }
     if (filters.priceMin)      query = query.gte('price', Number(filters.priceMin))
     if (filters.priceMax)      query = query.lte('price', Number(filters.priceMax))
     if (filters.district && filters.district !== 'All Districts')
@@ -2065,12 +2075,16 @@ const locationParam = searchParams.get('location') || ''
   function handleKey(e) { if (e.key === 'Enter') handleSearchSubmit() }
 
   function toggleCat(key) {
-    setCheckedCats(prev => {
-      const next = new Set(prev)
-      next.has(key) ? next.delete(key) : next.add(key)
-      applyFiltersInstant({ cats: next })
-      return next
-    })
+    const next = new Set(checkedCats)
+    next.has(key) ? next.delete(key) : next.add(key)
+    setCheckedCats(next)
+    setSearchParams(prev => {
+      const params = new URLSearchParams(prev)
+      if (next.size > 0) params.set('category', [...next].join(','))
+      else params.delete('category')
+      return params
+    }, { replace: true })
+    applyFiltersInstant({ cats: next })
   }
 
   function toggleCondition(key) {
@@ -2110,6 +2124,14 @@ const locationParam = searchParams.get('location') || ''
     setFeaturedOnly(false)
     setNearMe(false)
     setPage(1)
+    if (searchParams.has('category') || searchParams.has('location')) {
+      setSearchParams(prev => {
+        const params = new URLSearchParams(prev)
+        params.delete('category')
+        params.delete('location')
+        return params
+      }, { replace: true })
+    }
     // Commit clean filters to state
     setApplied(EMPTY_FILTERS)
     // Bump tick so the useEffect always re-fires even if applied was already empty
