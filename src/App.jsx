@@ -3,9 +3,6 @@ import { useEffect, useLayoutEffect, useState, useRef, lazy, Suspense } from 're
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
 import BottomNav from './components/BottomNav'
-const StatusPage          = lazyRetry(() => import('./pages/StatusPage'))
-const StoryViewerPage     = lazyRetry(() => import('./pages/StoryViewerPage'))
-const SavedStatusesPage   = lazyRetry(() => import('./pages/SavedStatusesPage'))
 const LookingFor = lazyRetry(() => import('./pages/LookingFor/LookingFor'))
 
 // ── Eagerly loaded (needed immediately on first paint) ────
@@ -524,10 +521,10 @@ const [installPrompt, setInstallPrompt] = useState(null)
             <Route path="/services"                element={<Services />} />
             <Route path="/profile/:id"             element={authed ? <PublicProfile />  : <Navigate to="/login" />} />
             <Route path="/post/edit/:id"           element={authed ? <PostListing />    : <Navigate to="/login" />} />
-            <Route path="/status"          element={authed ? <StatusPage />        : <Navigate to="/login" />} />
-            <Route path="/status/:statusId" element={authed ? <StatusPage />       : <Navigate to="/login" />} />
-            <Route path="/story/:storyId"   element={authed ? <StoryViewerPage />   : <Navigate to="/login" />} />
-            <Route path="/saved-statuses"  element={authed ? <SavedStatusesPage /> : <Navigate to="/login" />} />
+            <Route path="/status" element={<Navigate to="/" replace />} />
+            <Route path="/status/:statusId" element={<Navigate to="/" replace />} />
+            <Route path="/story/:storyId" element={<Navigate to="/" replace />} />
+            <Route path="/saved-statuses" element={<Navigate to="/" replace />} />
             <Route path="/notifications"           element={authed ? <Notifications />  : <Navigate to="/login" />} />
             <Route path="/looking-for"             element={authed ? <LookingFor />     : <Navigate to="/login" />} />
             <Route path="/verify-payment"          element={<VerifyPayment />} />

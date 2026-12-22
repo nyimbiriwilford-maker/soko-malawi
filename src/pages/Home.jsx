@@ -30,7 +30,6 @@ import { supabase }              from '../lib/supabase'
 import useSearchAnimation        from '../hooks/useSearchAnimation'
 import { useUserLocation }       from '../hooks/useUserLocation'
 import { useNetwork }            from '../context/NetworkContext'
-import { fetchAllActiveStories } from '../hooks/useStatuses'
 import VerificationAttentionBanner from '../components/VerificationAttentionBanner'
 import SokoNav from '../components/SokoNav'
 import LookingForRequestCard, { LOOKING_FOR_CARD_CSS } from '../components/LookingFor/LookingForRequestCard'
@@ -58,8 +57,6 @@ import {
   FEATURED_PRICE_MWK,
 } from '../constants/featuredPricing'
 
-import HomeStatusSection from '../components/HomeStatusSection'
-import StatusUploadModal from '../components/StatusUploadModal'
 import FeaturedListingsRow, { FEATURED_POOL_SIZE } from '../components/FeaturedListings'
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -1254,7 +1251,6 @@ function FeaturedRevenueBanner({ navigate, user }) {
   const soon = [
     { icon: Ico.shop, label: 'Shops' },
     { icon: Ico.requests, label: 'Requests' },
-    { icon: Ico.stories, label: 'Stories' },
   ]
 
   const title = needsPost
@@ -1265,7 +1261,7 @@ function FeaturedRevenueBanner({ navigate, user }) {
     ? 'You have no active listings yet — post one, then feature it on the homepage'
     : (
       <>
-        Listings only for now · shops, requests & stories later
+        Listings only for now · shops & requests later
         {user && freeInfo.hasFree && !freeInfo.loading && (
           <span style={{ color: T.amberD, fontWeight: 700 }}>
             {' · '}{freeInfo.remaining} free left
@@ -4804,7 +4800,7 @@ function SellCtaBanner({ navigate }) {
 function SokoFooter({ navigate }) {
   const links = {
     'Marketplace': [['Buy Listings','/'],['Sell Now','/post'],['Categories','/'],['Shops','/shops'],['Looking For','/looking-for']],
-    'Work':        [['Services','/services'],['Stories','/status'],['Verification','/profile']],
+    'Work':        [['Services','/services'],['Verification','/profile']],
     'Company':     [['About SokoMW','/'],['Contact Us','/'],['Help Center','/']],
     'Legal':       [['Privacy Policy','/'],['Terms of Service','/'],['Safety Tips','/'],['Report Abuse','/']],
   }
@@ -4914,7 +4910,6 @@ export default function Home() {
   const [notifCount, setNotifCount] = useState(0)
   const [unreadChats, setUnreadChats] = useState(0)
   const [search, setSearch] = useState('')
-  const [showUpload, setShowUpload] = useState(false)
   const [notifyOpen, setNotifyOpen] = useState(false)
   const [notifyQuery, setNotifyQuery] = useState('')
   const [imageSearchBusy, setImageSearchBusy] = useState(false)
@@ -5048,13 +5043,7 @@ export default function Home() {
   }, [])
 
 
-  // ── Stories (compact LiveStoriesCard + viewer/upload) ─────
-  const [stories, setStories] = useState([])
-  const [storiesLoading, setStoriesLoading] = useState(true)
-  const [storiesError, setStoriesError] = useState(null)
   // Temporary testing flags: ?emptyStatus=1 / ?errorStatus=1
-  const forceEmptyStatus = new URLSearchParams(window.location.search).get('emptyStatus') === '1'
-  const forceErrorStatus = new URLSearchParams(window.location.search).get('errorStatus') === '1'
 
   // ── Animation / location (preserved) ──────────────────────
   const [isFocused, setIsFocused] = useState(false)
@@ -5072,32 +5061,6 @@ export default function Home() {
     loadListings()
     loadAuxSections()
   }, [activeDistrict])
-
-  // Stories: fetch + realtime subscription, same pattern HomeStatusRow uses
-  // internally — replicated here (rather than reused) because the compact
-  // LiveStoriesCard needs the raw story list, not HomeStatusRow's own
-  // internal state.
-  useEffect(() => {
-    if (!user?.id) { setStoriesLoading(false); return }
-    let ch
-    setStoriesLoading(true)
-    setStoriesError(null)
-    fetchAllActiveStories(user.id, 'All')
-      .then(data => { setStories(data); setStoriesLoading(false) })
-      .catch(err => { setStoriesError(err); setStoriesLoading(false) })
-
-    ch = supabase.channel(`home-live-stories-${user.id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'user_statuses' }, () => {
-        fetchAllActiveStories(user.id, 'All').then(setStories)
-      })
-      .subscribe()
-    return () => { if (ch) supabase.removeChannel(ch) }
-  }, [user?.id])
-
-  function handleCreateStory() {
-    if (!user) { navigate('/login'); return }
-    setShowUpload(true)
-  }
 
   /** Map completed stages → progress % (auth 28, listings 68, sections 100) */
   function bumpLoadProgress(flag) {
@@ -5565,22 +5528,9 @@ export default function Home() {
            <HeroBanner navigate={navigate} onSearch={handleSearch} onNotify={(q) => { setNotifyOpen(true); setNotifyQuery(q) }} />
          </BannerErrorBoundary>
 
-        {/* Statuses — right after the top banner */}
-         <div className={!storiesLoading ? 'soko-swap-in' : undefined} style={{ background: 'transparent', position: 'relative', zIndex: 0, margin: 0 }}>
-          <HomeStatusSection
-            navigate={navigate}
-            stories={forceEmptyStatus ? [] : stories}
-            loading={forceEmptyStatus || forceErrorStatus ? false : storiesLoading}
-            error={forceErrorStatus ? new Error('forced') : (forceEmptyStatus ? null : storiesError)}
-            onRetry={() => { setStoriesLoading(true); setStoriesError(null); fetchAllActiveStories(user.id, 'All').then(data => { setStories(data); setStoriesLoading(false) }).catch(err => { setStoriesError(err); setStoriesLoading(false) }) }}
-            onCreateStory={handleCreateStory}
-            currentUserId={user?.id}
-            currentUserProfile={user ? { avatar_url: user.avatar_url, full_name: user.full_name, is_verified: user.is_verified } : null}
-          />
-        </div>
       </div>
 
-      {/* — Statuses → Categories transition — */}
+      {/* — Hero → Categories transition — */}
       <div className="soko-settle soko-settle-d3">
         <CategoryGrid navigate={navigate} onCategoryChange={handleCategoryChange} />
       </div>
@@ -5666,18 +5616,6 @@ export default function Home() {
       {/* -- Notify Me modal -- */}
       {notifyOpen && (
         <NotifyMeModal query={notifyQuery} user={user} onClose={() => setNotifyOpen(false)} />
-      )}
-
-      {/* -- Post status modal -- */}
-      {showUpload && (
-        <StatusUploadModal
-          user={user}
-          onClose={() => setShowUpload(false)}
-          onSuccess={() => {
-            setShowUpload(false)
-            fetchAllActiveStories(user?.id, 'All').then(setStories)
-          }}
-        />
       )}
 
     </div>

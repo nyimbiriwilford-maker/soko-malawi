@@ -6,8 +6,6 @@ import VouchSection from '../components/VouchSection'
 import FollowButton from '../components/FollowButton'
 import FollowersManager from '../components/FollowersManager'
 import { useVouchData } from '../hooks/useVouchData'
-import { useStatuses } from '../hooks/useStatuses'
-import StoryViewer from '../components/StoryViewer'
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Public seller profile — premium white, mobile-first layout
@@ -98,39 +96,9 @@ export default function PublicProfile() {
   const [currentUserId, setCurrentUserId] = useState(null)
   const [shareToast, setShareToast] = useState('')
   const [showAllSold, setShowAllSold] = useState(false)
-  const [viewing, setViewing] = useState(null)
-  const [viewerStories, setViewerStories] = useState([])
-  const { statuses: sellerStatuses } = useStatuses(id)
-  const sellerStatus = sellerStatuses[0] || null
   const { trustScore, dealCount, loading: trustLoading } = useVouchData(id, currentUserId)
 
   useEffect(() => { load() }, [id])
-
-  const openSellerStatusGroup = useCallback((startIndex = 0) => {
-    if (!sellerStatuses.length) return
-    const group = sellerStatuses.map((s) => ({
-      ...s,
-      profiles: {
-        id: profile?.id || s.user_id,
-        full_name: profile?.full_name,
-        avatar_url: profile?.avatar_url,
-        city: profile?.city,
-      },
-    }))
-    if (currentUserId) {
-      group.forEach((s) => {
-        if (!s?.id) return
-        supabase.from('status_views')
-          .upsert(
-            { status_id: s.id, viewer_id: currentUserId },
-            { onConflict: 'status_id,viewer_id' },
-          )
-          .then(() => {}, () => {})
-      })
-    }
-    setViewerStories(group)
-    setViewing(startIndex)
-  }, [sellerStatuses, profile, currentUserId])
 
   async function load() {
     setLoading(true)
@@ -306,10 +274,6 @@ export default function PublicProfile() {
       { id: 'early', label: 'Early Adopter', hint: 'Joined early', unlocked: isEarlyAdopter },
     ].filter((a) => a.unlocked)
 
-    const statusFeed = sellerStatuses.length > 0
-      ? sellerStatuses
-      : (sellerStatus ? [sellerStatus] : [])
-
     return {
       status,
       isOwnProfile,
@@ -319,11 +283,10 @@ export default function PublicProfile() {
       sellerLevel,
       trustHighlights,
       unlockedAchievements,
-      statusFeed,
     }
   }, [
     profile, currentUserId, shop, dealCount, trustScore,
-    listings.length, followerCount, sellerStatuses, sellerStatus,
+    listings.length, followerCount,
   ])
 
   if (loading) {
@@ -353,7 +316,6 @@ export default function PublicProfile() {
     sellerLevel,
     trustHighlights,
     unlockedAchievements,
-    statusFeed,
   } = derived
   const levelStyle = LEVEL_STYLES[sellerLevel] || LEVEL_STYLES['New Seller']
   const sellerName = profile.full_name || 'Seller'
@@ -527,87 +489,6 @@ export default function PublicProfile() {
         </div>
       )}
 
-      {/* Seller Status (stories strip) */}
-      <div className="pp-section">
-        <div className="pp-ss-section-head">
-          <p className="pp-ss-section-title">Seller Status</p>
-          {statusFeed.length > 0 && (
-            <span className="pp-seller-status-live">
-              <span className="pp-seller-status-live-dot" aria-hidden="true" />
-              Live Now
-            </span>
-          )}
-        </div>
-
-        {statusFeed.length === 0 && !isOwnProfile ? (
-          <p className="pp-seller-status-empty">This seller hasn&apos;t shared a status yet.</p>
-        ) : (
-          <div className="pp-ss-strip-wrap">
-            <div className="pp-ss-strip">
-              {isOwnProfile && (
-                <button type="button" className="pp-ss-story-create" onClick={() => navigate('/status')}>
-                  <div className="pp-ss-story-create-top">
-                    {profile.avatar_url ? <img src={profile.avatar_url} alt="" /> : null}
-                  </div>
-                  <span className="pp-ss-story-create-plus" aria-hidden="true">+</span>
-                  <p className="pp-ss-story-create-label">Create story</p>
-                </button>
-              )}
-
-              {statusFeed.map((post, postIndex) => {
-                const mediaList = Array.isArray(post?.media_urls) ? post.media_urls.filter(Boolean) : []
-                const media = mediaList[0] || null
-                const video = media && isVideoUrl(media, post?.media_type)
-                const isText = post?.media_type === 'text' || (!media && post?.bg_color)
-                const caption = (post?.content || '').trim()
-                const label = statusFeed.length > 1
-                  ? (caption && caption.length <= 18 ? caption : firstName)
-                  : firstName
-
-                return (
-                  <button
-                    type="button"
-                    key={post.id || postIndex}
-                    className="pp-ss-story"
-                    onClick={() => openSellerStatusGroup(postIndex)}
-                  >
-                    {media ? (
-                      video
-                        ? <video className="pp-ss-story-bg" src={media} muted playsInline preload="metadata" />
-                        : <img className="pp-ss-story-bg" src={media} alt="" />
-                    ) : (
-                      <div
-                        className="pp-ss-story-bg pp-ss-story-bg--text"
-                        style={{ background: post?.bg_color || '#1e3a8a' }}
-                      >
-                        <span>{caption || 'Update'}</span>
-                      </div>
-                    )}
-                    <div className="pp-ss-story-shade" />
-                    <div className="pp-ss-story-ring">
-                      <div className="pp-ss-story-ring-inner">
-                        {profile.avatar_url
-                          ? <img src={profile.avatar_url} alt="" />
-                          : sellerInitial}
-                      </div>
-                    </div>
-                    <p className="pp-ss-story-name">
-                      {isText && !media ? (caption || label) : label}
-                    </p>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {statusFeed.length === 0 && isOwnProfile && (
-          <p className="pp-seller-status-empty" style={{ marginTop: 8 }}>
-            Share a status so buyers can see you&apos;re active.
-          </p>
-        )}
-      </div>
-
       {/* 5. Statistics */}
       <div className="pp-section">
         <div className="pp-stats-wrap">
@@ -755,15 +636,6 @@ export default function PublicProfile() {
             </button>
           )}
         </div>
-      )}
-
-      {viewing !== null && viewerStories.length > 0 && (
-        <StoryViewer
-          stories={viewerStories}
-          startIndex={viewing}
-          currentUserId={currentUserId}
-          onClose={() => setViewing(null)}
-        />
       )}
     </div>
   )

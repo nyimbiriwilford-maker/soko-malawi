@@ -144,27 +144,6 @@ export default function BottomNav() {
               <ChevronRight size={16} strokeWidth={2.2} className="sbn-post-chev" aria-hidden />
             </button>
 
-            <button
-              type="button"
-              role="menuitem"
-              className="sbn-post-item sbn-post-item-status"
-              onClick={() => {
-                setShowPostMenu(false)
-                navigate('/status?compose=1')
-              }}
-            >
-              <span className="sbn-status-ring" aria-hidden="true">
-                <span className="sbn-post-ic sbn-post-ic-status">
-                  <Clock size={20} strokeWidth={1.75} />
-                </span>
-              </span>
-              <span className="sbn-post-copy">
-                <strong>Status</strong>
-                <span>Share a quick update</span>
-              </span>
-              <ChevronRight size={16} strokeWidth={2.2} className="sbn-post-chev" aria-hidden />
-            </button>
-
           </div>
         </>
       )}

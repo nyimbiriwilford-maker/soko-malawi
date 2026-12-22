@@ -71,11 +71,6 @@ const Icon = {
       <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.1-3.1a5.5 5.5 0 0 1-7.3 7.3l-6.1 6.1a2.1 2.1 0 0 1-3-3l6.1-6.1a5.5 5.5 0 0 1 7.3-7.3l-3.1 3.1z"/>
     </svg>
   ),
-  stories: (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ea580c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-    </svg>
-  ),
   verify: (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0891b2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>
@@ -102,7 +97,6 @@ const CATS = [
 const PILLARS = [
   { icon: Icon.people,   iconBg: '#e8f5ee', label: 'People Looking For',    sub: 'Find requests and offer help',       path: '/looking-for' },
   { icon: Icon.services, iconBg: '#ede9fe', label: 'Services',              sub: 'Find and hire experts',              path: '/services' },
-  { icon: Icon.stories,  iconBg: '#ffedd5', label: 'Statuses (Stories)',    sub: 'Watch and share stories',            path: '/status' },
   { icon: Icon.verify,   iconBg: '#cffafe', label: 'Verification',          sub: 'Verify your account or business',    path: '/profile' },
 ]
 

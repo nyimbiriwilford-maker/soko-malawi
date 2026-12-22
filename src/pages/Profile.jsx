@@ -7,8 +7,6 @@ import { featureExistingListing } from '../lib/featureListing'
 import { featuredPriceLabel, FEATURED_DURATION_DAYS } from '../constants/featuredPricing'
 import VouchSection from '../components/VouchSection'
 import TrustBadge from '../components/TrustBadge'
-import StatusPicker from '../components/StatusPicker'
-import { useStatuses } from '../hooks/useStatuses'
 import { useVouchData } from '../hooks/useVouchData'
 import useProfileDashboard, {
   syncProfileCompletion,
@@ -863,7 +861,6 @@ export default function Profile() {
   const [mobileSectionMenuOpen, setMobileSectionMenuOpen] = useState(false)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
-  const [showStatusPicker, setShowStatusPicker] = useState(false)
   const [showVerify, setShowVerify] = useState(false)
   const [shareToast, setShareToast] = useState('')
   const [heroMoreOpen, setHeroMoreOpen] = useState(false)
@@ -1060,8 +1057,6 @@ export default function Profile() {
     setHeroMoreOpen(false)
     setTimeout(() => setShareToast(''), 2500)
   }
-  const { statuses: myStatuses } = useStatuses(user?.id)
-  const activeStatus = myStatuses[0] || null
   const {
     trustScore,
     dealCount,
@@ -2058,14 +2053,6 @@ export default function Profile() {
         onClick: () => navigate(`/post/edit/${activeListing[0].id}`),
       })
     }
-    if (!activeStatus) {
-      tips.push({
-        id: 'status',
-        text: 'Post availability so nearby buyers know you are free.',
-        cta: 'Go live',
-        onClick: () => setShowStatusPicker(true),
-      })
-    }
     if (tips.length === 0) {
       tips.push({
         id: 'good',
@@ -2080,7 +2067,6 @@ export default function Profile() {
     profile.is_verified,
     activeListing,
     featuredListings.length,
-    activeStatus,
   ])
 
   const invCategories = useMemo(() => {
@@ -2557,7 +2543,6 @@ export default function Profile() {
   const BUYING_ITEMS = [
     { id: 'chats', icon: 'messageCircle', label: 'Messages', sub: 'Buyer & seller chats', path: '/chats', accent: 'green', badgeKey: 'unread', onClick: () => navigate('/chats') },
     { id: 'lf', icon: 'search', label: 'Looking for', sub: 'Post what you need · get offers', path: '/looking-for', accent: 'amber', badgeKey: 'lookingFor', onClick: () => navigate('/looking-for') },
-    { id: 'saved', icon: 'heart', label: 'Saved items', sub: 'Statuses & items you bookmarked', path: '/saved-statuses', accent: 'blue', badgeKey: 'saved', onClick: () => navigate('/saved-statuses') },
     { id: 'shops', icon: 'store', label: 'Browse shops', sub: 'Local businesses & storefronts', path: '/shops', accent: 'green', onClick: () => navigate('/shops') },
     { id: 'services', icon: 'wrench', label: 'Services', sub: 'Hire or offer skilled help', path: '/services', accent: 'amber', onClick: () => navigate('/services') },
     { id: 'notif', icon: 'bell', label: 'Notifications', sub: 'Alerts, deals & updates', path: '/notifications', accent: 'red', badgeKey: 'notifs', onClick: () => navigate('/notifications') },
@@ -2577,7 +2562,6 @@ export default function Profile() {
   const buyerContinue = [
     { id: 'c-chats', icon: 'messageCircle', title: 'Continue chatting', sub: buyerStats.unread > 0 ? `${buyerStats.unread} unread message${buyerStats.unread === 1 ? '' : 's'}` : 'Pick up a conversation', onClick: () => navigate('/chats'), hot: (buyerStats.unread || 0) > 0 },
     { id: 'c-lf', icon: 'search', title: 'Your Looking for requests', sub: buyerStats.lookingFor > 0 ? `${buyerStats.lookingFor} active request${buyerStats.lookingFor === 1 ? '' : 's'}` : 'Post what you need', onClick: () => navigate('/looking-for'), hot: (buyerStats.lookingFor || 0) > 0 },
-    { id: 'c-saved', icon: 'heart', title: 'Saved for later', sub: buyerStats.saved > 0 ? `${buyerStats.saved} saved item${buyerStats.saved === 1 ? '' : 's'}` : 'Browse and save favourites', onClick: () => navigate('/saved-statuses'), hot: (buyerStats.saved || 0) > 0 },
     { id: 'c-shops', icon: 'store', title: 'Browse local shops', sub: 'Discover storefronts near you', onClick: () => navigate('/shops'), hot: false },
   ]
 
@@ -2597,14 +2581,6 @@ export default function Profile() {
       sub: shop ? shop.name : 'Business storefront',
       accent: 'amber',
       onClick: () => navigate(shopPath),
-    },
-    {
-      id: 'status',
-      icon: 'megaphone',
-      label: 'Post availability',
-      sub: activeStatus ? 'Live now — update' : "Let buyers know you're free",
-      accent: 'blue',
-      onClick: () => setShowStatusPicker(true),
     },
     {
       id: 'public',
@@ -3013,9 +2989,6 @@ export default function Profile() {
                     </button>
                     {heroMoreOpen && (
                       <div className="mp-hero-more-menu" role="menu">
-                        <button type="button" role="menuitem" onClick={() => { setHeroMoreOpen(false); setShowStatusPicker(true) }}>
-                          Post availability
-                        </button>
                         {!profile.is_verified && (
                           <button type="button" role="menuitem" onClick={() => { setHeroMoreOpen(false); setShowVerify(true) }}>
                             Get verified
@@ -3030,10 +3003,6 @@ export default function Profile() {
                 </div>
 
                 <div className="mp-hero-chips" aria-label="Marketplace shortcuts">
-                  <button type="button" className="mp-hchip" onClick={() => setShowStatusPicker(true)}>
-                    <span aria-hidden="true"><MpIcon name="megaphone" size={14} /></span>
-                    Availability
-                  </button>
                   {!profile.is_verified ? (
                     <button type="button" className="mp-hchip mp-hchip-blue" onClick={() => setShowVerify(true)}>
                       <span aria-hidden="true"><MpIcon name="shieldCheck" size={14} /></span>
@@ -3379,12 +3348,6 @@ export default function Profile() {
                 label={shop ? 'View shop' : 'Create shop'}
                 sub={shop ? shop.name : 'Business storefront'}
                 onClick={() => navigate(shopPath)}
-              />
-              <QuickActionCard
-                icon="megaphone"
-                label="Post availability"
-                sub={activeStatus ? 'Live now — update' : "Let buyers know you're free"}
-                onClick={() => setShowStatusPicker(true)}
               />
               <QuickActionCard
                 icon="eye"
@@ -4701,11 +4664,6 @@ export default function Profile() {
               ))
             ) : (
               <>
-                <button type="button" className="mp-buy-stat" onClick={() => navigate('/saved-statuses')}>
-                  <span className="mp-buy-stat-ic" aria-hidden="true"><MpIcon name="heart" size={18} /></span>
-                  <strong className="mp-buy-stat-n">{buyerStats.saved ?? '—'}</strong>
-                  <span className="mp-buy-stat-l">Saved items</span>
-                </button>
                 <button type="button" className="mp-buy-stat" onClick={() => navigate('/chats')}>
                   <span className="mp-buy-stat-ic" aria-hidden="true"><MpIcon name="messageCircle" size={18} /></span>
                   <strong className="mp-buy-stat-n">{buyerStats.unread ?? '—'}</strong>
@@ -5669,28 +5627,6 @@ export default function Profile() {
             )}
           </div>
 
-          {/* 4. Availability */}
-          <div className="mp-insights-card">
-            <div className="mp-insights-card-label">Availability</div>
-            {activeStatus ? (
-              <div className="mp-status-active mp-status-active-compact">
-                <div className="mp-status-body">
-                  <div className="mp-status-kicker">Live now</div>
-                  <div className="mp-status-text">{activeStatus.content}</div>
-                </div>
-                <button type="button" className="mp-btn-secondary mp-btn-sm" onClick={() => setShowStatusPicker(true)}>Update</button>
-              </div>
-            ) : (
-              <button type="button" className="mp-status-cta" onClick={() => setShowStatusPicker(true)}>
-                <span className="mp-status-cta-ic" aria-hidden="true">📢</span>
-                <span className="mp-status-cta-copy">
-                  <strong>Post availability</strong>
-                  <span>Let buyers know you&apos;re free</span>
-                </span>
-              </button>
-            )}
-          </div>
-
           {/* 5. Quick Actions */}
           <div className="mp-insights-card">
             <div className="mp-insights-card-label">Quick actions</div>
@@ -5987,18 +5923,6 @@ export default function Profile() {
               <button type="button" className="mp-btn-secondary" onClick={() => setDeleteConfirm(null)}>Cancel</button>
               <button type="button" className="mp-btn-danger" onClick={() => deleteListing(deleteConfirm)}>Delete</button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {showStatusPicker && (
-        <div className="mp-overlay bottom" onClick={() => setShowStatusPicker(false)}>
-          <div className="mp-sheet" onClick={e => e.stopPropagation()}>
-            <div className="mp-sheet-head">
-              <h3>Post a status</h3>
-              <button type="button" className="mp-sheet-close" onClick={() => setShowStatusPicker(false)}>✕</button>
-            </div>
-            <StatusPicker userId={user?.id} onDone={() => setShowStatusPicker(false)} />
           </div>
         </div>
       )}
