@@ -5530,6 +5530,27 @@ export default function Home() {
 
       </div>
 
+      {!isOffline && (
+        <div className={!sectionsLoading ? 'soko-swap-in' : undefined}>
+            <LookingForSection
+              navigate={navigate}
+              requests={requests}
+              loading={sectionsLoading}
+              userLat={userLat}
+              userLng={userLng}
+              activeDistrict={activeDistrict}
+              viewerLocation={homeGpsLocation}
+              user={user}
+              onOffer={(req) => makeOffer(req, { user, navigate, onOfferStarted: (r, isNew) => {
+                setRequests(prev => (prev || []).map(x =>
+                  x.id === r.id ? (isNew ? { ...x, offer_count: (x.offer_count || 0) + 1, user_has_offered: true } : { ...x, user_has_offered: true }) : x
+                ))
+              } })}
+              browseButtonVisible={latestHasMore}
+            />
+        </div>
+      )}
+
       {/* — Hero → Categories transition — */}
       <div className="soko-settle soko-settle-d3">
         <CategoryGrid navigate={navigate} onCategoryChange={handleCategoryChange} />
@@ -5579,27 +5600,6 @@ export default function Home() {
           excludeIds={featuredIdSet}
         />
       </div>
-
-      {!isOffline && (
-        <div className={!sectionsLoading ? 'soko-swap-in' : undefined}>
-            <LookingForSection
-              navigate={navigate}
-              requests={requests}
-              loading={sectionsLoading}
-              userLat={userLat}
-              userLng={userLng}
-              activeDistrict={activeDistrict}
-              viewerLocation={homeGpsLocation}
-              user={user}
-              onOffer={(req) => makeOffer(req, { user, navigate, onOfferStarted: (r, isNew) => {
-                setRequests(prev => (prev || []).map(x =>
-                  x.id === r.id ? (isNew ? { ...x, offer_count: (x.offer_count || 0) + 1, user_has_offered: true } : { ...x, user_has_offered: true }) : x
-                ))
-              } })}
-              browseButtonVisible={latestHasMore}
-            />
-        </div>
-      )}
 
       <div className={!sectionsLoading ? 'soko-swap-in' : undefined}>
         <ShopsJobsServicesRow navigate={navigate} shops={shops} services={services} loading={sectionsLoading} currentUser={user} onServiceClick={(svc) => navigate('/services/' + svc.id)} userLat={userLat} userLng={userLng} activeDistrict={activeDistrict} />
