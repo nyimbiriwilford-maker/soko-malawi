@@ -5726,9 +5726,6 @@ export default function Home() {
 
       {/* — Categories → Featured transition — */}
       <div className="soko-banner-featured-wrap">
-      <div className="soko-settle soko-settle-d3">
-        <FeaturedRevenueBanner navigate={navigate} user={user} />
-      </div>
 
       <style>{`
         .soko-featured-banner { margin-top: 8px !important; margin-bottom: 0 !important; }
