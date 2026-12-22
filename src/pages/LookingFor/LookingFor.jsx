@@ -146,7 +146,7 @@ const myAlertsRef = useRef([])
           loadAlerts(user.id)
         })
     })
-    if (location.state?.openComposer) handleOpenComposer()
+    if (location.state?.openComposer) handleOpenComposer(location.state.prefillTitle)
   }, [])
 
   useEffect(() => {
@@ -409,7 +409,10 @@ const myAlertsRef = useRef([])
   }, [user, viewerLocation, viewerCity, sortBy])
 
   /* ── composer open ── */
-  async function handleOpenComposer() {
+  async function handleOpenComposer(prefillTitle) {
+    if (typeof prefillTitle === 'string' && prefillTitle.trim()) {
+      setForm(f => ({ ...f, title: prefillTitle.trim() }))
+    }
     setComposerOpen(true)
     setDetectingCity(true)
     setGpsDetected(null)
