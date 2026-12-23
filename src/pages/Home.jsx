@@ -2260,17 +2260,17 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
     }}>
       <style>{`
           ${LOOKING_FOR_CARD_CSS}
-          .lfr-grid { display:grid; grid-template-columns:1fr; gap:12px; padding:4px 0 16px; align-items:start; }
+          .lfr-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:4px 0 16px; align-items:start; }
           @media (min-width:768px) {
-            .lfr-grid { grid-template-columns:repeat(2,1fr); gap:16px; align-items:stretch; }
+            .lfr-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:stretch; }
             .lf-card--home { flex-direction: row; align-items: flex-start; gap: 12px; }
             .lf-card--home .lf-card-media { width: 84px; height: 84px; }
             .lf-card--home .lf-card-body { align-self: stretch; gap: 4px; }
             .lf-card--home .lf-card-bottom { flex-direction: row; gap: 8px; margin: 0; margin-top: auto; }
-            .lf-card--home .lf-card-buyer { justify-content: flex-start; flex: 1; width: auto; }
+            .lf-card--home .lf-card-buyer { justify-content: flex-start; flex: 1 1 0; width: auto; }
             .lf-card--home .lf-card-btn { width: auto; margin: 0; }
           }
-          @media (min-width:1100px) { .lfr-grid { grid-template-columns:repeat(4,1fr); gap:16px; } }
+          @media (min-width:1100px) { .lfr-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; } }
           .lf-post-card {
             width: 100%; box-sizing: border-box; padding: 12px 16px;
             border-radius: 16px; border: 1.5px dashed rgba(15,157,88,0.45);
@@ -2292,7 +2292,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
           .lf-skel-card { cursor: default; }
           .lf-card-media.lf-skel-block { border-radius: 12px; }
           .lf-card-compact-icon.lf-skel-block { border-radius: 10px; }
-          .lf-card-btn-skel { width: 100px; height: 44px; border-radius: 12px; flex-shrink: 0; }
+          .lf-card-btn-skel { width: 100px; height: 44px; border-radius: 12px; flex-shrink: 0; max-width: 100%; }
           @media (min-width:1100px) { .soko-section-pad { padding-left: 24px !important; padding-right: 24px !important; } }
           .lf-home-head {
             display: flex; align-items: center; gap: 12px; flex-wrap: nowrap;
@@ -2467,7 +2467,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
                     <div className="lf-skel-block" style={{ width: '64%', height: 15 }} />
                     <div className="lf-card-bottom">
                       <div className="lf-card-buyer">
-                        <div className="lf-skel-block" style={{ width: 64, height: 18 }} />
+                        <div className="lf-skel-block" style={{ width: '100%', maxWidth: 64, height: 18 }} />
                       </div>
                       <div className="lf-skel-block lf-card-btn-skel" />
                     </div>
