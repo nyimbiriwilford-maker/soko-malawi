@@ -103,7 +103,7 @@ const myAlertsRef = useRef([])
   /* ── boot ── */
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) { navigate('/login'); return }
+      if (!user) { setDetectingViewer(false); return }
       // Keep select minimal — missing columns (e.g. district) cause 400 and hide profile data
       supabase.from('profiles').select('full_name,avatar_url,city').eq('id', user.id).maybeSingle()
         .then(async ({ data }) => {
@@ -128,13 +128,13 @@ const myAlertsRef = useRef([])
             .select('id,title,category,price,city').eq('seller_id', user.id).eq('status','active')
           setMyListings(listings || [])
           loadAlerts(user.id)
+          if (location.state?.openComposer) openComposerWith(location.state.prefillTitle)
         })
     })
-    if (location.state?.openComposer) handleOpenComposer(location.state.prefillTitle)
   }, [])
 
   useEffect(() => {
-    if (!detectingViewer && user) loadRequests()
+    if (!detectingViewer) loadRequests()
   }, [category, detectingViewer, viewerCity, viewerLocation, sortBy, budgetMin, budgetMax, locationFilter, district, search, headerSearch, user])
 
   // Open a request from the URL (?request=<id>) — used by Home cards
@@ -225,9 +225,12 @@ const myAlertsRef = useRef([])
         const cities = r.cities?.length > 0 ? r.cities : (r.city ? [r.city] : [])
         return cities.some(c => c.toLowerCase() === district.toLowerCase())
       })
-      const { data: myOffers } = await supabase.from('buyer_request_offers')
-        .select('request_id').eq('seller_id', user?.id ?? '')
-      const offeredIds = new Set((myOffers || []).map(o => o.request_id))
+      let offeredIds = new Set()
+      if (user?.id) {
+        const { data: myOffers } = await supabase.from('buyer_request_offers')
+          .select('request_id').eq('seller_id', user.id)
+        offeredIds = new Set((myOffers || []).map(o => o.request_id))
+      }
       const mapped = filtered.map(r => {
         // profiles FK can be object or array depending on join; only true is verified
         let profiles = r.profiles
@@ -393,12 +396,17 @@ const myAlertsRef = useRef([])
   }, [user, viewerLocation, viewerCity, sortBy])
 
   /* ── composer open ── */
-  function handleOpenComposer(prefillTitle) {
+  function openComposerWith(prefillTitle) {
     setComposerPrefill({
       title: typeof prefillTitle === 'string' ? prefillTitle.trim() : '',
       category: '',
     })
     setComposerOpen(true)
+  }
+
+  function handleOpenComposer(prefillTitle) {
+    if (!user) { navigate('/login'); return }
+    openComposerWith(prefillTitle)
   }
 
   /* ── send offer ── */

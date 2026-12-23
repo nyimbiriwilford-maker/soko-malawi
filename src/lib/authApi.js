@@ -2,7 +2,7 @@
  * SokoMw auth API — Supabase + OTP edge functions.
  * Security: allowlists, sanitized errors, no credential logging.
  */
-import { supabase, isSupabaseConfigured } from './supabase';
+import { supabase } from './supabase';
 import { validateEmail, validateStrongPassword } from '../utils/validation';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
@@ -260,24 +260,6 @@ export async function sendOtp(identifier, captchaToken = '', action = 'signup') 
   }
   if (isCaptchaRequired() && !captchaToken) {
     throw new Error('Please complete the security check.');
-  }
-
-  // Signup: reject already-registered emails before sending any code.
-  // profiles is anon-readable, so this works even if the edge function is stale.
-  if (action !== 'reset' && isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('email', id)
-        .limit(1);
-      if (!error && data && data.length > 0) {
-        throw new Error('An account already exists with this email. Please sign in instead.');
-      }
-    } catch (err) {
-      if (err?.message?.includes('already exists')) throw err;
-      // Ignore lookup failures — the edge function will enforce the rule server-side.
-    }
   }
 
   return callEdgeFunction('send-otp', {
