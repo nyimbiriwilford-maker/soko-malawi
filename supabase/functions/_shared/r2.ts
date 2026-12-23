@@ -6,12 +6,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const SAFE_SEGMENT_RE = /^[A-Za-z0-9._-]+$/
 
 const ALLOWED_ORIGINS = new Set([
+  'https://sokomw.com',
+  'https://www.sokomw.com',
   'https://soko-malawi.vercel.app',
   'http://localhost:5173',
-  'http://localhost:4173',
-  'http://127.0.0.1:5173',
-  'http://127.0.0.1:4173',
 ])
+
+const PREVIEW_ORIGIN_RE = /^https:\/\/soko-malawi-[a-z0-9-]+-nyimbiriwilford-8504s-projects\.vercel\.app$/
 
 export class HttpError extends Error {
   status: number
@@ -24,16 +25,15 @@ export class HttpError extends Error {
 
 export function corsHeaders(req: Request): Record<string, string> {
   const origin = req.headers.get('Origin') || ''
-  const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
-  const allowOrigin = ALLOWED_ORIGINS.has(origin) || isLocal
-    ? origin
-    : 'https://soko-malawi.vercel.app'
-  return {
-    'Access-Control-Allow-Origin': allowOrigin,
+  const headers: Record<string, string> = {
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',
   }
+  if (ALLOWED_ORIGINS.has(origin) || PREVIEW_ORIGIN_RE.test(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin
+  }
+  return headers
 }
 
 export function jsonResponse(
