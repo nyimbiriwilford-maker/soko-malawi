@@ -3,7 +3,6 @@
  * Fee, document types, payment methods come from verification_settings.
  */
 import { supabase } from './supabase'
-import { uploadToR2, getR2Url, deleteFromR2 } from './r2'
 
 /** Canonical pipeline statuses */
 export const VERIFICATION_STATUSES = Object.freeze({
@@ -568,8 +567,10 @@ export async function uploadVerificationDocument({
   const safeType = String(docType || 'other').replace(/[^a-z0-9_]/gi, '_')
   const path = `${userId}/${requestId || 'draft'}/${safeType}_${Date.now()}.${ext}`
 
-  const url = await uploadToR2(file, 'verification-docs/' + path)
-  if (!url) throw new Error('Upload failed')
+  const { error: uploadError } = await supabase.storage
+    .from('verification-docs')
+    .upload(path, file, { contentType: file.type || undefined, upsert: false })
+  if (uploadError) throw uploadError
 
   const row = {
     user_id: userId,
@@ -588,7 +589,7 @@ export async function uploadVerificationDocument({
     .single()
   if (error) {
     // cleanup storage on DB failure
-    try { await deleteFromR2('verification-docs/' + path) } catch { /* ignore */ }
+    try { await supabase.storage.from('verification-docs').remove([path]) } catch { /* ignore */ }
     throw error
   }
   return data
@@ -598,7 +599,7 @@ export async function deleteVerificationDocument(doc) {
   if (!doc?.id) return
   if (doc.storage_path) {
     try {
-      await deleteFromR2('verification-docs/' + doc.storage_path)
+      await supabase.storage.from('verification-docs').remove([doc.storage_path])
     } catch { /* ignore */ }
   }
   await supabase.from('verification_documents').delete().eq('id', doc.id)
@@ -1322,8 +1323,10 @@ export async function uploadPaymentReceipt({ userId, paymentId, file }) {
   if (!userId || !file || !paymentId) throw new Error('Missing receipt upload args')
   const ext = (file.name.split('.').pop() || 'jpg').toLowerCase()
   const path = `${userId}/payments/${paymentId}/receipt_${Date.now()}.${ext}`
-  const url = await uploadToR2(file, 'verification-docs/' + path)
-  if (!url) throw new Error('Upload failed')
+  const { error: uploadError } = await supabase.storage
+    .from('verification-docs')
+    .upload(path, file, { contentType: file.type || undefined, upsert: false })
+  if (uploadError) throw uploadError
   return { path, fileName: file.name }
 }
 
