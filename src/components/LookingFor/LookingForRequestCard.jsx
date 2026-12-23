@@ -45,6 +45,8 @@ export const LOOKING_FOR_CARD_CSS = `
     box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 12px rgba(0,0,0,0.04);
     transition: box-shadow 0.15s, transform 0.15s, border-color 0.15s;
     box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
   }
   .lf-card:active { transform: scale(0.98); background: #f8f9fa; }
   .lf-card-media {
@@ -71,13 +73,13 @@ export const LOOKING_FOR_CARD_CSS = `
     white-space: nowrap;
   }
   .lf-card-body {
-    flex: 1; min-width: 0;
+    flex: 1 1 0; min-width: 0;
     display: flex; flex-direction: column; gap: 4px;
   }
   .lf-card-title {
     font-size: 15px; font-weight: 700; color: ${C.text}; margin: 0; line-height: 1.3;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-    overflow: hidden; word-break: break-word;
+    overflow: hidden; word-break: break-word; max-width: 100%;
   }
   .lf-card-budget-row {
     display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
@@ -90,9 +92,9 @@ export const LOOKING_FOR_CARD_CSS = `
   }
   .lf-card-meta {
     display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-    font-size: 12px; color: ${C.textSub}; line-height: 1.3;
+    font-size: 12px; color: ${C.textSub}; line-height: 1.3; min-width: 0;
   }
-  .lf-card-meta-pin { display: inline-flex; align-items: center; gap: 3px; }
+  .lf-card-meta-pin { display: inline-flex; align-items: center; gap: 3px; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lf-card-chip-more {
     display: inline-flex; align-items: center;
     font-size: 11px; font-weight: 700; color: ${C.green};
@@ -101,14 +103,14 @@ export const LOOKING_FOR_CARD_CSS = `
   .lf-card-meta-dot { color: ${C.gray}; }
   .lf-card-bottom {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    margin: 0;
+    margin: 0; min-width: 0;
   }
   .lf-card-buyer {
-    display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;
-    font-size: 12px; color: ${C.textSub};
+    display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 0;
+    font-size: 12px; color: ${C.textSub}; overflow: hidden;
   }
-  .lf-card-buyer-name-wrap { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
-  .lf-card-buyer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 96px; font-weight: 600; }
+  .lf-card-buyer-name-wrap { display: inline-flex; align-items: center; gap: 3px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+  .lf-card-buyer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; font-weight: 600; }
   .lf-card-tick { display: inline-flex; flex-shrink: 0; }
   .lf-card-msg {
     display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0;
@@ -124,6 +126,14 @@ export const LOOKING_FOR_CARD_CSS = `
   }
   .lf-card-btn.is-done {
     background: ${C.border}; color: ${C.textSub};
+  }
+  /* Phones: keep the CTA fully visible while the content column shrinks */
+  @media (max-width: 767px) {
+    .lf-card { width: 100%; }
+    .lf-card-btn { padding: 0 12px; }
+  }
+  @media (max-width: 359px) {
+    .lf-card-btn { padding: 0 10px; font-size: 13px; }
   }
   .lf-card-compact-head {
     display: flex; align-items: center; gap: 10px; min-width: 0;
