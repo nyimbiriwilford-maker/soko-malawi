@@ -485,7 +485,7 @@ const [installPrompt, setInstallPrompt] = useState(null)
             <Route path="/services/:id" element={<ServiceDetailsPage />} />
 
             {/* ── Protected routes ──────────────────────── */}
-            <Route path="/"                        element={authed ? (isAdmin ? <Navigate to="/admin" /> : <Home />)      : <Navigate to="/login" />} />
+            <Route path="/"                        element={isAdmin ? <Navigate to="/admin" /> : <Home />} />
             <Route path="/listing/:id"             element={authed ? <ListingDetail />  : <Navigate to="/login" />} />
             <Route path="/post"                    element={authed ? <PostListing />    : <Navigate to="/login" />} />
             <Route path="/chats"                   element={authed ? <ChatsLayout />    : <Navigate to="/login" />} />
@@ -500,7 +500,7 @@ const [installPrompt, setInstallPrompt] = useState(null)
             <Route path="/story/:storyId" element={<Navigate to="/" replace />} />
             <Route path="/saved-statuses" element={<Navigate to="/" replace />} />
             <Route path="/notifications"           element={authed ? <Notifications />  : <Navigate to="/login" />} />
-            <Route path="/looking-for"             element={authed ? <LookingFor />     : <Navigate to="/login" />} />
+            <Route path="/looking-for"             element={<LookingFor />} />
             <Route path="/verify-payment"          element={<VerifyPayment />} />
             <Route path="/onboarding"              element={authed ? <Onboarding />     : <Navigate to="/login" />} />
             <Route path="/shop-setup"              element={authed ? <ShopSetup />      : <Navigate to="/login" />} />
