@@ -1,3 +1,5 @@
+import ChatDialog from '../components/ChatDialog'
+import { Flag, Ban, Trash2, MessageCircle } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -258,6 +260,8 @@ function NewChatIcon({ size = 15, color = 'currentColor' }) {
 }
 
 export default function ChatListPanel() {
+  const [dialog, setDialog] = useState(null)
+  const notify = (title, text) => setDialog({ title, text })
   const navigate = useNavigate()
   // Params of the thread currently open in the right pane (if any) — used to
   // highlight the matching row on desktop's split view.
@@ -504,10 +508,15 @@ export default function ChatListPanel() {
   function bulkDelete() {
     const keys = [...selectedKeys]
     if (!currentUser?.id || !keys.length) return
-    if (!window.confirm(`Delete ${keys.length} chat${keys.length > 1 ? 's' : ''}?`)) return
-    keys.forEach(key => markChatDeleted(currentUser.id, key))
-    setDeletedKeys(loadDeletedChatKeys(currentUser.id))
-    clearSelection()
+    setDialog({
+      title: `Delete ${keys.length} chat${keys.length > 1 ? 's' : ''}?`,
+      action: 'Delete', danger: true,
+      run: () => {
+        keys.forEach(key => markChatDeleted(currentUser.id, key))
+        setDeletedKeys(loadDeletedChatKeys(currentUser.id))
+        clearSelection()
+      },
+    })
   }
 
   async function loadChats() {
@@ -1051,16 +1060,14 @@ export default function ChatListPanel() {
       }
       setRowMenuChat(null)
     } catch (e) {
-      alert(e?.message || 'Could not block user')
+      notify('Could not block user', e?.message)
     } finally {
       setRowBusy(false)
     }
   }
 
-  async function rowReport(chat) {
+  async function rowReport(chat, reason) {
     if (!chat?.otherId || rowBusy) return
-    const reason = window.prompt('Why are you reporting this user?', 'spam')
-    if (!reason || reason.trim().length < 3) return
     setRowBusy(true)
     try {
       const { error } = await supabase.rpc('report_user', {
@@ -1070,7 +1077,7 @@ export default function ChatListPanel() {
         p_listing_id: chat.source === 'listing' ? chat.contextId : null,
       })
       if (error) throw error
-      alert('Report submitted. Thank you.')
+      notify('Report sent', 'Thank you.')
       setRowMenuChat(null)
     } catch (e) {
       try {
@@ -1081,10 +1088,10 @@ export default function ChatListPanel() {
           reason: reason.trim(),
           details: 'Reported from chat list',
         })
-        alert('Report submitted. Thank you.')
+        notify('Report sent', 'Thank you.')
         setRowMenuChat(null)
       } catch (e2) {
-        alert(e?.message || 'Could not submit report')
+        notify('Could not send report', e?.message)
       }
     } finally {
       setRowBusy(false)
@@ -1093,10 +1100,15 @@ export default function ChatListPanel() {
 
   function rowDelete(chat) {
     if (!chat?.key || !currentUser?.id) return
-    if (!window.confirm(`Delete chat with ${chat.displayName}?`)) return
-    markChatDeleted(currentUser.id, chat.key)
-    setDeletedKeys(loadDeletedChatKeys(currentUser.id))
     setRowMenuChat(null)
+    setDialog({
+      title: `Delete chat with ${chat.displayName}?`,
+      action: 'Delete', danger: true,
+      run: () => {
+        markChatDeleted(currentUser.id, chat.key)
+        setDeletedKeys(loadDeletedChatKeys(currentUser.id))
+      },
+    })
   }
 
   const empty = emptyStateCopy()
@@ -1122,9 +1134,7 @@ export default function ChatListPanel() {
           touch-action: pan-y;
         }
         .chat-row:hover {
-          background: #f8fffa !important;
-          transform: translateY(-1px);
-          box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+          background: #f3faf6 !important;
         }
 
         .soko-pillrow::-webkit-scrollbar { display: none; }
@@ -1396,23 +1406,31 @@ export default function ChatListPanel() {
                 }), { state: { source: rowMenuChat.source || 'direct' } })
               }}
             >
-              Open chat
+              <MessageCircle size={18} /> Open chat
             </button>
             <button
               type="button"
               style={S.rowMenuItem}
               disabled={rowBusy}
-              onClick={() => rowReport(rowMenuChat)}
+              onClick={() => {
+                const chat = rowMenuChat
+                setRowMenuChat(null)
+                setDialog({ title: `Report ${chat.displayName}`, text: 'Why are you reporting this user?', pickReason: true, action: 'Send report', run: r => rowReport(chat, r) })
+              }}
             >
-              🚩 Report
+              <Flag size={18} /> Report
             </button>
             <button
               type="button"
               style={{ ...S.rowMenuItem, color: '#b91c1c' }}
               disabled={rowBusy}
-              onClick={() => rowBlock(rowMenuChat)}
+              onClick={() => {
+                const chat = rowMenuChat
+                setRowMenuChat(null)
+                setDialog({ title: `Block ${chat.displayName}?`, text: 'This chat will also be removed from your list.', action: 'Block', danger: true, run: () => rowBlock(chat) })
+              }}
             >
-              🚫 Block
+              <Ban size={18} /> Block
             </button>
             <button
               type="button"
@@ -1420,7 +1438,7 @@ export default function ChatListPanel() {
               disabled={rowBusy}
               onClick={() => rowDelete(rowMenuChat)}
             >
-              🗑 Delete chat
+              <Trash2 size={18} /> Delete chat
             </button>
             <button
               type="button"
@@ -1433,6 +1451,7 @@ export default function ChatListPanel() {
           </div>
         </div>
       )}
+      {dialog && <ChatDialog dialog={dialog} onClose={() => setDialog(null)} />}
     </div>
   )
 }
@@ -1909,3 +1928,19 @@ const S = {
     marginTop: 4,
   },
 }
+// Modern look: overrides for the styles above
+const MODERN = {
+  chatRow: { margin: '2px 8px', padding: '12px', borderBottom: 'none', borderRadius: 16 },
+  avatar: { border: 'none', boxShadow: 'none' },
+  pill: { background: '#fff', border: '1px solid #e2e9e4', padding: '7px 14px' },
+  pillActive: { background: '#0f9d58', border: '1px solid #0f9d58', boxShadow: 'none', transform: 'none' },
+  searchWrap: { border: '1px solid transparent', background: '#f1f5f3', borderRadius: 14 },
+  menuDropdown: { borderRadius: 16, padding: 8, minWidth: 200, boxShadow: '0 16px 40px rgba(15,40,25,0.16)' },
+  newChatOverlay: { background: 'rgba(8,20,14,0.45)', backdropFilter: 'blur(3px)' },
+  newChatPanel: { borderRadius: 22 },
+  rowMenuOverlay: { backdropFilter: 'blur(3px)', zIndex: 900 },
+  rowMenuSheet: { background: '#fff', borderRadius: '24px 24px 0 0' },
+  rowMenuItem: { display: 'flex', alignItems: 'center', gap: 12, padding: '13px 10px', marginBottom: 2, fontWeight: 600 },
+  rowMenuCancel: { border: 'none', background: '#f1f5f3', color: '#27332b', marginTop: 8 },
+}
+Object.entries(MODERN).forEach(([key, style]) => { S[key] = { ...S[key], ...style } })
