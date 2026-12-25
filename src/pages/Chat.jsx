@@ -35,6 +35,7 @@ import {
   offerExpiresAt,
 } from '../utils/offerMessage'
 import { supabase } from '../lib/supabase'
+import { recordOffer } from '../lib/makeOffer'
 import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
 import ForwardSheet from '../components/ForwardSheet'
 import {
@@ -1667,6 +1668,11 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     }
 
     window.dispatchEvent(new Event('soko:messages-updated'))
+
+    // A seller's first real message about a buyer request counts as an offer
+    if (!isCallEvent && src === 'request' && ctx && request?.user_id === userId) {
+      recordOffer(ctx, user.id)
+    }
 
     if (isCallEvent) {
       // call path previously cleared nothing special

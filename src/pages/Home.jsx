@@ -1931,11 +1931,6 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
     await trackRequestView(req)
     const looking = (req.cities?.length ? req.cities.join(', ') : '') || req.city || ''
     const msg = `Hi, I can help with your request: "${req.title}"${req.budget ? `\nBudget: ${fmtMWK(req.budget)}` : ''}${req.city ? `\nBuyer stays: ${req.city}` : ''}${looking ? `\nLooking in: ${looking}` : ''}\n\nI have exactly what you need. Let's discuss!`
-    const { error: offerErr } = await supabase.from('buyer_request_offers')
-      .insert({ request_id: req.id, seller_id: user.id })
-    if (!offerErr) {
-      await supabase.rpc('increment_offer_count', { request_id: req.id })
-    }
     navigate(`/chat/${req.user_id}/${req.id}?src=request`, {
       state: {
         source: 'request',
@@ -2263,12 +2258,6 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
           .lfr-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:4px 0 16px; align-items:start; }
           @media (min-width:768px) {
             .lfr-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:stretch; }
-            .lf-card--home { flex-direction: row; align-items: flex-start; gap: 12px; }
-            .lf-card--home .lf-card-media { width: 84px; height: 84px; }
-            .lf-card--home .lf-card-body { align-self: stretch; gap: 4px; }
-            .lf-card--home .lf-card-bottom { flex-direction: row; gap: 8px; margin: 0; margin-top: auto; }
-            .lf-card--home .lf-card-buyer { justify-content: flex-start; flex: 1 1 0; width: auto; }
-            .lf-card--home .lf-card-btn { width: auto; margin: 0; }
           }
           @media (min-width:1100px) { .lfr-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; } }
           .lf-post-card {
@@ -2291,8 +2280,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
           }
           .lf-skel-card { cursor: default; }
           .lf-card-media.lf-skel-block { border-radius: 12px; }
-          .lf-card-compact-icon.lf-skel-block { border-radius: 10px; }
-          .lf-card-btn-skel { width: 100px; height: 44px; border-radius: 12px; flex-shrink: 0; max-width: 100%; }
+          .lf-card-btn-skel { width: 96px; height: 32px; border-radius: 10px; flex-shrink: 0; max-width: 100%; }
           @media (min-width:1100px) { .soko-section-pad { padding-left: 24px !important; padding-right: 24px !important; } }
           .lf-home-head {
             display: flex; align-items: center; gap: 12px; flex-wrap: nowrap;
@@ -2446,31 +2434,25 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
           <div className="lfr-grid" aria-busy="true" aria-live="polite">
             <span className="sk-sr-only">Loading requests</span>
             {Array.from({ length: LF_INITIAL_COUNT }).map((_, i) => {
-              const withPhoto = i < Math.ceil(LF_INITIAL_COUNT / 2)
               return (
                 <div
                   key={i}
-                  className={`lf-card lf-card--home lf-skel-card${withPhoto ? '' : ' lf-card--compact'}`}
+                  className="lf-card lf-card--stacked lf-card--home lf-skel-card"
                   aria-hidden="true"
                 >
-                  {withPhoto && <div className="lf-card-media lf-skel-block" />}
-                  <div className="lf-card-body">
-                    {withPhoto ? (
+                  <div className="lf-card-top">
+                    <div className="lf-card-media lf-skel-block" />
+                    <div className="lf-card-body">
                       <div className="lf-skel-block" style={{ width: '78%', height: 19 }} />
-                    ) : (
-                      <div className="lf-card-compact-head">
-                        <div className="lf-card-compact-icon lf-skel-block" />
-                        <div className="lf-skel-block" style={{ width: '72%', height: 19 }} />
-                      </div>
-                    )}
-                    <div className="lf-skel-block" style={{ width: '46%', height: 19 }} />
-                    <div className="lf-skel-block" style={{ width: '64%', height: 15 }} />
-                    <div className="lf-card-bottom">
-                      <div className="lf-card-buyer">
-                        <div className="lf-skel-block" style={{ width: '100%', maxWidth: 64, height: 18 }} />
-                      </div>
-                      <div className="lf-skel-block lf-card-btn-skel" />
+                      <div className="lf-skel-block" style={{ width: '46%', height: 19 }} />
+                      <div className="lf-skel-block" style={{ width: '64%', height: 15 }} />
                     </div>
+                  </div>
+                  <div className="lf-card-bottom">
+                    <div className="lf-card-buyer">
+                      <div className="lf-skel-block" style={{ width: '100%', maxWidth: 64, height: 18 }} />
+                    </div>
+                    <div className="lf-skel-block lf-card-btn-skel" />
                   </div>
                 </div>
               )
