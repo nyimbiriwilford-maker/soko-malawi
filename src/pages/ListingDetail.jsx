@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { AUTH_PROFILE_SELECT, PUBLIC_PROFILE_SELECT, fetchAuthorizedPhone } from '../lib/profilePrivacy'
 import {
   MapPin, CheckCircle, Lock, AlertTriangle, ShieldCheck,
   MessageCircle, Phone, Mail, Heart, Star, Pencil, Trash2,
@@ -121,6 +122,7 @@ export default function ListingDetail() {
   const navigate = useNavigate()
   const [listing, setListing]       = useState(null)
   const [seller, setSeller]         = useState(null)
+  const [sellerPhone, setSellerPhone] = useState(null)
   const [ownerShop, setOwnerShop]   = useState(null) // shop for this product owner (if any)
   const [currentUser, setCurrentUser] = useState(null)
   const [mediaIndex, setMediaIndex] = useState(0)
@@ -211,13 +213,23 @@ export default function ListingDetail() {
     setOwnerShop(null)
     if (data?.id) recordView(data.id)
     if (data?.seller_id) {
-      const { data: profile } = await supabase.from('profiles').select('*').eq('id', data.seller_id).single()
+      const [{ data: profile }, phone] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select(user ? AUTH_PROFILE_SELECT : PUBLIC_PROFILE_SELECT)
+          .eq('id', data.seller_id)
+          .maybeSingle(),
+        user ? fetchAuthorizedPhone(data.seller_id) : Promise.resolve(null),
+      ])
+      setSellerPhone(phone)
       if (profile) {
-        setSeller({ ...profile, name: profile.full_name || profile.name })
+        setSeller(profile)
       } else {
-        const { data: usr } = await supabase.from('users').select('*').eq('id', data.seller_id).single()
-        setSeller(usr)
+        const { data: usr } = await supabase.from('users').select('*').eq('id', data.seller_id).maybeSingle()
+        setSeller(usr ? { full_name: usr.name || null, avatar_url: usr.avatar_url || null } : null)
       }
+    } else {
+      setSellerPhone(null)
     }
 
     // Resolve shop as product owner when listing belongs to a shop
@@ -304,7 +316,7 @@ export default function ListingDetail() {
       const result = await featureExistingListing({
         listing,
         user: currentUser,
-        profileName: seller?.full_name || seller?.name,
+        profileName: seller?.full_name,
       })
       if (result?.free) await loadListing()
     } catch (e) {
@@ -423,14 +435,13 @@ export default function ListingDetail() {
     listing.battery_health && { label: 'Battery Health', icon: 'battery', value: listing.battery_health },
   ].filter(Boolean)
 
-  const sellerRating      = ownerShop?.rating || seller?.rating || 0
-  const sellerReviewCount = ownerShop?.review_count || seller?.review_count || 0
-  const memberSince       = seller?.created_at
-    ? new Date(seller.created_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+  const sellerRating      = ownerShop?.rating || 0
+  const sellerReviewCount = ownerShop?.review_count || 0
+  const memberSince       = seller?.updated_at
+    ? new Date(seller.updated_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
     : null
   const ownerDisplayName  = ownerShop?.name
     || listing.seller_name
-    || seller?.name
     || seller?.full_name
     || 'Anonymous'
   const ownerAvatarUrl    = ownerShop?.logo_url || seller?.avatar_url || null
@@ -471,8 +482,8 @@ export default function ListingDetail() {
         Chat with Seller
       </button>
 
-      {(listing.contact_methods || []).includes('call') && listing.call_number && (
-        <button className="ld-btn-hover" style={S.callBtn} onClick={() => window.location.href = `tel:${listing.call_number}`}>
+      {(listing.contact_methods || []).includes('call') && sellerPhone && (
+        <button className="ld-btn-hover" style={S.callBtn} onClick={() => window.location.href = `tel:${sellerPhone}`}>
           <Phone size={17} strokeWidth={2.2} color="#374151" />
           Call Seller
         </button>
@@ -1093,8 +1104,8 @@ export default function ListingDetail() {
                     Chat with Seller
                   </button>
 
-                  {(listing.contact_methods || []).includes('call') && listing.call_number && (
-                    <button className="ld-btn-hover" style={S.callBtn} onClick={() => window.location.href = `tel:${listing.call_number}`}>
+                  {(listing.contact_methods || []).includes('call') && sellerPhone && (
+                    <button className="ld-btn-hover" style={S.callBtn} onClick={() => window.location.href = `tel:${sellerPhone}`}>
                       <Phone size={17} strokeWidth={2.2} color="#374151" />
                       Call Seller
                     </button>

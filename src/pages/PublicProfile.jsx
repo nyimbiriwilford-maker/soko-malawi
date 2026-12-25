@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { AUTH_PROFILE_SELECT, PUBLIC_PROFILE_SELECT, fetchAuthorizedPhone } from '../lib/profilePrivacy'
 import { isListingFeatured, isJobListing } from '../utils/homeUtils'
 import VouchSection from '../components/VouchSection'
 import FollowButton from '../components/FollowButton'
@@ -105,8 +106,11 @@ export default function PublicProfile() {
     const { data: { user } } = await supabase.auth.getUser()
     setCurrentUserId(user?.id ?? null)
 
-    const { data: p } = await supabase.from('profiles').select('*').eq('id', id).single()
-    setProfile(p)
+    const [{ data: p }, phone] = await Promise.all([
+      supabase.from('profiles').select(user ? AUTH_PROFILE_SELECT : PUBLIC_PROFILE_SELECT).eq('id', id).single(),
+      user ? fetchAuthorizedPhone(id) : Promise.resolve(null),
+    ])
+    setProfile(p ? { ...p, phone } : p)
 
     // Marketplace: published/active. Sold: private Profile loads ALL then filters;
     // public viewers need sold RLS or get_public_seller_sold_listings RPC.
@@ -236,8 +240,8 @@ export default function PublicProfile() {
     if (!profile) return null
     const status = getOnlineStatus(profile.last_seen)
     const isOwnProfile = currentUserId === profile?.id
-    const memberSince = profile.created_at
-      ? new Date(profile.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
+    const memberSince = profile.updated_at
+      ? new Date(profile.updated_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
       : null
     const shopPath = shop?.slug
       ? `/shop/${shop.slug}`
@@ -257,8 +261,6 @@ export default function PublicProfile() {
       { key: 'community', done: (trustScore || 0) >= 60, label: 'Trusted by Community' },
     ].filter(h => h.done)
 
-    const isEarlyAdopter = !!profile.created_at
-      && new Date(profile.created_at).getTime() < new Date('2026-06-01T00:00:00Z').getTime()
     const isTopSeller = (dealCount || 0) >= 20
     const isActiveSeller = listings.length >= 1
     const isTrustedSeller = (trustScore || 0) >= 30 || (dealCount || 0) >= 5
@@ -271,7 +273,6 @@ export default function PublicProfile() {
       { id: 'fast', label: 'Fast Responder', hint: 'Quick replies', unlocked: isFastResponder },
       { id: 'community', label: 'Community Member', hint: 'Local network', unlocked: isCommunityMember },
       { id: 'top', label: 'Top Seller', hint: 'Elite reputation', unlocked: isTopSeller },
-      { id: 'early', label: 'Early Adopter', hint: 'Joined early', unlocked: isEarlyAdopter },
     ].filter((a) => a.unlocked)
 
     return {
@@ -371,8 +372,8 @@ export default function PublicProfile() {
             {sellerLevel}
           </div>
           <div className="pp-meta-col">
-            {(profile.city || profile.country) && (
-              <span>{[profile.city, profile.country || 'Malawi'].filter(Boolean).join(', ')}</span>
+            {profile.city && (
+              <span>{profile.city}, Malawi</span>
             )}
             {memberSince && <span>Member since {memberSince}</span>}
             <span className="pp-online-line" style={{ color: status.color }}>

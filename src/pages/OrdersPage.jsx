@@ -118,7 +118,7 @@ function BuyerOrderCard({ order, onChanged, navigate }) {
 
   const meta = ORDER_STATUS_META[order.status] || ORDER_STATUS_META.pending
   const listing = order.listings
-  const sellerName = order.shop?.name || order.seller?.full_name || order.seller?.name || 'Seller'
+  const sellerName = order.shop?.name || order.seller?.full_name || 'Seller'
   const payLabel = PAYMENT_METHODS.find(m => m.value === order.payment_method)?.label || order.payment_method
   const delLabel = DELIVERY_METHODS.find(m => m.value === order.delivery_method)?.label || order.delivery_method
 

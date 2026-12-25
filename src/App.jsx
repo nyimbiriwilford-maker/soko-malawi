@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState, useRef, lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
+import { fetchMyProfilePrivate } from './lib/profilePrivacy'
 import BottomNav from './components/BottomNav'
 const LookingFor = lazyRetry(() => import('./pages/LookingFor/LookingFor'))
 
@@ -402,12 +403,17 @@ const [installPrompt, setInstallPrompt] = useState(null)
     }
   }
 
-  async function fetchRole(userId) {
-    const { data } = await supabase
-      .from('profiles')
-      .select('role, is_disabled, onboarded, onboarding_skipped')
-      .eq('id', userId)
-      .single()
+  async function fetchRole() {
+    let data
+    try {
+      data = await fetchMyProfilePrivate()
+    } catch {
+      await supabase.auth.signOut()
+      setSession(null)
+      setRole(null)
+      window.location.replace('/login')
+      return
+    }
     if (data?.is_disabled) {
       await supabase.auth.signOut()
       setSession(null)
@@ -416,7 +422,7 @@ const [installPrompt, setInstallPrompt] = useState(null)
       return
     }
     setRole(data?.role ?? 'user')
-    const needsOnboarding = data && !data.onboarded && !data.onboarding_skipped
+    const needsOnboarding = !data?.onboarded && !data?.onboarding_skipped
     if (needsOnboarding && window.location.pathname !== '/onboarding') {
       window.location.replace('/onboarding')
     }

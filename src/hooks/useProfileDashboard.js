@@ -235,11 +235,9 @@ export function useProfileDashboard(userId) {
 
       await supabase
         .from('profiles')
-        .update({
-          last_seen: now,
-          last_login_at: now,
-        })
+        .update({ last_seen: now })
         .eq('id', userId)
+      await supabase.rpc('touch_my_session')
     } catch { /* columns/tables may be missing */ }
   }, [userId])
 

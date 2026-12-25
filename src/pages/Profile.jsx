@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, useMemo } from 'react'
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { AUTH_PROFILE_SELECT, fetchMyContact, fetchMyProfilePrivate } from '../lib/profilePrivacy'
 import { uploadToR2, getR2Url, deleteFromR2 } from '../lib/r2'
 import { isListingFeatured, isJobListing } from '../utils/homeUtils'
 import { featureExistingListing } from '../lib/featureListing'
@@ -1133,13 +1134,18 @@ export default function Profile() {
   }
 
   async function loadProfile(uid) {
-    const { data } = await supabase.from('profiles').select('*').eq('id', uid).single()
+    const [{ data }, contact, privateData] = await Promise.all([
+      supabase.from('profiles').select(AUTH_PROFILE_SELECT).eq('id', uid).single(),
+      fetchMyContact().catch(() => null),
+      fetchMyProfilePrivate().catch(() => null),
+    ])
     if (data) {
-      setProfile(data)
+      const merged = { ...data, ...(contact || {}), ...(privateData || {}) }
+      setProfile(merged)
       setForm({
-        full_name: data.full_name || '',
-        city: data.city || '',
-        phone: data.phone || '',
+        full_name: merged.full_name || '',
+        city: merged.city || '',
+        phone: merged.phone || '',
       })
     }
   }
@@ -1181,39 +1187,23 @@ export default function Profile() {
   async function saveProfile() {
     setSaving(true)
     setSaveMsg('')
-    const payload = {
-      id: user.id,
-      full_name: form.full_name.trim(),
-      city: form.city,
-      phone: form.phone.trim() || null,
-      updated_at: new Date().toISOString(),
-    }
-    const { error } = await supabase.from('profiles').upsert(payload)
+    const { data: saved, error } = await supabase.rpc('save_my_profile', {
+      p_full_name: form.full_name.trim(),
+      p_city: form.city,
+      p_phone: form.phone.trim() || null,
+    })
     setSaving(false)
     if (error) {
-      // phone column may be missing on older DBs — retry without it
-      if (String(error.message || '').toLowerCase().includes('phone')) {
-        const { error: err2 } = await supabase.from('profiles').upsert({
-          id: user.id,
-          full_name: form.full_name.trim(),
-          city: form.city,
-          updated_at: new Date().toISOString(),
-        })
-        if (err2) { setSaveMsg('Error: ' + err2.message); return }
-        setProfile(p => ({ ...p, full_name: form.full_name.trim(), city: form.city }))
-        setSaveMsg('Saved (phone field not available yet)')
-        setEditMode(false)
-        setTimeout(() => setSaveMsg(''), 2500)
-        return
-      }
       setSaveMsg('Error: ' + error.message)
       return
     }
+    const row = Array.isArray(saved) ? saved[0] : saved
     setProfile(p => ({
       ...p,
-      full_name: form.full_name.trim(),
-      city: form.city,
-      phone: form.phone.trim() || null,
+      full_name: row?.full_name ?? form.full_name.trim(),
+      city: row?.city ?? form.city,
+      phone: row?.phone ?? (form.phone.trim() || null),
+      updated_at: new Date().toISOString(),
     }))
     setSaveMsg('Profile saved')
     setEditMode(false)
@@ -1230,7 +1220,7 @@ export default function Profile() {
     const publicUrl = await uploadToR2(file, 'avatars/' + path)
     if (!publicUrl) { setUploadingAvatar(false); alert('Upload failed'); return }
     const url = publicUrl + (publicUrl.includes('?') ? '&' : '?') + 't=' + Date.now()
-    const { error } = await supabase.from('profiles').upsert({ id: user.id, avatar_url: publicUrl })
+    const { error } = await supabase.from('profiles').update({ avatar_url: publicUrl }).eq('id', user.id)
     if (error) { setUploadingAvatar(false); alert('Could not save photo: ' + error.message); return }
     setProfile(p => ({ ...p, avatar_url: url }))
     setUploadingAvatar(false)
@@ -1263,11 +1253,10 @@ export default function Profile() {
       return
     }
     const url = publicUrl + (publicUrl.includes('?') ? '&' : '?') + 't=' + Date.now()
-    const { error } = await supabase.from('profiles').upsert({
-      id: user.id,
+    const { error } = await supabase.from('profiles').update({
       cover_url: publicUrl,
       updated_at: new Date().toISOString(),
-    })
+    }).eq('id', user.id)
     if (error) {
       setUploadingCover(false)
       alert(
@@ -1285,11 +1274,10 @@ export default function Profile() {
     if (!profile.cover_url) return
     if (!window.confirm('Remove your cover photo?')) return
     setUploadingCover(true)
-    const { error } = await supabase.from('profiles').upsert({
-      id: user.id,
+    const { error } = await supabase.from('profiles').update({
       cover_url: null,
       updated_at: new Date().toISOString(),
-    })
+    }).eq('id', user.id)
     setUploadingCover(false)
     if (error) { alert('Could not remove cover: ' + error.message); return }
     setProfile(p => ({ ...p, cover_url: null }))
@@ -1423,7 +1411,7 @@ export default function Profile() {
       const result = await featureExistingListing({
         listing: listingPayload,
         user,
-        profileName: profile?.full_name || profile?.name,
+        profileName: profile?.full_name,
       })
       if (result?.redirecting) {
         // Navigating to PayChangu — keep button busy
@@ -1943,10 +1931,10 @@ export default function Profile() {
     }
 
     // Account joined
-    if (profile.created_at) {
+    if (profile.updated_at) {
       events.push({
         id: 'joined',
-        when: profile.created_at,
+        when: profile.updated_at,
         text: 'Joined SokoMw',
         icon: 'sparkles',
         tone: 'ok',
@@ -1973,7 +1961,7 @@ export default function Profile() {
     trustEvents,
     profile.is_verified,
     profile.verified_at,
-    profile.created_at,
+    profile.updated_at,
     shop,
   ])
 
@@ -1982,8 +1970,8 @@ export default function Profile() {
     [activeListing]
   )
 
-  const memberSince = profile.created_at
-    ? new Date(profile.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
+  const memberSince = profile.updated_at
+    ? new Date(profile.updated_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
     : null
 
   const online = getOnlineStatus(profile.last_seen)
@@ -2232,7 +2220,7 @@ export default function Profile() {
     const score = Number(trustScoreTotal) || 0
     const isFast = !!profile.fast_responder || (profile.response_sample_count >= 5 && (profile.avg_response_seconds || 9999) <= 1800)
     const earlyCut = new Date('2026-06-01T00:00:00Z').getTime()
-    const isEarly = profile.created_at && new Date(profile.created_at).getTime() < earlyCut
+    const isEarly = profile.updated_at && new Date(profile.updated_at).getTime() < earlyCut
     return [
       {
         id: 'verified',
@@ -2297,7 +2285,7 @@ export default function Profile() {
     profile.fast_responder,
     profile.response_sample_count,
     profile.avg_response_seconds,
-    profile.created_at,
+    profile.updated_at,
     trustScoreTotal,
     dealCount,
     activeListing.length,
@@ -2328,13 +2316,13 @@ export default function Profile() {
       })
     }
 
-    if (profile.created_at) {
+    if (profile.updated_at) {
       events.push({
         id: 'joined',
         icon: '🎉',
         tone: 'ok',
         text: 'Joined SokoMw',
-        when: profile.created_at,
+        when: profile.updated_at,
       })
     }
     if (completeness.pct >= 100 || (completeness.done === completeness.total)) {
@@ -2343,7 +2331,7 @@ export default function Profile() {
         icon: '✅',
         tone: 'ok',
         text: 'Profile strength fully completed',
-        when: profile.updated_at || profile.created_at,
+        when: profile.updated_at,
       })
     } else if (completeness.done > 0) {
       events.push({
@@ -2351,7 +2339,7 @@ export default function Profile() {
         icon: '📈',
         tone: 'mid',
         text: `Profile strength at ${completeness.pct}%`,
-        when: profile.updated_at || profile.created_at,
+        when: profile.updated_at,
       })
     }
     if (profile.is_verified) {
@@ -2360,7 +2348,7 @@ export default function Profile() {
         icon: '🛡️',
         tone: 'ok',
         text: 'Identity verified',
-        when: profile.updated_at || profile.created_at,
+        when: profile.updated_at,
       })
     }
     soldListings.slice(0, 4).forEach((l) => {
@@ -2379,7 +2367,7 @@ export default function Profile() {
         icon: '🤝',
         tone: 'ok',
         text: `${dealCount} confirmed deal${dealCount === 1 ? '' : 's'} on record`,
-        when: profile.updated_at || profile.created_at,
+        when: profile.updated_at,
       })
     }
     ;(vouchesIn || []).slice(0, 4).forEach((v, i) => {
@@ -2415,7 +2403,6 @@ export default function Profile() {
       .slice(0, 12)
   }, [
     trustEvents,
-    profile.created_at,
     profile.updated_at,
     profile.is_verified,
     completeness.pct,

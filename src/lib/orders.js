@@ -1,6 +1,7 @@
 // src/lib/orders.js
 // Order lifecycle helpers shared by buyer (OrdersPage) and seller (ShopDashboard) UIs.
 import { supabase } from './supabase'
+import { fetchOrderCounterpartPhone } from './profilePrivacy'
 
 export const ORDER_STATUSES = ['pending', 'accepted', 'dispatched', 'delivered', 'rated', 'cancelled']
 
@@ -153,14 +154,20 @@ export async function fetchOrders({ role, status = null, shopId = null, limit = 
   if (ids.length) {
     const { data: profiles } = await supabase
       .from('profiles')
-      .select('id, full_name, name, avatar_url, phone')
+      .select('id, full_name, avatar_url')
       .in('id', ids.slice(0, 200))
     for (const p of profiles || []) profileMap[p.id] = p
   }
 
-  const withProfiles = orders.map(o => ({
-    ...o,
-    [role === 'seller' ? 'buyer' : 'seller']: profileMap[o[counterKey]] || null,
+  const withProfiles = await Promise.all(orders.map(async (o) => {
+    const counterpart = profileMap[o[counterKey]] || null
+    const phone = await fetchOrderCounterpartPhone(o.id)
+    return {
+      ...o,
+      [role === 'seller' ? 'buyer' : 'seller']: counterpart || phone
+        ? { ...(counterpart || {}), phone: phone || null }
+        : null,
+    }
   }))
 
   // Attach the user's shop when seller placed the order with shop scope unknown

@@ -203,10 +203,8 @@ async function touchLastSeen(userId) {
   try {
     await supabase
       .from('profiles')
-      .upsert(
-        { id: userId, last_seen: new Date().toISOString() },
-        { onConflict: 'id' },
-      )
+      .update({ last_seen: new Date().toISOString() })
+      .eq('id', userId)
   } catch { /* ignore */ }
 }
 

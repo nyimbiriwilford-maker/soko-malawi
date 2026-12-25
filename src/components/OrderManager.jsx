@@ -142,7 +142,8 @@ function OrderCard({ order, busy, onAction }) {
   const meta = ORDER_STATUS_META[order.status] || ORDER_STATUS_META.pending
   const actions = SELLER_ACTIONS[order.status] || []
   const listing = order.listings
-  const buyerName = order.buyer?.full_name || order.buyer?.name || 'Buyer'
+  const buyerName = order.buyer?.full_name || 'Buyer'
+  const buyerPhone = order.buyer?.phone || order.buyer_phone
   const payLabel = PAYMENT_METHODS.find(m => m.value === order.payment_method)?.label || order.payment_method
   const delLabel = DELIVERY_METHODS.find(m => m.value === order.delivery_method)?.label || order.delivery_method
 
@@ -174,8 +175,8 @@ function OrderCard({ order, busy, onAction }) {
           {order.delivery_address && (
             <div style={S.detailRow}><span style={S.detailKey}>Address</span><span>{order.delivery_address}</span></div>
           )}
-          {order.buyer_phone && (
-            <div style={S.detailRow}><span style={S.detailKey}>Phone</span><a style={S.phoneLink} href={`tel:${order.buyer_phone}`}>{order.buyer_phone}</a></div>
+          {buyerPhone && (
+            <div style={S.detailRow}><span style={S.detailKey}>Phone</span><a style={S.phoneLink} href={`tel:${buyerPhone}`}>{buyerPhone}</a></div>
           )}
           {order.buyer_note && (
             <div style={S.detailRow}><span style={S.detailKey}>Note</span><span>"{order.buyer_note}"</span></div>

@@ -570,11 +570,8 @@ export default function AdminVerificationDetail({
                     } />
                     <InfoRow
                       label="Phone"
-                      value={profile?.phone || profile?.auth_phone || profile?.whatsapp || 'Not on profile'}
+                      value={profile?.phone || profile?.auth_phone || 'Not on profile'}
                     />
-                    {(profile?.whatsapp && profile.whatsapp !== profile.phone) && (
-                      <InfoRow label="WhatsApp" value={profile.whatsapp} />
-                    )}
                     <InfoRow
                       label="Email"
                       value={profile?.email || profile?.auth_email || 'Not on profile / auth'}
@@ -610,12 +607,7 @@ export default function AdminVerificationDetail({
                     {profile?.rejection_reason && (
                       <InfoRow label="Profile reject note" value={profile.rejection_reason} />
                     )}
-                    <InfoRow
-                      label="Joined"
-                      value={fmtDate(profile?.created_at || profile?.auth_created_at)}
-                    />
-                    {profile?.auth_created_at && profile?.created_at
-                      && profile.auth_created_at !== profile.created_at && (
+                    {profile?.auth_created_at && (
                       <InfoRow label="Auth account created" value={fmtDate(profile.auth_created_at)} />
                     )}
                     {profile?.updated_at && (
@@ -750,16 +742,6 @@ export default function AdminVerificationDetail({
                     {profile?.email && (
                       <a href={`mailto:${profile.email}`} style={styles.linkBtn}>
                         Email seller
-                      </a>
-                    )}
-                    {profile?.whatsapp && (
-                      <a
-                        href={`https://wa.me/${String(profile.whatsapp).replace(/\D/g, '')}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={styles.linkBtn}
-                      >
-                        WhatsApp
                       </a>
                     )}
                   </div>

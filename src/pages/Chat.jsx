@@ -35,6 +35,7 @@ import {
   offerExpiresAt,
 } from '../utils/offerMessage'
 import { supabase } from '../lib/supabase'
+import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
 import ForwardSheet from '../components/ForwardSheet'
 import {
   stripForwardMark,
@@ -676,11 +677,11 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       await supabase.from('users').upsert({ id: user.id, name: user.email }, { onConflict: 'id' })
     } catch { /* ignore */ }
 
-    const { data: myProf } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle()
+    const { data: myProf } = await supabase.from('profiles').select(AUTH_PROFILE_SELECT).eq('id', user.id).maybeSingle()
     setMyProfile(myProf)
 
     if (!userId) return
-    const { data: otherProf } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
+    const { data: otherProf } = await supabase.from('profiles').select(AUTH_PROFILE_SELECT).eq('id', userId).maybeSingle()
     setOtherProfile(otherProf)
 
     const { data: other } = await supabase.from('users').select('*').eq('id', userId).maybeSingle()
