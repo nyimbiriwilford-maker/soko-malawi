@@ -3,6 +3,7 @@
  * Security: allowlists, sanitized errors, no credential logging.
  */
 import { supabase } from './supabase';
+import { fetchMyProfilePrivate } from './profilePrivacy';
 import { validateEmail, validateStrongPassword } from '../utils/validation';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
@@ -180,14 +181,10 @@ export async function signInWithEmailPassword(email, password) {
     throw new Error('Please verify your email before signing in.');
   }
 
-  const { data: profile, error: profileErr } = await supabase
-    .from('profiles')
-    .select('role, is_disabled')
-    .eq('id', data.user.id)
-    .single();
-
-  // Fail closed
-  if (profileErr) {
+  let profile;
+  try {
+    profile = await fetchMyProfilePrivate();
+  } catch {
     await supabase.auth.signOut();
     throw new Error('Could not verify your account right now. Please try again.');
   }
@@ -382,18 +379,16 @@ export async function createAccountAfterOtp({ email, password, username, otpCode
     };
   }
 
-  await upsertProfileAndUser(signInData.user.id, trimmedUsername, cleanEmail);
-  return { redirectTo: '/' };
+  await upsertProfileAndUser(signInData.user.id, trimmedUsername)
+  return { redirectTo: '/' }
 }
 
-async function upsertProfileAndUser(userId, fullName, email) {
+async function upsertProfileAndUser(userId, fullName) {
   const [{ error: profileErr }, { error: userErr }] = await Promise.all([
-    supabase.from('profiles').upsert({
-      id: userId,
-      full_name: fullName,
-      email,
-      updated_at: new Date().toISOString(),
-    }),
+    supabase
+      .from('profiles')
+      .update({ full_name: fullName, updated_at: new Date().toISOString() })
+      .eq('id', userId),
     supabase.from('users').upsert(
       { id: userId, name: fullName },
       { onConflict: 'id' }

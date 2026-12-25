@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { fetchMyProfilePrivate } from '../lib/profilePrivacy'
 import SokoLoader from '../components/SokoLoader'
 
 /**
@@ -24,19 +25,15 @@ export default function AuthCallback() {
         return
       }
 
-      const { data: profile, error } = await supabase
-        .from('profiles')
-        .select('role, is_disabled')
-        .eq('id', session.user.id)
-        .maybeSingle()
-
-      if (cancelled) return
-
-      if (error) {
-        // New OAuth users may not have a profile row yet
-        navigate('/', { replace: true })
+      let profile
+      try {
+        profile = await fetchMyProfilePrivate()
+      } catch {
+        if (!cancelled) navigate('/', { replace: true })
         return
       }
+
+      if (cancelled) return
 
       if (profile?.is_disabled) {
         await supabase.auth.signOut()

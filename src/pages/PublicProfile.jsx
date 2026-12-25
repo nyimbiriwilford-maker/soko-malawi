@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { AUTH_PROFILE_SELECT, PUBLIC_PROFILE_SELECT, fetchAuthorizedPhone } from '../lib/profilePrivacy'
 import { isListingFeatured, isJobListing } from '../utils/homeUtils'
 import VouchSection from '../components/VouchSection'
 import FollowButton from '../components/FollowButton'
@@ -69,11 +70,6 @@ const ACHIEVEMENT_ICONS = {
       <path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z" /><path d="M12 22v-6" />
     </svg>
   ),
-  early: (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3v3" /><path d="m6.3 7.7 2.1 2.1" /><path d="M3 14h3" /><path d="m17.7 7.7-2.1 2.1" /><path d="M21 14h-3" /><path d="M8 21h8" /><path d="M12 17a5 5 0 0 0 0-10" />
-    </svg>
-  ),
 }
 
 const LEVEL_STYLES = {
@@ -96,17 +92,23 @@ export default function PublicProfile() {
   const [currentUserId, setCurrentUserId] = useState(null)
   const [shareToast, setShareToast] = useState('')
   const [showAllSold, setShowAllSold] = useState(false)
+  const [coverFailed, setCoverFailed] = useState(false)
   const { trustScore, dealCount, loading: trustLoading } = useVouchData(id, currentUserId)
+  const trustScoreTotal = trustScore != null ? (Number(trustScore.total_score) || 0) : null
 
   useEffect(() => { load() }, [id])
 
   async function load() {
     setLoading(true)
+    setCoverFailed(false)
     const { data: { user } } = await supabase.auth.getUser()
     setCurrentUserId(user?.id ?? null)
 
-    const { data: p } = await supabase.from('profiles').select('*').eq('id', id).single()
-    setProfile(p)
+    const [{ data: p }, phone] = await Promise.all([
+      supabase.from('profiles').select(user ? AUTH_PROFILE_SELECT : PUBLIC_PROFILE_SELECT).eq('id', id).single(),
+      user ? fetchAuthorizedPhone(id) : Promise.resolve(null),
+    ])
+    setProfile(p ? { ...p, phone } : p)
 
     // Marketplace: published/active. Sold: private Profile loads ALL then filters;
     // public viewers need sold RLS or get_public_seller_sold_listings RPC.
@@ -236,9 +238,6 @@ export default function PublicProfile() {
     if (!profile) return null
     const status = getOnlineStatus(profile.last_seen)
     const isOwnProfile = currentUserId === profile?.id
-    const memberSince = profile.created_at
-      ? new Date(profile.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
-      : null
     const shopPath = shop?.slug
       ? `/shop/${shop.slug}`
       : (shop?.id ? `/shop/${shop.id}` : null)
@@ -254,14 +253,12 @@ export default function PublicProfile() {
       { key: 'verified', done: !!profile.is_verified, label: 'Verified Identity' },
       { key: 'deals', done: (dealCount || 0) > 0, label: `${dealCount || 0} Successful Deal${dealCount === 1 ? '' : 's'}` },
       { key: 'fast', done: isFastResponder, label: 'Fast Responder' },
-      { key: 'community', done: (trustScore || 0) >= 60, label: 'Trusted by Community' },
+      { key: 'community', done: (trustScoreTotal ?? 0) >= 60, label: 'Trusted by Community' },
     ].filter(h => h.done)
 
-    const isEarlyAdopter = !!profile.created_at
-      && new Date(profile.created_at).getTime() < new Date('2026-06-01T00:00:00Z').getTime()
     const isTopSeller = (dealCount || 0) >= 20
     const isActiveSeller = listings.length >= 1
-    const isTrustedSeller = (trustScore || 0) >= 30 || (dealCount || 0) >= 5
+    const isTrustedSeller = (trustScoreTotal ?? 0) >= 30 || (dealCount || 0) >= 5
     const isCommunityMember = (followerCount || 0) >= 1
 
     const unlockedAchievements = [
@@ -271,13 +268,11 @@ export default function PublicProfile() {
       { id: 'fast', label: 'Fast Responder', hint: 'Quick replies', unlocked: isFastResponder },
       { id: 'community', label: 'Community Member', hint: 'Local network', unlocked: isCommunityMember },
       { id: 'top', label: 'Top Seller', hint: 'Elite reputation', unlocked: isTopSeller },
-      { id: 'early', label: 'Early Adopter', hint: 'Joined early', unlocked: isEarlyAdopter },
     ].filter((a) => a.unlocked)
 
     return {
       status,
       isOwnProfile,
-      memberSince,
       shopPath,
       isFastResponder,
       sellerLevel,
@@ -285,7 +280,7 @@ export default function PublicProfile() {
       unlockedAchievements,
     }
   }, [
-    profile, currentUserId, shop, dealCount, trustScore,
+    profile, currentUserId, shop, dealCount, trustScoreTotal,
     listings.length, followerCount,
   ])
 
@@ -311,7 +306,6 @@ export default function PublicProfile() {
   const {
     status,
     isOwnProfile,
-    memberSince,
     shopPath,
     sellerLevel,
     trustHighlights,
@@ -345,8 +339,10 @@ export default function PublicProfile() {
 
       {/* 1. Cover + Identity */}
       <div className="pp-card">
-        <div className={`pp-cover${!profile.cover_url ? ' pp-cover--empty' : ''}`}>
-          {profile.cover_url ? <img src={profile.cover_url} alt="" /> : null}
+        <div className={`pp-cover${!profile.cover_url || coverFailed ? ' pp-cover--empty' : ''}`}>
+          {profile.cover_url && !coverFailed
+            ? <img src={profile.cover_url} alt="" onError={() => setCoverFailed(true)} />
+            : null}
         </div>
         <div className="pp-hero">
           <div className="pp-avatar-wrap">
@@ -371,10 +367,9 @@ export default function PublicProfile() {
             {sellerLevel}
           </div>
           <div className="pp-meta-col">
-            {(profile.city || profile.country) && (
-              <span>{[profile.city, profile.country || 'Malawi'].filter(Boolean).join(', ')}</span>
+            {profile.city && (
+              <span>{profile.city}, Malawi</span>
             )}
-            {memberSince && <span>Member since {memberSince}</span>}
             <span className="pp-online-line" style={{ color: status.color }}>
               <span className="pp-status-dot" style={{ background: status.color }} />
               {status.label}
@@ -428,9 +423,9 @@ export default function PublicProfile() {
               <p className="pp-trust-panel-title">Trust &amp; Vouches</p>
               <p className="pp-trust-panel-sub">Reputation signals buyers check first</p>
             </div>
-            {!trustLoading && trustScore != null && (
+            {!trustLoading && trustScoreTotal != null && (
               <div className="pp-trust-score-pill">
-                <span className="pp-trust-score-n">{Math.round(trustScore)}</span>
+                <span className="pp-trust-score-n">{Math.round(trustScoreTotal)}</span>
                 <span className="pp-trust-score-l">Score</span>
               </div>
             )}
@@ -508,7 +503,7 @@ export default function PublicProfile() {
             </div>
             <div className="pp-stat">
               <div className="pp-stat-n">
-                {trustScore != null && !trustLoading ? Math.round(trustScore) : '—'}
+                {trustScoreTotal != null && !trustLoading ? Math.round(trustScoreTotal) : '—'}
               </div>
               <div className="pp-stat-l">Trust Score</div>
             </div>

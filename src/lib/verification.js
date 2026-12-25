@@ -3,6 +3,13 @@
  * Fee, document types, payment methods come from verification_settings.
  */
 import { supabase } from './supabase'
+import {
+  AUTH_PROFILE_SELECT,
+  PUBLIC_PROFILE_SELECT,
+  fetchAdminProfilePrivate,
+  fetchAuthorizedPhone,
+  fetchMyContact,
+} from './profilePrivacy'
 
 /** Canonical pipeline statuses */
 export const VERIFICATION_STATUSES = Object.freeze({
@@ -1410,108 +1417,69 @@ export async function getVerificationStatusEvents(requestId) {
 
 /**
  * Load full seller profile for admin review.
- * - Prefer select('*') so no columns are dropped by progressive fails
+ * - Safe profile columns + admin_profile_private RPC
  * - Merge auth.users email/phone via admin_get_seller_contact RPC when available
  * - Fill gaps from shops / listings / request meta
  */
 export async function getAdminSellerProfile(sellerId, { request = null } = {}) {
   if (!sellerId) return null
 
-  let profile = null
-
-  // 1) SECURITY DEFINER RPC: profiles row + auth.users contact (best source for email/phone)
-  try {
-    const { data, error } = await supabase.rpc('admin_get_seller_contact', {
-      p_user_id: sellerId,
-    })
-    if (!error && data) {
-      const payload = typeof data === 'string' ? JSON.parse(data) : data
-      if (payload && typeof payload === 'object') {
-        const nested = payload.profile && typeof payload.profile === 'object' ? payload.profile : {}
-        // RPC flattens auth + profile fields on the root
-        const { profile: _nestedProfile, raw_user_meta_data: meta, ...rest } = payload
-        const metaObj = meta && typeof meta === 'object' ? meta : {}
-        profile = {
-          ...nested,
-          ...rest,
-          id: payload.id || nested.id || sellerId,
-          full_name: nested.full_name || rest.full_name || metaObj.full_name || metaObj.name || null,
-          avatar_url: nested.avatar_url || rest.avatar_url || metaObj.avatar_url || null,
-          email: rest.email || rest.auth_email || nested.email || metaObj.email || null,
-          phone: rest.phone || rest.auth_phone || nested.phone || nested.whatsapp
-            || metaObj.phone || metaObj.phone_number || null,
-          city: nested.city || rest.city || metaObj.city || null,
-          created_at: nested.created_at || rest.created_at || rest.auth_created_at || null,
-          auth_email: rest.auth_email || null,
-          auth_phone: rest.auth_phone || null,
-          auth_created_at: rest.auth_created_at || null,
-          last_sign_in_at: rest.last_sign_in_at || null,
-          email_confirmed_at: rest.email_confirmed_at || null,
-          phone_confirmed_at: rest.phone_confirmed_at || null,
-        }
-      }
-    }
-  } catch { /* RPC may not be applied yet */ }
-
-  // 2) Always try full row (* first — never drop created_at/phone because of missing optional cols)
-  if (!profile || !profile.full_name) {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', sellerId)
-      .maybeSingle()
-    if (!error && data) {
-      profile = { ...(profile || {}), ...data }
-    }
-  }
-
-  // 3) Progressive fallbacks if * failed (rare)
-  if (!profile) {
-    const selects = [
-      'id, full_name, avatar_url, phone, city, email, role, is_verified, verification_status, created_at, updated_at, last_seen',
-      'id, full_name, avatar_url, phone, city, created_at, role, is_verified',
-      'id, full_name, avatar_url, city, created_at',
-      'id, full_name, avatar_url, city',
-    ]
-    for (const sel of selects) {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select(sel)
-        .eq('id', sellerId)
-        .maybeSingle()
+  const loadAuthContact = async () => {
+    try {
+      const { data, error } = await supabase.rpc('admin_get_seller_contact', {
+        p_user_id: sellerId,
+      })
       if (!error && data) {
-        profile = data
-        break
+        return typeof data === 'string' ? JSON.parse(data) : data
       }
-    }
-  }
-
-  if (!profile) {
-    profile = {
-      id: sellerId,
-      full_name: null,
-      avatar_url: null,
-      phone: null,
-      city: null,
-      email: null,
-      _missing: true,
-    }
-  }
-
-  // Normalize alternate column names some DBs use
-  const pick = (...keys) => {
-    for (const k of keys) {
-      const v = profile[k]
-      if (v != null && String(v).trim() !== '') return v
-    }
+    } catch { /* RPC may not be applied yet */ }
     return null
   }
 
-  profile.phone = pick('phone', 'phone_number', 'mobile', 'mobile_number', 'contact_phone', 'whatsapp', 'auth_phone')
-  profile.email = pick('email', 'email_address', 'contact_email', 'auth_email')
-  profile.city = pick('city', 'town', 'district')
-  profile.location = pick('location', 'address', 'area', 'suburb')
-  profile.created_at = pick('created_at', 'inserted_at', 'joined_at', 'auth_created_at') || profile.created_at
+  const [{ data: safeProfile }, privateMap, contactPayload] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select(AUTH_PROFILE_SELECT)
+      .eq('id', sellerId)
+      .maybeSingle(),
+    fetchAdminProfilePrivate([sellerId]).catch(() => ({})),
+    loadAuthContact(),
+  ])
+
+  const payload = contactPayload && typeof contactPayload === 'object' ? contactPayload : {}
+  const metaObj = payload.raw_user_meta_data && typeof payload.raw_user_meta_data === 'object'
+    ? payload.raw_user_meta_data
+    : {}
+
+  const profile = {
+    id: sellerId,
+    full_name: null,
+    avatar_url: null,
+    city: null,
+    phone: null,
+    email: null,
+    ...(safeProfile || {}),
+    ...(privateMap[sellerId] || {}),
+    auth_email: payload.auth_email || null,
+    auth_phone: payload.auth_phone || null,
+    auth_created_at: payload.auth_created_at || null,
+    last_sign_in_at: payload.last_sign_in_at || null,
+    email_confirmed_at: payload.email_confirmed_at || null,
+    phone_confirmed_at: payload.phone_confirmed_at || null,
+  }
+
+  if (!safeProfile && !privateMap[sellerId]) {
+    profile._missing = true
+  }
+
+  profile.full_name = profile.full_name || payload.full_name || metaObj.full_name || metaObj.name || null
+  profile.avatar_url = profile.avatar_url || payload.avatar_url || metaObj.avatar_url || null
+  profile.city = profile.city || payload.city || metaObj.city || null
+  profile.phone = profile.phone || payload.phone || payload.auth_phone
+    || metaObj.phone || metaObj.phone_number || null
+  profile.email = profile.email || payload.email || payload.auth_email
+    || metaObj.email || null
+  profile.location = profile.location || payload.location || null
 
   // Request meta may hold contact from wizard
   const meta = request?.meta || {}
@@ -1561,7 +1529,7 @@ export async function getAdminSellerProfile(sellerId, { request = null } = {}) {
     if (shopLoc) profile.location = shopLoc.location || shopLoc.address
   }
 
-  // Listing count + sample cities from listings
+  // Listing count
   let listingCount = null
   try {
     const { count } = await supabase
@@ -1571,10 +1539,8 @@ export async function getAdminSellerProfile(sellerId, { request = null } = {}) {
     listingCount = count
   } catch { /* optional */ }
 
-  // Display helpers (never leave blank when auth data exists)
   const displayPhone = profile.phone || profile.auth_phone || null
   const displayEmail = profile.email || profile.auth_email || null
-  const displayJoined = profile.created_at || profile.auth_created_at || null
 
   // Every non-empty raw field for "All profile fields" UI
   const extraFields = {}
@@ -1590,7 +1556,6 @@ export async function getAdminSellerProfile(sellerId, { request = null } = {}) {
     ...profile,
     phone: displayPhone,
     email: displayEmail,
-    created_at: displayJoined,
     shops,
     listing_count: listingCount,
     extra_fields: extraFields,
@@ -1659,7 +1624,7 @@ export async function getAdminVerificationDetail(requestId) {
   if (actorIds.length) {
     const { data: actors } = await supabase
       .from('profiles')
-      .select('id, full_name, role')
+      .select('id, full_name')
       .in('id', actorIds)
     actorMap = Object.fromEntries((actors || []).map((a) => [a.id, a]))
   }
@@ -1669,7 +1634,6 @@ export async function getAdminVerificationDetail(requestId) {
     let actorRole = 'system'
     if (ev.actor_id) {
       if (ev.actor_id === request.seller_id) actorRole = 'seller'
-      else if (actor?.role === 'admin') actorRole = 'admin'
       else actorRole = 'admin' // non-seller actor treating as staff/system-admin
     }
     return {
@@ -2639,32 +2603,11 @@ export async function notifyAdminsVerificationEvent({
       p_link: link,
       p_data: payload,
     })
-    if (!error && n != null) return { count: n, via: 'rpc' }
-  } catch { /* fall through */ }
-
-  // Fallback: notify each admin profile
-  try {
-    const { data: admins } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('role', 'admin')
-    const ids = (admins || []).map((a) => a.id).filter(Boolean)
-    let count = 0
-    for (const adminId of ids) {
-      try {
-        const row = await notifySellerVerificationEvent({
-          userId: adminId,
-          type,
-          title,
-          body: body || title,
-          requestId,
-          link,
-          persistent: true,
-        })
-        if (row) count += 1
-      } catch { /* skip */ }
+    if (error) {
+      console.warn('notifyAdminsVerificationEvent RPC failed', error.message)
+      return null
     }
-    return { count, via: 'fanout' }
+    return { count: n ?? 0, via: 'rpc' }
   } catch (e) {
     console.warn('notifyAdminsVerificationEvent failed', e?.message || e)
     return null
@@ -3066,8 +3009,13 @@ export async function adminListVerificationProfiles(filter = 'verified') {
       p_filter: filter,
     })
     if (!error && Array.isArray(data) && data.length > 0) {
-      const mapped = data.map(normalizeAdminSellerRow)
-      // If RPC only returned ids without names, fall through to joins
+      const ids = [...new Set(data.map((row) => row.id).filter(Boolean))]
+      const privateMap = await fetchAdminProfilePrivate(ids).catch(() => ({}))
+      const mapped = data.map((row) => normalizeAdminSellerRow({
+        ...row,
+        ...(privateMap[row.id] || {}),
+      }))
+      // If RPC only returned ids without names, fall through to safe queries
       if (mapped.some((r) => r.full_name && !String(r.full_name).startsWith('Seller '))) {
         return mapped
       }
@@ -3089,67 +3037,36 @@ export async function adminListVerificationProfiles(filter = 'verified') {
     byId.set(row.id, next)
   }
 
-  // 2) Approved requests + joined profile (same pattern as Admin loadVerifications)
-  const reqJoins = [
-    'id, seller_id, status, reviewed_at, created_at, admin_note, rejection_reason, profiles!seller_id(id, full_name, avatar_url, city, phone, email, is_verified, verification_status, verified_at, rejection_reason)',
-    'id, seller_id, status, reviewed_at, created_at, admin_note, profiles!seller_id(full_name, avatar_url, city, is_verified)',
-    'id, seller_id, status, reviewed_at, created_at, profiles!seller_id(full_name, avatar_url, city)',
-  ]
+  // 2) Verification requests relevant to the requested filter
+  let requestQuery = supabase
+    .from('verification_requests')
+    .select('id, seller_id, status, reviewed_at, created_at, admin_note, rejection_reason')
+    .order('created_at', { ascending: false })
+    .limit(300)
+  if (filter === 'verified') {
+    requestQuery = requestQuery.eq('status', 'approved')
+  }
+  const { data: requestRows } = await requestQuery
+  const requestList = requestRows || []
 
-  let approvedReqs = []
-  for (const sel of reqJoins) {
-    const { data, error } = await supabase
-      .from('verification_requests')
-      .select(sel)
-      .eq('status', 'approved')
-      .order('created_at', { ascending: false })
-      .limit(300)
-    if (!error && data) {
-      approvedReqs = data
-      break
-    }
+  const sellerIdsFromReqs = [...new Set(requestList.map((r) => r.seller_id).filter(Boolean))]
+  let profileMap = {}
+  if (sellerIdsFromReqs.length) {
+    const [{ data: safeProfiles }, privateMap] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('id, full_name, avatar_url, city, is_verified, updated_at')
+        .in('id', sellerIdsFromReqs),
+      fetchAdminProfilePrivate(sellerIdsFromReqs).catch(() => ({})),
+    ])
+    profileMap = Object.fromEntries((safeProfiles || []).map((p) => [
+      p.id,
+      { ...p, ...(privateMap[p.id] || {}) },
+    ]))
   }
 
-  // Fallback: requests without embed, then batch-load profiles
-  if (!approvedReqs.length) {
-    const { data } = await supabase
-      .from('verification_requests')
-      .select('id, seller_id, status, reviewed_at, created_at, admin_note, rejection_reason')
-      .eq('status', 'approved')
-      .order('created_at', { ascending: false })
-      .limit(300)
-    approvedReqs = data || []
-  }
-
-  const sellerIdsFromReqs = [...new Set(approvedReqs.map((r) => r.seller_id).filter(Boolean))]
-
-  // Batch fetch any profiles not embedded
-  const embeddedOk = approvedReqs.some((r) => r.profiles && (r.profiles.full_name || r.profiles.avatar_url))
-  if (!embeddedOk && sellerIdsFromReqs.length) {
-    const profileCols = [
-      'id, full_name, avatar_url, city, phone, email, is_verified, verification_status, verified_at, rejection_reason, created_at',
-      'id, full_name, avatar_url, city, is_verified, verification_status, verified_at, created_at',
-      'id, full_name, avatar_url, city, is_verified, created_at',
-      'id, full_name, avatar_url, city',
-      'id, full_name, avatar_url',
-    ]
-    for (const cols of profileCols) {
-      const { data, error } = await supabase.from('profiles').select(cols).in('id', sellerIdsFromReqs)
-      if (!error && data?.length) {
-        const map = Object.fromEntries(data.map((p) => [p.id, p]))
-        approvedReqs = approvedReqs.map((r) => ({
-          ...r,
-          profiles: r.profiles || map[r.seller_id] || null,
-        }))
-        break
-      }
-    }
-  }
-
-  approvedReqs.forEach((r) => {
-    // Supabase may return object or single-element array for FK embed
-    const raw = r.profiles
-    const p = Array.isArray(raw) ? (raw[0] || {}) : (raw || {})
+  requestList.forEach((r) => {
+    const p = profileMap[r.seller_id] || { id: r.seller_id }
     const pid = p.id || r.seller_id
     if (!pid) return
     mergeRow({
@@ -3159,82 +3076,40 @@ export async function adminListVerificationProfiles(filter = 'verified') {
       city: p.city || null,
       phone: p.phone || null,
       email: p.email || null,
-      is_verified: p.is_verified !== false, // approved request ⇒ treat as verified for this list
-      verification_status: p.verification_status || 'approved',
-      verified_at: p.verified_at || r.reviewed_at || r.created_at || null,
-      rejection_reason: p.rejection_reason || r.admin_note || r.rejection_reason || null,
-      created_at: p.created_at || r.created_at || null,
+      is_verified: p.is_verified === true || r.status === 'approved',
+      verification_status: p.verification_status || r.status || null,
+      verified_at: p.verified_at || r.reviewed_at || null,
+      rejection_reason: p.rejection_reason || r.rejection_reason || r.admin_note || null,
+      updated_at: p.updated_at || null,
       latest_request_id: r.id,
     })
   })
 
   // 3) Also include profiles flagged is_verified even without request row
-  const flagCols = [
-    'id, full_name, avatar_url, city, phone, email, is_verified, verification_status, verified_at, rejection_reason, created_at',
-    'id, full_name, avatar_url, city, is_verified, verification_status, verified_at, created_at',
-    'id, full_name, avatar_url, city, is_verified, created_at',
-  ]
-  for (const cols of flagCols) {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select(cols)
-      .eq('is_verified', true)
-      .limit(300)
-    if (!error && data) {
-      data.forEach((p) => mergeRow({
-        ...p,
+  const { data: verifiedProfiles } = await supabase
+    .from('profiles')
+    .select('id, full_name, avatar_url, city, is_verified, updated_at')
+    .eq('is_verified', true)
+    .limit(300)
+  if (verifiedProfiles?.length) {
+    const ids = verifiedProfiles.map((p) => p.id)
+    const privateMap = await fetchAdminProfilePrivate(ids).catch(() => ({}))
+    verifiedProfiles.forEach((p) => {
+      const merged = { ...p, ...(privateMap[p.id] || {}) }
+      mergeRow({
+        id: p.id,
+        full_name: p.full_name || null,
+        avatar_url: p.avatar_url || null,
+        city: p.city || null,
+        phone: merged.phone || null,
+        email: merged.email || null,
         is_verified: true,
-        verification_status: p.verification_status || 'approved',
-      }))
-      break
-    }
-  }
-
-  // 4) Other statuses for non-verified filters
-  if (filter !== 'verified') {
-    const statusMap = {
-      rejected: ['rejected'],
-      suspended: ['suspended'],
-      removed: ['removed', 'reverification_required'],
-    }
-    if (statusMap[filter]) {
-      for (const cols of flagCols) {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select(cols)
-          .in('verification_status', statusMap[filter])
-          .limit(300)
-        if (!error && data) {
-          data.forEach((p) => mergeRow(p))
-          break
-        }
-      }
-    } else if (filter === 'all') {
-      // Pull recent requests of any status with profile join
-      const { data: allReqs } = await supabase
-        .from('verification_requests')
-        .select('id, seller_id, status, reviewed_at, created_at, admin_note, rejection_reason, profiles!seller_id(id, full_name, avatar_url, city, phone, is_verified, verification_status, verified_at)')
-        .order('created_at', { ascending: false })
-        .limit(300)
-      ;(allReqs || []).forEach((r) => {
-        const raw = r.profiles
-        const p = Array.isArray(raw) ? (raw[0] || {}) : (raw || {})
-        const pid = p.id || r.seller_id
-        if (!pid) return
-        mergeRow({
-          id: pid,
-          full_name: p.full_name,
-          avatar_url: p.avatar_url,
-          city: p.city,
-          phone: p.phone,
-          is_verified: !!p.is_verified || r.status === 'approved',
-          verification_status: p.verification_status || r.status,
-          verified_at: p.verified_at || r.reviewed_at,
-          rejection_reason: p.rejection_reason || r.rejection_reason || r.admin_note,
-          latest_request_id: r.id,
-        })
+        verification_status: merged.verification_status || 'approved',
+        verified_at: merged.verified_at || null,
+        rejection_reason: merged.rejection_reason || null,
+        updated_at: p.updated_at || null,
       })
-    }
+    })
   }
 
   let list = [...byId.values()]
@@ -3250,8 +3125,8 @@ export async function adminListVerificationProfiles(filter = 'verified') {
   }
 
   list.sort((a, b) => {
-    const ta = new Date(a.verified_at || a.updated_at || a.created_at || 0).getTime()
-    const tb = new Date(b.verified_at || b.updated_at || b.created_at || 0).getTime()
+    const ta = new Date(a.verified_at || a.updated_at || 0).getTime()
+    const tb = new Date(b.verified_at || b.updated_at || 0).getTime()
     return tb - ta
   })
 
@@ -3277,7 +3152,6 @@ function normalizeAdminSellerRow(p = {}) {
     verification_status: p.verification_status || (verified ? 'approved' : null),
     verified_at: p.verified_at || null,
     rejection_reason: p.rejection_reason || p.admin_note || null,
-    created_at: p.created_at || null,
     updated_at: p.updated_at || null,
     latest_request_id: p.latest_request_id || null,
   }
@@ -4080,22 +3954,21 @@ export const BLOCKING_SUBMISSION_STATUSES = Object.freeze([
 export async function getSellerProfileForVerification(userId) {
   if (!userId) return null
   try {
-    const { data, error } = await supabase
+    const { data: safeProfile } = await supabase
       .from('profiles')
-      .select('id, full_name, avatar_url, phone, city, email')
+      .select(PUBLIC_PROFILE_SELECT)
       .eq('id', userId)
       .maybeSingle()
-    if (!error && data) return data
-  } catch { /* column may be missing */ }
-
-  // Retry with core columns only (older DBs)
-  try {
-    const { data } = await supabase
-      .from('profiles')
-      .select('id, full_name, avatar_url, phone, city')
-      .eq('id', userId)
-      .maybeSingle()
-    return data || null
+    const { data: authData } = await supabase.auth.getUser()
+    const isSelf = authData?.user?.id === userId
+    const contact = isSelf ? await fetchMyContact().catch(() => ({})) : {}
+    const phone = contact.phone || await fetchAuthorizedPhone(userId)
+    if (!safeProfile) return null
+    return {
+      ...safeProfile,
+      phone: phone || null,
+      email: contact.email || null,
+    }
   } catch {
     return null
   }

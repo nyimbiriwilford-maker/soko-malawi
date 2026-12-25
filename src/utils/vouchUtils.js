@@ -158,22 +158,11 @@ export async function confirmDeal(dealId, buyerId) {
 }
 
 async function _onDealFullyConfirmed(deal) {
-  // Check account age — accounts under 30 days get half score weight
-  const { data: sellerProfile } = await supabase
-    .from('profiles')
-    .select('created_at')
-    .eq('id', deal.seller_id)
-    .maybeSingle()
-  const accountAge = sellerProfile?.created_at
-    ? Date.now() - new Date(sellerProfile.created_at)
-    : Infinity
-  const scoreWeight = accountAge < 30 * 24 * 60 * 60 * 1000 ? 0.5 : 1.0
-
-  // 1. Update seller trust score via SQL function
+  // Account age is not readable from profiles after column privacy rollout.
   await supabase.rpc('update_trust_score_on_deal', {
     p_seller_id:    deal.seller_id,
     p_buyer_id:     deal.buyer_id,
-    p_score_weight: scoreWeight,
+    p_score_weight: 1.0,
   })
 
   // 2. Add to buyer wall

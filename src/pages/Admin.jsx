@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { fetchAdminProfilePrivate, fetchMyProfilePrivate } from '../lib/profilePrivacy'
 import { isListingFeatured, isListingActive, isJobListing, getBannerCta } from '../utils/homeUtils'
 import {
   adminTransitionVerification,
@@ -118,15 +119,21 @@ export default function Admin() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { navigate('/login'); return }
 
-    const { data: profile } = await supabase
+    let privateProfile
+    try {
+      privateProfile = await fetchMyProfilePrivate()
+    } catch {
+      navigate('/'); return
+    }
+    if (privateProfile?.role !== 'admin') { navigate('/'); return }
+
+    const { data: safeProfile } = await supabase
       .from('profiles')
-      .select('role, full_name')
+      .select('full_name')
       .eq('id', user.id)
-      .single()
+      .maybeSingle()
 
-    if (profile?.role !== 'admin') { navigate('/'); return }
-
-    setAdminName(profile?.full_name || user.email)
+    setAdminName(safeProfile?.full_name || user.email)
     setAdminUserId(user.id)
     await Promise.all([
       loadListings(),
@@ -351,7 +358,6 @@ async function loadVerifications() {
   let rows = []
   // Progressive selects — FK embed names differ by environment; never leave admin blank
   const attempts = [
-    { sel: '*, profiles!seller_id(full_name, avatar_url, city, phone, email)', order: 'created_at' },
     { sel: '*, profiles!seller_id(full_name, avatar_url, city)', order: 'created_at' },
     { sel: '*', order: 'created_at' },
     { sel: 'id, seller_id, status, payment_method, payment_ref, amount_due, amount_paid, currency, admin_note, additional_info_message, rejection_reason, submitted_at, reviewed_at, under_review_at, payment_confirmed_at, created_at, updated_at, meta, notes', order: 'created_at' },
@@ -368,28 +374,21 @@ async function loadVerifications() {
     }
   }
 
-  // If profiles embed missing, batch-load seller profiles
-  const needProfiles = rows.some((r) => !r.profiles && r.seller_id)
-  if (needProfiles) {
-    const ids = [...new Set(rows.map((r) => r.seller_id).filter(Boolean))]
-    if (ids.length) {
-      let profileMap = {}
-      for (const cols of [
-        'id, full_name, avatar_url, city, phone, email, created_at',
-        'id, full_name, avatar_url, city',
-        'id, full_name, avatar_url',
-      ]) {
-        const { data: ps, error } = await supabase.from('profiles').select(cols).in('id', ids)
-        if (!error && ps?.length) {
-          profileMap = Object.fromEntries(ps.map((p) => [p.id, p]))
-          break
-        }
-      }
-      rows = rows.map((r) => ({
+  const ids = [...new Set(rows.map((r) => r.seller_id).filter(Boolean))]
+  if (ids.length) {
+    const [{ data: safeProfiles }, privateMap] = await Promise.all([
+      supabase.from('profiles').select('id, full_name, avatar_url, city').in('id', ids),
+      fetchAdminProfilePrivate(ids).catch(() => ({})),
+    ])
+    const profileMap = Object.fromEntries((safeProfiles || []).map((p) => [p.id, p]))
+    rows = rows.map((r) => {
+      const base = r.profiles || profileMap[r.seller_id] || {}
+      const details = privateMap[r.seller_id] || {}
+      return {
         ...r,
-        profiles: r.profiles || profileMap[r.seller_id] || null,
-      }))
-    }
+        profiles: r.seller_id ? { id: r.seller_id, ...base, ...details } : null,
+      }
+    })
   }
 
   setVerifications(rows)
@@ -454,11 +453,12 @@ async function loadUserSafety() {
     })
     let profileMap = {}
     if (ids.size > 0) {
-      const { data: profs } = await supabase
-        .from('profiles')
-        .select('id, full_name, avatar_url, city, role, is_disabled')
-        .in('id', [...ids])
-      profileMap = Object.fromEntries((profs || []).map(p => [p.id, p]))
+      const idList = [...ids]
+      const [{ data: profs }, privateMap] = await Promise.all([
+        supabase.from('profiles').select('id, full_name, avatar_url, city').in('id', idList),
+        fetchAdminProfilePrivate(idList).catch(() => ({})),
+      ])
+      profileMap = Object.fromEntries((profs || []).map(p => [p.id, { ...p, ...(privateMap[p.id] || {}) }]))
     }
 
     // Attach the reported listing (title/thumb) for listing reports
@@ -501,11 +501,12 @@ async function loadUserSafety() {
     })
     let profileMap = {}
     if (ids.size > 0) {
-      const { data: profs } = await supabase
-        .from('profiles')
-        .select('id, full_name, avatar_url, city, role')
-        .in('id', [...ids])
-      profileMap = Object.fromEntries((profs || []).map(p => [p.id, p]))
+      const idList = [...ids]
+      const [{ data: profs }, privateMap] = await Promise.all([
+        supabase.from('profiles').select('id, full_name, avatar_url, city').in('id', idList),
+        fetchAdminProfilePrivate(idList).catch(() => ({})),
+      ])
+      profileMap = Object.fromEntries((profs || []).map(p => [p.id, { ...p, ...(privateMap[p.id] || {}) }]))
     }
     setUserBlocks((blocks || []).map(b => ({
       ...b,
@@ -749,9 +750,11 @@ showToast(`✅ Email sent to ${data?.sent || selectedUsers.length} users`)
 async function loadUsers() {
   const { data, error } = await supabase
     .from('profiles')
-    .select('*')
+    .select('id, full_name, avatar_url, city, account_type')
   if (error) console.error('Users error:', error)
-  setUsers(data || [])
+  const ids = (data || []).map((u) => u.id)
+  const privateMap = await fetchAdminProfilePrivate(ids).catch(() => ({}))
+  setUsers((data || []).map((u) => ({ ...u, ...(privateMap[u.id] || {}) })))
 }
   async function handleLogout() {
     await supabase.auth.signOut()
@@ -815,22 +818,37 @@ async function loadUsers() {
   }
 
   async function toggleAccess(u) {
-    const next = u.is_disabled ? false : true
-    const { error } = await supabase.from('profiles').update({ is_disabled: next }).eq('id', u.id)
+    const next = !u.is_disabled
+    const { data, error } = await supabase.rpc('admin_set_user_flags', {
+      p_user_id: u.id,
+      p_role: u.role || 'user',
+      p_is_disabled: next,
+    })
     if (error) {
       showToast(`❌ Failed: ${error.message}`)
       return
     }
-    const { data: updated } = await supabase.from('profiles').select('is_disabled').eq('id', u.id).single()
-    setUsers(us => us.map(x => x.id === u.id ? { ...x, is_disabled: updated?.is_disabled } : x))
-    showToast(updated?.is_disabled ? `🚫 ${u.full_name || 'User'} access disabled` : `✅ ${u.full_name || 'User'} access restored`)
+    const updated = Array.isArray(data) ? data[0] : data
+    const isDisabled = updated?.is_disabled ?? next
+    setUsers(us => us.map(x => x.id === u.id ? { ...x, is_disabled: isDisabled } : x))
+    showToast(isDisabled ? `🚫 ${u.full_name || 'User'} access disabled` : `✅ ${u.full_name || 'User'} access restored`)
   }
 
   async function toggleRole(u) {
     const next = u.role === 'admin' ? 'user' : 'admin'
-    await supabase.from('profiles').update({ role: next }).eq('id', u.id)
-    setUsers(us => us.map(x => x.id === u.id ? { ...x, role: next } : x))
-    showToast(`${u.full_name || 'User'} is now ${next}`)
+    const { data, error } = await supabase.rpc('admin_set_user_flags', {
+      p_user_id: u.id,
+      p_role: next,
+      p_is_disabled: !!u.is_disabled,
+    })
+    if (error) {
+      showToast(`❌ Failed: ${error.message}`)
+      return
+    }
+    const updated = Array.isArray(data) ? data[0] : data
+    const role = updated?.role ?? next
+    setUsers(us => us.map(x => x.id === u.id ? { ...x, role } : x))
+    showToast(`${u.full_name || 'User'} is now ${role}`)
   }
 
   // Home publishes as `published`; some rows use `active`. Treat both as live.

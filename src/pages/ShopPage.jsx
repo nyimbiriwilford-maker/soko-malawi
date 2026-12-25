@@ -1511,7 +1511,7 @@ export default function ShopPage() {
 
         if (user?.id) {
           const [{ data: meData }, { data: myShop }, { count }] = await Promise.all([
-            supabase.from('profiles').select('full_name, avatar_url, email, account_type').eq('id', user.id).maybeSingle(),
+            supabase.from('profiles').select('full_name, avatar_url, account_type').eq('id', user.id).maybeSingle(),
             supabase.from('shops').select('slug').eq('owner_id', user.id).maybeSingle(),
             supabase.from('notifications').select('*', { count: 'exact', head: true }).eq('user_id', user.id).eq('read', false),
           ])
@@ -1520,7 +1520,7 @@ export default function ShopPage() {
               ...user,
               full_name: meData?.full_name || null,
               avatar_url: meData?.avatar_url || null,
-              email: meData?.email || user.email,
+              email: user.email,
               account_type: meData?.account_type,
               shop_slug: myShop?.slug || null,
             })

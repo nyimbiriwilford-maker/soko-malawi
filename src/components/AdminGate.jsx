@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { fetchMyProfilePrivate } from '../lib/profilePrivacy'
 const Admin = lazy(() => import('../pages/Admin'))
 
 export default function AdminGate() {
@@ -32,12 +33,7 @@ export default function AdminGate() {
       const { data: { session }, error: sessionError } = await supabase.auth.getSession()
       if (sessionError) throw sessionError
       if (!session?.user) return { type: 'out' }
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', session.user.id)
-        .single()
-      if (profileError) throw profileError
+      const profile = await fetchMyProfilePrivate()
       if (profile?.role !== 'admin') return { type: 'denied' }
       return { type: 'ready', user: session.user }
     }
