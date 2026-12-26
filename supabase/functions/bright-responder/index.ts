@@ -1107,6 +1107,34 @@ function fallbackLinks(intent: 'buy' | 'sell' | 'price', message: string): Link[
   return [{ to: '/looking-for', label: 'Post a Looking For request', image: null }]
 }
 
+function buildSearchAnswer(results: SearchResult[], language: string) {
+  const chichewa = language === 'Chichewa'
+  const list = results
+    .slice(0, 5)
+    .map((result) => `- ${result.context.replace(/\s+/g, ' ').trim()}`)
+    .join('\n')
+
+  if (chichewa) {
+    return `Izi ndi zomwe ndapeza pa SokoMW:\n${list || 'Palibe zotsatira zofanana pakali pano.'}\nDinani pansipa kuti muone zambiri. Onani katundu musanalipire.`
+  }
+  return `Here is what I found on SokoMW:\n${list || 'No matching results were found.'}\nTap below to see more. Inspect items before paying.`
+}
+
+function cleanHelpChatAnswer(value: string) {
+  const routeMarker = '\u0000ROUTE\u0000'
+  const withoutBold = value.replace(/\*\*/g, '')
+  const withMarkedRoutes = withoutBold.replace(
+    /\/[a-z][a-z0-9_-]*(?:\/[a-z0-9_:-]+)*(?:\?[a-z0-9_=&%-]+)?/gi,
+    routeMarker,
+  )
+  return withMarkedRoutes
+    .split(/(?<=[.!?])\s+|\n+/)
+    .filter((sentence) => !sentence.includes(routeMarker))
+    .map((sentence) => sentence.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' ')
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -1183,6 +1211,11 @@ serve(async (req) => {
 
   links = dedupeLinks(links).slice(0, 6)
 
+  if (intent === 'buy' || intent === 'sell') {
+    const answer = buildSearchAnswer(results, replyLanguage)
+    return json({ answer, links, price: null, preferred, language: replyLanguage })
+  }
+
   const promptParts = [
     `Reply ONLY in ${replyLanguage}.`,
     history.length > 0 ? `Earlier questions in this conversation:\n${history.map((item: string) => `- ${item}`).join('\n')}` : '',
@@ -1198,7 +1231,8 @@ serve(async (req) => {
   ].filter(Boolean)
 
   try {
-    const answer = await generateAnswer(promptParts.join('\n\n'))
+    const generatedAnswer = await generateAnswer(promptParts.join('\n\n'))
+    const answer = cleanHelpChatAnswer(generatedAnswer)
     return json({ answer: answer.slice(0, 1400), links, price: null, preferred, language: replyLanguage })
   } catch (error) {
     console.error('Answer generation failed:', error)

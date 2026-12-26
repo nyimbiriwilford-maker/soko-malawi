@@ -1,5 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import {
+  MessageCircle,
+  Package,
+  Search,
+  Store,
+  Wrench,
+  X,
+} from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 function formatMoney(value) {
@@ -16,83 +24,150 @@ function formatShort(value) {
   return String(Math.round(number))
 }
 
+function resultIconFor(to = '') {
+  if (to.startsWith('/listing/')) return Package
+  if (to.startsWith('/shop/')) return Store
+  if (to.startsWith('/services/')) return Wrench
+  if (to.startsWith('/looking-for?request=')) return Search
+  return null
+}
+
+function ResultFallbackIcon({ to, size }) {
+  const iconSize = Math.round(size * 0.42)
+  if (to.startsWith('/listing/')) return <Package size={iconSize} strokeWidth={1.8} />
+  if (to.startsWith('/shop/')) return <Store size={iconSize} strokeWidth={1.8} />
+  if (to.startsWith('/services/')) return <Wrench size={iconSize} strokeWidth={1.8} />
+  if (to.startsWith('/looking-for?request=')) return <Search size={iconSize} strokeWidth={1.8} />
+  return null
+}
+
+function ResultThumbnail({ to, image, size = 64 }) {
+  const [failedSrc, setFailedSrc] = useState(null)
+  if (!resultIconFor(to)) return null
+
+  if (image && failedSrc !== image) {
+    return (
+      <img
+        src={image}
+        alt=""
+        loading="lazy"
+        onError={() => setFailedSrc(image)}
+        className="sokobot-result-image"
+        style={{ width: size, height: size }}
+      />
+    )
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className="sokobot-result-placeholder"
+      style={{ width: size, height: size }}
+    >
+      <ResultFallbackIcon to={to} size={size} />
+    </span>
+  )
+}
+
+function answerDetails(answer, label) {
+  const line = answer.split('\n').find((value) => value.trimStart().startsWith('- ') && value.includes(label))
+  if (!line) return { price: '', place: '' }
+  const tail = line.slice(line.indexOf(label) + label.length).replace(/^[:,\s]+/, '')
+  const priceMatch = tail.match(/\b(?:budget\s+MWK\s+[\d,]+|MWK\s+[\d,]+|rate\s+[^,]+)/i)
+  const place = tail
+    .replace(priceMatch?.[0] || '', '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(' · ')
+  return { price: priceMatch?.[0] || '', place }
+}
+
+function ResultRow({ to, image, label, price = '', place = '', onNavigate }) {
+  return (
+    <Link to={to} onClick={onNavigate} className="sokobot-result-row">
+      <ResultThumbnail to={to} image={image} />
+      <span className="sokobot-result-copy">
+        <span className="sokobot-result-title">{label}</span>
+        {price && <span className="sokobot-result-price">{price}</span>}
+        {place && <span className="sokobot-result-place">{place}</span>}
+      </span>
+    </Link>
+  )
+}
+
 function CityBar({ entry, max }) {
   const width = max > 0 ? Math.max(4, Math.round((entry.median / max) * 100)) : 4
   return (
-    <div title={`${entry.city}: ${formatMoney(entry.median)} from ${entry.count} post${entry.count === 1 ? '' : 's'}`} style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 3 }}>
-      <span style={{ width: 58, flexShrink: 0, fontSize: 9.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.city}</span>
-      <div style={{ flex: 1, height: 9, background: '#e8f1eb', borderRadius: 5, overflow: 'hidden' }}>
-        <div style={{ width: `${width}%`, height: '100%', background: '#15803d', borderRadius: 5 }} />
+    <div title={`${entry.city}: ${formatMoney(entry.median)} from ${entry.count} post${entry.count === 1 ? '' : 's'}`} className="sokobot-city-bar">
+      <span className="sokobot-city-name">{entry.city}</span>
+      <div className="sokobot-city-track">
+        <div className="sokobot-city-fill" style={{ width: `${width}%` }} />
       </div>
-      <span style={{ width: 58, flexShrink: 0, textAlign: 'right', fontSize: 9, whiteSpace: 'nowrap' }}>{formatShort(entry.median)} · {entry.count}</span>
+      <span className="sokobot-city-value">{formatShort(entry.median)} · {entry.count}</span>
     </div>
   )
 }
 
 function PriceCard({ report, onNavigate }) {
   if (!report?.sections?.length) return null
-  const cell = { padding: '2px 2px', whiteSpace: 'nowrap' }
   return (
-    <div style={{ marginTop: 8, padding: 7, borderRadius: 8, background: '#fff', border: '1px solid #d9e2dc', fontSize: 10.5, color: '#111', whiteSpace: 'normal' }}>
-      <div style={{ fontWeight: 700, fontSize: 11.5, marginBottom: 3 }}>Price check: {report.item}</div>
-      <div style={{ fontSize: 10, color: '#555', marginBottom: 4 }}>
+    <div className="sokobot-price-report">
+      <div className="sokobot-price-heading">Price check: {report.item}</div>
+      <div className="sokobot-price-caption">
         {report.postsUsed} post{report.postsUsed === 1 ? '' : 's'} used
         {report.outliersExcluded > 0 ? ` · ${report.outliersExcluded} outlier${report.outliersExcluded === 1 ? '' : 's'} excluded` : ''}
       </div>
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 9.5 }}>
+      <div className="sokobot-price-table-wrap">
+        <table className="sokobot-price-table">
           <thead>
-            <tr style={{ color: '#555', borderBottom: '1px solid #e1e7e3' }}>
-              <th style={{ ...cell, textAlign: 'left' }}>Type</th>
-              <th style={{ ...cell, textAlign: 'right' }}>Used</th>
-              <th style={{ ...cell, textAlign: 'right' }}>Low</th>
-              <th style={{ ...cell, textAlign: 'right' }}>Typical</th>
-              <th style={{ ...cell, textAlign: 'right' }}>High</th>
+            <tr>
+              <th>Type</th>
+              <th>Used</th>
+              <th>Low</th>
+              <th>Typical</th>
+              <th>High</th>
             </tr>
           </thead>
           <tbody>
             {report.sections.map((section) => (
-              <tr key={section.key} style={{ borderBottom: '1px solid #f0f3f1' }}>
-                <td style={{ ...cell, fontWeight: 600 }}>{section.label}</td>
-                <td style={{ ...cell, textAlign: 'right' }}>{section.count}</td>
-                <td style={{ ...cell, textAlign: 'right' }}>{section.low == null ? '—' : formatShort(section.low)}</td>
-                <td style={{ ...cell, textAlign: 'right' }}>{section.median == null ? '—' : formatShort(section.median)}</td>
-                <td style={{ ...cell, textAlign: 'right' }}>{section.high == null ? '—' : formatShort(section.high)}</td>
+              <tr key={section.key}>
+                <td>{section.label}</td>
+                <td>{section.count}</td>
+                <td>{section.low == null ? '—' : formatShort(section.low)}</td>
+                <td>{section.median == null ? '—' : formatShort(section.median)}</td>
+                <td>{section.high == null ? '—' : formatShort(section.high)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div style={{ fontSize: 9, color: '#666', marginTop: 2 }}>All figures in MWK.</div>
+      <div className="sokobot-price-note">All figures in MWK.</div>
       {report.sections.map((section) => (
-        <div key={section.key} style={{ marginTop: 7 }}>
-          <div style={{ fontWeight: 700, fontSize: 10.5 }}>{section.label}</div>
+        <div key={section.key} className="sokobot-price-section">
+          <div className="sokobot-price-section-heading">{section.label}</div>
           {section.outliersExcluded > 0 && (
-            <div style={{ fontSize: 9.5, color: '#8a5a00', marginTop: 2 }}>
+            <div className="sokobot-outlier-note">
               {section.outliersExcluded} outlier{section.outliersExcluded === 1 ? '' : 's'} excluded
               {section.outlierValues?.length > 0 ? ` (${section.outlierValues.map(formatShort).join(', ')})` : ''}
             </div>
           )}
           {section.median == null ? (
-            <div style={{ fontSize: 9.5, color: '#8a5a00', background: '#fff7e6', borderRadius: 6, padding: 4, marginTop: 3 }}>
+            <div className="sokobot-insufficient-note">
               Not enough data for a typical price ({section.count} post{section.count === 1 ? '' : 's'}).
             </div>
           ) : section.typicalByCity.length > 0 && (
-            <div style={{ marginTop: 3 }}>
-              <div style={{ fontSize: 9, color: '#555', marginBottom: 1 }}>Typical price by city (MWK · posts)</div>
+            <div className="sokobot-city-list">
+              <div className="sokobot-city-list-label">Typical price by city (MWK · posts)</div>
               {section.typicalByCity.map((entry) => (
                 <CityBar key={entry.city} entry={entry} max={Math.max(...section.typicalByCity.map((item) => item.median))} />
               ))}
             </div>
           )}
-          {section.median == null && section.items?.length > 0 && (
-            <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {section.items?.length > 0 && (
+            <div className="sokobot-result-list sokobot-price-items">
               {section.items.map((item) => (
-                <Link key={item.to} to={item.to} onClick={onNavigate} style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#15803d', fontWeight: 600, textDecoration: 'none' }}>
-                  {item.image && <img src={item.image} alt="" loading="lazy" style={{ width: 34, height: 34, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }} />}
-                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 10 }}>{item.label}</span>
-                  <span style={{ fontSize: 9.5, whiteSpace: 'nowrap', color: '#111' }}>{formatMoney(item.price)}</span>
-                </Link>
+                <ResultRow key={item.to} to={item.to} image={item.image} label={item.label} price={formatMoney(item.price)} place={item.city} onNavigate={onNavigate} />
               ))}
             </div>
           )}
@@ -112,11 +187,17 @@ const SUGGESTIONS = [
 
 export default function SokoBot() {
   const [open, setOpen] = useState(false)
+  const [compactLauncher, setCompactLauncher] = useState(false)
   const [text, setText] = useState('')
   const [chat, setChat] = useState([])
   const [busy, setBusy] = useState(false)
   const [preferred, setPreferred] = useState(null)
   const hasSentMessage = chat.some(m => m.me)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCompactLauncher(true), 4000)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   async function sendMessage(rawMessage) {
     const message = rawMessage.trim()
@@ -147,69 +228,391 @@ export default function SokoBot() {
   }
 
   return (
-    <div style={{ position: 'fixed', right: 16, bottom: 90, zIndex: 9999 }}>
+    <>
+      <style>{`
+        .sokobot-shell {
+          --sokobot-green: #1a7a4a;
+          --sokobot-green-dark: #0d4a2c;
+          --sokobot-green-soft: #e6f7ed;
+          --sokobot-surface: #f4f8f5;
+          --sokobot-line: #dce8df;
+          --sokobot-muted: #68766d;
+          --sokobot-orange: #ff7a1a;
+          position: fixed;
+          right: 24px;
+          bottom: 24px;
+          z-index: 9999;
+          font-family: 'DM Sans', sans-serif;
+          color: #17231b;
+        }
+        .sokobot-shell *, .sokobot-shell *::before, .sokobot-shell *::after { box-sizing: border-box; }
+        .sokobot-shell button, .sokobot-shell input { font: inherit; }
+        .sokobot-shell button:focus-visible, .sokobot-shell a:focus-visible, .sokobot-shell input:focus-visible {
+          outline: 3px solid var(--sokobot-orange);
+          outline-offset: 3px;
+        }
+        .sokobot-panel {
+          position: fixed;
+          right: 24px;
+          bottom: 98px;
+          display: flex;
+          flex-direction: column;
+          width: min(400px, calc(100vw - 32px));
+          height: min(680px, calc(100dvh - 122px));
+          min-height: 420px;
+          z-index: 1001;
+          overflow: hidden;
+          border-radius: 20px;
+          background: #fff;
+          box-shadow: 0 16px 48px rgba(18, 48, 30, .19);
+          animation: sokobot-open 170ms ease-out both;
+        }
+        .sokobot-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          min-height: 82px;
+          padding: 14px 16px;
+          border-bottom: 1px solid var(--sokobot-line);
+          background: #fff;
+          color: #17231b;
+        }
+        .sokobot-identity { display: flex; align-items: center; min-width: 0; }
+        .sokobot-heading { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+        .sokobot-heading strong { color: #17231b; font-size: 17px; font-weight: 700; }
+        .sokobot-heading span { margin-top: 3px; color: var(--sokobot-muted); font-size: 12px; }
+        .sokobot-header-actions { display: flex; flex: 0 0 auto; gap: 4px; }
+        .sokobot-new-chat, .sokobot-close {
+          display: grid;
+          width: 44px;
+          height: 44px;
+          place-items: center;
+          border: 1px solid transparent;
+          border-radius: 10px;
+          background: #fff;
+          color: var(--sokobot-green);
+          cursor: pointer;
+        }
+        .sokobot-new-chat { width: auto; min-width: 82px; padding: 0 10px; font-size: 13px; font-weight: 700; }
+        .sokobot-new-chat:hover:not(:disabled), .sokobot-close:hover { background: var(--sokobot-surface); }
+        .sokobot-new-chat:disabled { cursor: default; opacity: .45; }
+        .sokobot-messages {
+          display: flex;
+          flex: 1;
+          flex-direction: column;
+          gap: 16px;
+          min-height: 0;
+          overflow-y: auto;
+          padding: 20px 18px 16px;
+          background: #fff;
+          overscroll-behavior: contain;
+          scrollbar-color: #c7d7cb transparent;
+          scrollbar-width: thin;
+        }
+        .sokobot-welcome { color: #17231b; font-size: 18px; font-weight: 700; line-height: 1.4; }
+        .sokobot-suggestions { display: flex; flex-direction: column; width: 100%; }
+        .sokobot-suggestion {
+          display: flex;
+          width: 100%;
+          min-height: 44px;
+          align-items: center;
+          padding: 10px 2px;
+          border: 0;
+          border-bottom: 1px solid var(--sokobot-line);
+          border-radius: 0;
+          background: transparent;
+          color: #26352b;
+          font-size: 15px;
+          line-height: 1.3;
+          text-align: left;
+          cursor: pointer;
+        }
+        .sokobot-suggestion:hover:not(:disabled) { color: var(--sokobot-green); }
+        .sokobot-suggestion:disabled { cursor: default; opacity: .55; }
+        .sokobot-message-line { display: flex; width: 100%; flex-direction: column; align-items: flex-start; gap: 8px; }
+        .sokobot-message-line.is-user { align-items: flex-end; }
+        .sokobot-user-bubble, .sokobot-bot-copy {
+          max-width: 90%;
+          padding: 11px 14px;
+          border-radius: 16px;
+          font-size: 15px;
+          line-height: 1.5;
+          overflow-wrap: anywhere;
+          white-space: pre-wrap;
+        }
+        .sokobot-user-bubble { border-bottom-right-radius: 5px; background: var(--sokobot-green); color: #fff; }
+        .sokobot-bot-copy { border-bottom-left-radius: 5px; background: #f0f5f1; color: #26352b; }
+        .sokobot-result-list { display: flex; width: 100%; flex-direction: column; }
+        .sokobot-result-row {
+          display: flex;
+          min-height: 80px;
+          align-items: center;
+          gap: 12px;
+          padding: 8px 2px;
+          border-bottom: 1px solid var(--sokobot-line);
+          color: inherit;
+          text-decoration: none;
+          transition: background 130ms ease;
+        }
+        .sokobot-result-row:first-child { border-top: 1px solid var(--sokobot-line); }
+        .sokobot-result-row:hover { background: #f8fbf9; }
+        .sokobot-result-image, .sokobot-result-placeholder {
+          display: grid;
+          flex: 0 0 auto;
+          place-items: center;
+          border-radius: 12px;
+          object-fit: cover;
+        }
+        .sokobot-result-placeholder { border: 1px solid #d4e6da; background: #edf6f0; color: var(--sokobot-green); }
+        .sokobot-result-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+        .sokobot-result-title {
+          display: -webkit-box;
+          overflow: hidden;
+          color: #243329;
+          font-size: 14px;
+          font-weight: 600;
+          line-height: 1.35;
+          overflow-wrap: anywhere;
+          -webkit-box-orient: vertical;
+          -webkit-line-clamp: 2;
+        }
+        .sokobot-result-price { color: var(--sokobot-green); font-size: 14px; font-weight: 700; line-height: 1.3; }
+        .sokobot-result-place { overflow: hidden; color: var(--sokobot-muted); font-size: 12px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+        .sokobot-action-link {
+          display: inline-flex;
+          min-height: 44px;
+          align-items: center;
+          margin-top: 4px;
+          padding: 8px 2px;
+          color: var(--sokobot-green);
+          font-size: 14px;
+          font-weight: 700;
+          text-decoration: none;
+        }
+        .sokobot-action-link:hover { color: var(--sokobot-green-dark); text-decoration: underline; }
+        .sokobot-price-report { width: 100%; margin-top: 4px; padding: 14px; border: 1px solid var(--sokobot-line); border-radius: 14px; background: #fbfdfb; color: #26352b; white-space: normal; }
+        .sokobot-price-heading { font-size: 14px; font-weight: 700; }
+        .sokobot-price-caption, .sokobot-price-note { color: var(--sokobot-muted); font-size: 11px; }
+        .sokobot-price-caption { margin-top: 3px; }
+        .sokobot-price-table-wrap { width: 100%; margin-top: 9px; overflow-x: auto; }
+        .sokobot-price-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        .sokobot-price-table th, .sokobot-price-table td { padding: 6px 4px; border-bottom: 1px solid #e8eee9; text-align: right; white-space: nowrap; }
+        .sokobot-price-table th { color: var(--sokobot-muted); font-size: 10px; font-weight: 600; }
+        .sokobot-price-table th:first-child, .sokobot-price-table td:first-child { text-align: left; }
+        .sokobot-price-table td:first-child { font-weight: 600; }
+        .sokobot-price-note { margin-top: 6px; }
+        .sokobot-price-section { margin-top: 14px; }
+        .sokobot-price-section-heading { font-size: 12px; font-weight: 700; }
+        .sokobot-outlier-note, .sokobot-insufficient-note { margin-top: 5px; color: #7a5b22; font-size: 11px; line-height: 1.45; }
+        .sokobot-insufficient-note { padding: 7px 9px; border-radius: 8px; background: #fff8eb; }
+        .sokobot-city-list { margin-top: 8px; }
+        .sokobot-city-list-label { margin-bottom: 4px; color: var(--sokobot-muted); font-size: 10px; }
+        .sokobot-city-bar { display: flex; align-items: center; gap: 7px; margin-top: 5px; }
+        .sokobot-city-name, .sokobot-city-value { flex: 0 0 58px; overflow: hidden; color: #56645a; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+        .sokobot-city-track { height: 7px; flex: 1; overflow: hidden; border-radius: 99px; background: #e7efe9; }
+        .sokobot-city-fill { height: 100%; border-radius: inherit; background: var(--sokobot-green); }
+        .sokobot-city-value { text-align: right; }
+        .sokobot-price-items { margin-top: 8px; }
+        .sokobot-typing { display: flex; min-height: 38px; align-items: center; gap: 5px; padding: 0 13px; border-radius: 16px; border-bottom-left-radius: 5px; background: #f0f5f1; }
+        .sokobot-typing span { width: 6px; height: 6px; border-radius: 50%; background: #678574; animation: sokobot-dot 900ms ease-in-out infinite; }
+        .sokobot-typing span:nth-child(2) { animation-delay: 120ms; }
+        .sokobot-typing span:nth-child(3) { animation-delay: 240ms; }
+        .sokobot-composer-wrap { padding: 12px 16px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid #edf2ee; background: #fff; }
+        .sokobot-composer { display: flex; min-height: 56px; align-items: center; gap: 8px; padding: 5px 6px 5px 17px; border: 1px solid #d9e5dc; border-radius: 999px; background: #f8faf8; }
+        .sokobot-composer:focus-within { border-color: var(--sokobot-green); box-shadow: 0 0 0 3px rgba(26,122,74,.12); }
+        .sokobot-shell .sokobot-input,
+        .sokobot-shell .sokobot-input:focus,
+        .sokobot-shell .sokobot-input:focus-visible {
+          width: 100%;
+          min-width: 0;
+          height: 44px;
+          border: 0 !important;
+          outline: none !important;
+          box-shadow: none !important;
+          background: transparent;
+          color: #17231b;
+          font-size: 15px;
+        }
+        .sokobot-input::placeholder { color: #78867c; opacity: 1; }
+        .sokobot-send {
+          display: inline-flex;
+          min-width: 72px;
+          height: 44px;
+          align-items: center;
+          justify-content: center;
+          padding: 0 16px;
+          border: 0;
+          border-radius: 999px;
+          background: var(--sokobot-green);
+          color: #fff;
+          font-size: 14px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .sokobot-send:hover:not(:disabled) { background: var(--sokobot-green-dark); }
+        .sokobot-send:disabled { background: #d7e2da; color: #7d8b81; cursor: default; }
+        .sokobot-launcher {
+          display: inline-flex;
+          width: 132px;
+          min-width: 132px;
+          height: 48px;
+          align-items: center;
+          justify-content: center;
+          gap: 0;
+          padding: 0 18px;
+          border: 0;
+          border-radius: 999px;
+          background: var(--sokobot-green);
+          box-shadow: 0 8px 22px rgba(13,74,44,.25);
+          color: #fff;
+          font-size: 14px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: width 240ms ease, min-width 240ms ease, height 240ms ease, padding 240ms ease, border-radius 240ms ease;
+        }
+        .sokobot-launcher:hover { background: var(--sokobot-green-dark); }
+        .sokobot-launcher-label { max-width: 100px; overflow: hidden; opacity: 1; white-space: nowrap; transition: max-width 180ms ease, opacity 130ms ease; }
+        .sokobot-launcher-icon { width: 0; height: 22px; overflow: hidden; opacity: 0; transition: width 180ms ease, opacity 140ms ease; }
+        .sokobot-launcher.is-compact { width: 52px; min-width: 52px; height: 52px; padding: 0; border-radius: 50%; }
+        .sokobot-launcher.is-compact .sokobot-launcher-label { max-width: 0; opacity: 0; }
+        .sokobot-launcher.is-compact .sokobot-launcher-icon { width: 22px; opacity: 1; }
+        @keyframes sokobot-open { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        @keyframes sokobot-dot { 0%, 60%, 100% { opacity: .4; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
+        @media (max-width: 560px) {
+          .sokobot-shell { right: 14px; bottom: calc(var(--bottom-nav-h, 60px) + env(safe-area-inset-bottom, 0px) + 12px); }
+          .sokobot-panel { inset: 0; width: 100%; height: 100dvh; min-height: 0; max-height: none; border-radius: 0; }
+          .sokobot-header { min-height: 72px; padding: 10px 12px; }
+          .sokobot-messages { padding: 16px 14px 12px; }
+          .sokobot-composer-wrap { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); }
+          .sokobot-result-row { gap: 10px; }
+        }
+        @media (min-width: 561px) and (max-width: 768px) {
+          .sokobot-shell { right: 16px; bottom: calc(var(--bottom-nav-h, 60px) + env(safe-area-inset-bottom, 0px) + 12px); }
+          .sokobot-panel { inset: 0; width: 100%; height: 100dvh; min-height: 0; max-height: none; border-radius: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .sokobot-shell *, .sokobot-shell *::before, .sokobot-shell *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+          .sokobot-shell .sokobot-launcher, .sokobot-shell .sokobot-launcher-label { transition: none !important; }
+        }
+      `}</style>
+      <div className="sokobot-shell">
       {open && (
-        <div style={{ width: 300, maxWidth: '85vw', background: '#fff', color: '#111', border: '1px solid #ddd', borderRadius: 14, boxShadow: '0 8px 24px rgba(0,0,0,.18)', marginBottom: 10, padding: 12 }}>
-          <strong>SokoBot</strong>
-          <div style={{ height: 260, overflowY: 'auto', margin: '10px 0', fontSize: 14 }}>
+        <section className="sokobot-panel" aria-label="SokoBot chat">
+          <header className="sokobot-header">
+            <div className="sokobot-identity">
+              <span className="sokobot-heading">
+                <strong>SokoBot</strong>
+                <span>English or Chichewa</span>
+              </span>
+            </div>
+            <div className="sokobot-header-actions">
+              <button
+                className="sokobot-new-chat"
+                type="button"
+                title="New chat"
+                aria-label="Start a new chat"
+                disabled={busy}
+                onClick={() => { setChat([]); setText(''); setPreferred(null) }}
+              >
+                New chat
+              </button>
+              <button
+                className="sokobot-close"
+                type="button"
+                title="Close chat"
+                aria-label="Close SokoBot"
+                onClick={() => setOpen(false)}
+              >
+                <X size={22} strokeWidth={2} />
+              </button>
+            </div>
+          </header>
+          <div className="sokobot-messages" aria-live="polite">
             {!hasSentMessage && (
-              <div style={{ marginBottom: 8 }}>
-                <div style={{ fontSize: 13, color: '#444', marginBottom: 7 }}>Muli bwanji! What do you need?</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <>
+                <div className="sokobot-welcome">What are you looking for?</div>
+                <div className="sokobot-suggestions">
                   {SUGGESTIONS.map(suggestion => (
                     <button
                       key={suggestion}
                       type="button"
                       disabled={busy}
                       onClick={() => sendMessage(suggestion)}
-                      style={{
-                        padding: '6px 10px',
-                        border: '1px solid #b7d8c4',
-                        borderRadius: 14,
-                        background: '#f4fbf6',
-                        color: '#146c3b',
-                        fontSize: 12,
-                        lineHeight: 1.25,
-                        cursor: busy ? 'default' : 'pointer',
-                        fontFamily: 'inherit',
-                        opacity: busy ? 0.55 : 1,
-                        maxWidth: '100%',
-                        whiteSpace: 'normal',
-                        textAlign: 'left',
-                      }}
+                      className="sokobot-suggestion"
                     >
                       {suggestion}
                     </button>
                   ))}
                 </div>
-              </div>
+              </>
             )}
             {chat.map((m, i) => {
-              const priceItemTos = new Set((m.price?.sections || []).filter(section => section.median == null).flatMap(section => (section.items || []).map(item => item.to)))
+              const priceItemTos = new Set((m.price?.sections || []).flatMap(section => (section.items || []).map(item => item.to)))
               const extraLinks = (m.links || []).filter(link => !priceItemTos.has(link.to))
+              const resultLinks = extraLinks.filter(link => resultIconFor(link.to))
+              const actionLinks = extraLinks.filter(link => !resultIconFor(link.to))
+              const visibleText = resultLinks.length
+                ? m.text.split('\n').filter(line => !line.trimStart().startsWith('- ')).join('\n').trim()
+                : m.text
               return (
-                <div key={i} style={{ textAlign: m.me ? 'right' : 'left', marginBottom: 8 }}>
-                  <div style={{ display: 'inline-block', maxWidth: '100%', textAlign: 'left', background: m.me ? '#dcf5e3' : '#f1f1f1', borderRadius: 10, padding: '6px 10px', overflowWrap: 'anywhere' }}>
-                    <span style={{ whiteSpace: 'pre-wrap' }}>{m.text}</span>
-                    <PriceCard report={m.price} onNavigate={() => setOpen(false)} />
-                    {extraLinks.map((l, j) => (
-                      <Link key={j} to={l.to} onClick={() => setOpen(false)} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, color: '#15803d', fontWeight: 600 }}>{l.image && <img src={l.image} alt="" loading="lazy" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} />}<span>{l.label}</span></Link>
-                    ))}
-                  </div>
+                <div key={i} className={`sokobot-message-line${m.me ? ' is-user' : ''}`}>
+                  {m.me ? (
+                    <div className="sokobot-user-bubble">{m.text}</div>
+                  ) : (
+                    <>
+                      {visibleText && <div className="sokobot-bot-copy">{visibleText}</div>}
+                      <PriceCard report={m.price} onNavigate={() => setOpen(false)} />
+                      {resultLinks.length > 0 && (
+                        <div className="sokobot-result-list">
+                          {resultLinks.map((link, j) => {
+                            const details = answerDetails(m.text, link.label)
+                            return <ResultRow key={link.to || j} {...link} {...details} onNavigate={() => setOpen(false)} />
+                          })}
+                        </div>
+                      )}
+                      {actionLinks.map((link, j) => (
+                        <Link key={link.to || j} to={link.to} onClick={() => setOpen(false)} className="sokobot-action-link">{link.label}</Link>
+                      ))}
+                    </>
+                  )}
                 </div>
               )
             })}
-            {busy && <div>Typing...</div>}
+            {busy && (
+              <div className="sokobot-message-line" role="status" aria-label="SokoBot is typing">
+                <div className="sokobot-typing"><span /><span /><span /></div>
+              </div>
+            )}
           </div>
-          <form onSubmit={send} style={{ display: 'flex', gap: 6 }}>
-            <input value={text} onChange={e => setText(e.target.value)} maxLength={1000} placeholder="Funsani / Ask..." style={{ flex: 1, minWidth: 0, padding: 8, border: '1px solid #ccc', borderRadius: 8, fontSize: 16 }} />
-            <button disabled={busy} style={{ padding: '8px 12px', border: 0, borderRadius: 8, background: '#15803d', color: '#fff' }}>Send</button>
-          </form>
-        </div>
+          <div className="sokobot-composer-wrap">
+            <form onSubmit={send} className="sokobot-composer">
+              <input
+                value={text}
+                onChange={e => setText(e.target.value)}
+                maxLength={1000}
+                placeholder="Funsani / Ask..."
+                aria-label="Ask SokoBot"
+                className="sokobot-input"
+              />
+              <button type="submit" disabled={busy || !text.trim()} className="sokobot-send" title="Send message">
+                Send
+              </button>
+            </form>
+          </div>
+        </section>
       )}
-      <button onClick={() => setOpen(o => !o)} style={{ display: 'block', marginLeft: 'auto', padding: '12px 18px', border: 0, borderRadius: 30, background: '#15803d', color: '#fff', fontWeight: 600 }}>
-        {open ? 'Close' : 'SokoBot'}
-      </button>
-    </div>
+      {!open && <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className={`sokobot-launcher${compactLauncher ? ' is-compact' : ''}`}
+        aria-label="Ask SokoBot"
+        title="Open SokoBot"
+      >
+        <span className="sokobot-launcher-label">Ask SokoBot</span>
+        <MessageCircle className="sokobot-launcher-icon" size={22} strokeWidth={2} aria-hidden="true" />
+      </button>}
+      </div>
+    </>
   )
 }
