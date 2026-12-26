@@ -102,16 +102,24 @@ function PriceCard({ report, onNavigate }) {
   )
 }
 
+const SUGGESTIONS = [
+  'I need a car',
+  'I need a plumber',
+  'Ndikufuna foni',
+  'How much are cars?',
+  'How do I sell something?',
+]
+
 export default function SokoBot() {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [chat, setChat] = useState([])
   const [busy, setBusy] = useState(false)
   const [preferred, setPreferred] = useState(null)
+  const hasSentMessage = chat.some(m => m.me)
 
-  async function send(e) {
-    e.preventDefault()
-    const message = text.trim()
+  async function sendMessage(rawMessage) {
+    const message = rawMessage.trim()
     if (!message || busy) return
     setText('')
     setBusy(true)
@@ -133,12 +141,49 @@ export default function SokoBot() {
     setBusy(false)
   }
 
+  function send(e) {
+    e.preventDefault()
+    sendMessage(text)
+  }
+
   return (
     <div style={{ position: 'fixed', right: 16, bottom: 90, zIndex: 9999 }}>
       {open && (
         <div style={{ width: 300, maxWidth: '85vw', background: '#fff', color: '#111', border: '1px solid #ddd', borderRadius: 14, boxShadow: '0 8px 24px rgba(0,0,0,.18)', marginBottom: 10, padding: 12 }}>
           <strong>SokoBot</strong>
           <div style={{ height: 260, overflowY: 'auto', margin: '10px 0', fontSize: 14 }}>
+            {!hasSentMessage && (
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ fontSize: 13, color: '#444', marginBottom: 7 }}>Muli bwanji! What do you need?</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {SUGGESTIONS.map(suggestion => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => sendMessage(suggestion)}
+                      style={{
+                        padding: '6px 10px',
+                        border: '1px solid #b7d8c4',
+                        borderRadius: 14,
+                        background: '#f4fbf6',
+                        color: '#146c3b',
+                        fontSize: 12,
+                        lineHeight: 1.25,
+                        cursor: busy ? 'default' : 'pointer',
+                        fontFamily: 'inherit',
+                        opacity: busy ? 0.55 : 1,
+                        maxWidth: '100%',
+                        whiteSpace: 'normal',
+                        textAlign: 'left',
+                      }}
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {chat.map((m, i) => {
               const priceItemTos = new Set((m.price?.sections || []).filter(section => section.median == null).flatMap(section => (section.items || []).map(item => item.to)))
               const extraLinks = (m.links || []).filter(link => !priceItemTos.has(link.to))

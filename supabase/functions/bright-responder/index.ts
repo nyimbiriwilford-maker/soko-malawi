@@ -735,6 +735,32 @@ async function generateAnswer(prompt: string) {
   return answer
 }
 
+async function understand(message: string, history: string[]) {
+  try {
+    const res = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${Deno.env.get('CF_ACCOUNT_ID')}/ai/run/@cf/google/gemma-4-26b-a4b-it`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${Deno.env.get('CF_API_TOKEN')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [
+            { role: 'system', content: 'Turn the customer message (English or Chichewa) into one short English search line for a marketplace. Output only that line. Item or service wanted or offered: just its name, e.g. "stove", "plumber", "bananas". With a maximum price: "car below 5000000". Asking about prices: "price of car". Use earlier messages for follow-ups. Greetings or questions about how the app works: repeat the message unchanged.' },
+            { role: 'user', content: `Earlier: ${history.join(' | ')}\nMessage: ${message}` },
+          ],
+          temperature: 0,
+          max_tokens: 40,
+          chat_template_kwargs: { enable_thinking: false },
+        }),
+      },
+    )
+    if (!res.ok) return message
+    const data = await res.json()
+    return cleanText(data?.result?.choices?.[0]?.message?.content || data?.result?.response) || message
+  } catch {
+    return message
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -772,20 +798,21 @@ serve(async (req) => {
         .slice(-4)
     : []
 
+  const ask = await understand(message, history)
   const { replyLanguage, preferred } = resolveLanguage(message, history, body?.preferred)
   const howTo = HOW_TO.test(message)
   const greeting = GREETING.test(message)
   const actionLinks = getActionLinks(message)
-  const terms = extractTerms(message)
-  const itemTerms = priceItemTerms(message)
+  const terms = extractTerms(ask)
+  const itemTerms = priceItemTerms(ask)
   const helpOnly = terms.length > 0 && terms.every((term) => APP_HELP_TERMS.has(term))
-  const priceQuestion = PRICE_INTENT.test(message) && itemTerms.length > 0 && !helpOnly && (!howTo || /\bhow\s+much\b/i.test(message))
+  const priceQuestion = PRICE_INTENT.test(ask) && itemTerms.length > 0 && !helpOnly && (!howTo || /\bhow\s+much\b/i.test(message))
 
   let results: SearchResult[] = []
   let priceReport: PriceReport | null = null
   let priceLinks: Link[] = []
   let didSearch = false
-  let query = message
+  let query = ask
 
   if (priceQuestion) {
     didSearch = true
@@ -801,9 +828,9 @@ serve(async (req) => {
     didSearch = true
     try {
       const capRe = /(below|under|less than|pansi pa)\s*(?:mwk|k)?\s*(\d[\d,.]*)\s*(m\b|million)?/i
-      const cap = message.match(capRe)
+      const cap = ask.match(capRe)
       if (cap) {
-        query = message.replace(capRe, ' ')
+        query = ask.replace(capRe, ' ')
         if (extractTerms(query).length === 0) {
           query = [...history].reverse().map((h: string) => h.replace(capRe, ' ')).find((h: string) => extractTerms(h).length > 0) || ''
         }
