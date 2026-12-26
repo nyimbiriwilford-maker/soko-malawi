@@ -44,6 +44,7 @@ import StatusPublishRing from './components/StatusPublishRing'
 import SokoLoader from './components/SokoLoader'
 import { CallProvider }   from './context/CallContext'
 import { NetworkProvider } from './context/NetworkContext'
+import SokoBot from './components/SokoBot'
 import { useGlobalPresence } from './hooks/usePresence'
 import { registerPushNotifications, listenForServiceWorkerMessages } from './lib/pushNotifications'
 
@@ -521,6 +522,7 @@ const [installPrompt, setInstallPrompt] = useState(null)
             <Route path="/jobs/*"                  element={<Navigate to="/" replace />} />
             <Route path="*"                        element={<Navigate to="/" />} />
           </Routes>
+          <SokoBot />
           </ErrorBoundary>
         </Suspense>
         {/* Single mobile bottom nav for the whole marketplace app */}
