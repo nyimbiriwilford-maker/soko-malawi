@@ -2936,6 +2936,7 @@ async function uploadAndSend(file, type, caption = '') {
     }
     return ['Hi! Is this still available?', 'What is your best price?', 'Where can we meet?']
   })()
+  const renderedDateKeys = new Set()
 
   // ── Main render ──────────────────────────────────────────────────────────
   return (
@@ -3423,9 +3424,12 @@ async function uploadAndSend(file, type, caption = '') {
 
         {groupedMessages.map((msg, i) => {
           const isMine   = msg.from_user === currentUser?.id
-          const showDate = i === 0 || new Date(msg.created_at).toDateString() !== new Date(groupedMessages[i - 1].created_at).toDateString()
+          const dayKey = new Date(msg.created_at).toDateString()
+          const sameDayAsPrevious = i > 0 && dayKey === new Date(groupedMessages[i - 1].created_at).toDateString()
+          const showDate = !renderedDateKeys.has(dayKey)
+          if (showDate) renderedDateKeys.add(dayKey)
           const nextSame = i < groupedMessages.length - 1 && groupedMessages[i + 1].from_user === msg.from_user
-          const prevSame = i > 0 && groupedMessages[i - 1].from_user === msg.from_user && !showDate
+          const prevSame = sameDayAsPrevious && groupedMessages[i - 1].from_user === msg.from_user
           const isLast   = !nextSame
           const deletedEveryone = isMsgDeletedEveryone(msg)
           const decoded  = decodeReply(msg.body)

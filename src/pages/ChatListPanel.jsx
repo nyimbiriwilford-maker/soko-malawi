@@ -2,6 +2,7 @@ import ChatDialog from '../components/ChatDialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Package, Search, Store, Wrench } from 'lucide-react'
+import { watchUserOnline } from '../hooks/usePresence'
 import { supabase } from '../lib/supabase'
 import {
   sourceFromMessage,
@@ -146,6 +147,7 @@ export default function ChatListPanel() {
   const location = useLocation()
 
   const [chats, setChats] = useState([])
+  const [onlineByUser, setOnlineByUser] = useState({})
   const [loading, setLoading] = useState(true)
   const [currentUser, setCurrentUser] = useState(null)
   // 'all' | 'unread' | 'buying' | 'selling'
@@ -157,6 +159,21 @@ export default function ChatListPanel() {
   const [deleteChat, setDeleteChat] = useState(null)
   const longPressRef = useRef(null)
   const suppressClickRef = useRef(null)
+
+  const presenceUserIds = useMemo(
+    () => [...new Set(chats.map(chat => chat.otherId).filter(Boolean))],
+    [chats],
+  )
+
+  useEffect(() => {
+    const unsubscribe = presenceUserIds.map(otherId => watchUserOnline(
+      otherId,
+      isOnline => setOnlineByUser(previous => (
+        previous[otherId] === isOnline ? previous : { ...previous, [otherId]: isOnline }
+      )),
+    ))
+    return () => unsubscribe.forEach(stopWatching => stopWatching())
+  }, [presenceUserIds])
 
   useEffect(() => { loadChats() }, [])
 
@@ -464,6 +481,7 @@ export default function ChatListPanel() {
     const chatPath = buildChatPath(chat.otherId, { source: src, contextId: chat.contextId })
     const chatState = { source: src }
     const activityAt = chat.lastActivityAt || chat.lastMsg?.created_at
+    const isOnline = !!onlineByUser[chat.otherId]
 
     return (
       <div
@@ -496,11 +514,28 @@ export default function ChatListPanel() {
         <div style={S.chatInfo}>
           <div style={S.chatTop}>
             <span style={S.chatName}>{chat.displayName}</span>
-            <span style={S.chatTime}>{timeLabel(activityAt)}</span>
+            <span style={S.chatMeta}>
+              <span style={S.chatTime}>{timeLabel(activityAt)}</span>
+              {isOnline && (
+                <span style={S.onlineStatus}>
+                  <span style={S.onlineStatusDot} />
+                  Online
+                </span>
+              )}
+            </span>
           </div>
-          {chat.item?.title && <div style={S.itemTitle} title={chat.item.title}>{chat.item.title}</div>}
+          {chat.item?.title && (
+            <div
+              style={{ ...S.itemTitle, ...(isOnline ? S.onlineTextReserve : {}) }}
+              title={chat.item.title}
+            >
+              {chat.item.title}
+            </div>
+          )}
           <div style={S.chatBottom}>
-            <div style={S.lastMsg}>{renderLastMsg(chat)}</div>
+            <div style={{ ...S.lastMsg, ...(isOnline ? S.onlineTextReserve : {}) }}>
+              {renderLastMsg(chat)}
+            </div>
             {chat.unread > 0 && (
               <span style={S.unreadBadge}>{chat.unread > 9 ? '9+' : chat.unread}</span>
             )}
@@ -606,6 +641,10 @@ export default function ChatListPanel() {
 
         .soko-pillrow::-webkit-scrollbar { display: none; }
         .soko-pillrow { scrollbar-width: none; -ms-overflow-style: none; }
+
+        @media (min-width: 900px) {
+          .soko-pillrow { flex-wrap: wrap !important; overflow-x: visible !important; }
+        }
 
         @media (min-width: 900px) {
           .soko-mobile-bottomnav { display: none !important; }
@@ -964,9 +1003,17 @@ const S = {
   },
   chatTop: {
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  chatMeta: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-end',
+    flexShrink: 0,
+    lineHeight: 1,
+    position: 'relative',
   },
   chatName: {
     fontSize: 14,
@@ -990,7 +1037,30 @@ const S = {
   chatTime: {
     fontSize: 11,
     color: '#8a958d',
-    flexShrink: 0,
+  },
+  onlineStatus: {
+    position: 'absolute',
+    top: 'calc(100% + 4px)',
+    right: 0,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 4,
+    color: '#16a34a',
+    fontSize: 11,
+    fontWeight: 600,
+    lineHeight: 1,
+    whiteSpace: 'nowrap',
+    zIndex: 1,
+  },
+  onlineStatusDot: {
+    width: 6,
+    height: 6,
+    flex: '0 0 6px',
+    borderRadius: '50%',
+    background: '#22c55e',
+  },
+  onlineTextReserve: {
+    paddingRight: 46,
   },
   chatBottom: {
     display: 'flex',
