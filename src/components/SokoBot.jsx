@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   MessageCircle,
   Package,
@@ -186,8 +186,11 @@ const SUGGESTIONS = [
 ]
 
 export default function SokoBot() {
+  const location = useLocation()
   const [open, setOpen] = useState(false)
   const [compactLauncher, setCompactLauncher] = useState(false)
+  const [launcherVisible, setLauncherVisible] = useState(true)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [text, setText] = useState('')
   const [chat, setChat] = useState([])
   const [busy, setBusy] = useState(false)
@@ -195,9 +198,53 @@ export default function SokoBot() {
   const hasSentMessage = chat.some(m => m.me)
 
   useEffect(() => {
+    let active = true
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setIsAuthenticated(Boolean(session?.user))
+    })
+    supabase.auth.getSession()
+      .then(({ data }) => {
+        if (active) setIsAuthenticated(Boolean(data.session?.user))
+      })
+      .catch(() => {
+        if (active) setIsAuthenticated(false)
+      })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
     const timer = window.setTimeout(() => setCompactLauncher(true), 4000)
     return () => window.clearTimeout(timer)
   }, [])
+
+  useEffect(() => {
+    let lastScrollY = window.scrollY
+    let scrollStopTimer
+
+    function handleScroll() {
+      const currentScrollY = window.scrollY
+      if (currentScrollY > lastScrollY) setLauncherVisible(false)
+      if (currentScrollY < lastScrollY) setLauncherVisible(true)
+      lastScrollY = currentScrollY
+
+      window.clearTimeout(scrollStopTimer)
+      scrollStopTimer = window.setTimeout(() => setLauncherVisible(true), 1000)
+    }
+
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      window.clearTimeout(scrollStopTimer)
+    }
+  }, [])
+
+  const isAuthRoute = ['/login', '/reset-password', '/onboarding'].includes(location.pathname)
+  const isChatRoute = location.pathname === '/chats' || location.pathname.startsWith('/chat/')
+  if (!isAuthenticated || isAuthRoute || isChatRoute) return null
 
   async function sendMessage(rawMessage) {
     const message = rawMessage.trim()
@@ -454,31 +501,41 @@ export default function SokoBot() {
         .sokobot-send:disabled { background: #d7e2da; color: #7d8b81; cursor: default; }
         .sokobot-launcher {
           display: inline-flex;
-          width: 132px;
-          min-width: 132px;
-          height: 48px;
+          width: 166px;
+          min-width: 166px;
+          height: 44px;
           align-items: center;
-          justify-content: center;
-          gap: 0;
-          padding: 0 18px;
-          border: 0;
+          justify-content: flex-start;
+          gap: 8px;
+          padding: 0 12px;
+          border: 2px solid var(--sokobot-green);
           border-radius: 999px;
-          background: var(--sokobot-green);
-          box-shadow: 0 8px 22px rgba(13,74,44,.25);
-          color: #fff;
+          background: #fff;
+          box-shadow: 0 3px 12px rgba(13,74,44,.18);
+          color: var(--sokobot-green);
           font-size: 14px;
           font-weight: 700;
           cursor: pointer;
-          transition: width 240ms ease, min-width 240ms ease, height 240ms ease, padding 240ms ease, border-radius 240ms ease;
+          overflow: hidden;
+          transition:
+            width 360ms cubic-bezier(.22,1,.36,1) 110ms,
+            min-width 360ms cubic-bezier(.22,1,.36,1) 110ms,
+            padding 360ms cubic-bezier(.22,1,.36,1) 110ms,
+            border-radius 140ms ease 390ms,
+            background-color 140ms ease 390ms,
+            border-color 140ms ease 390ms,
+            box-shadow 140ms ease 390ms;
         }
-        .sokobot-launcher:hover { background: var(--sokobot-green-dark); }
-        .sokobot-launcher-label { max-width: 100px; overflow: hidden; opacity: 1; white-space: nowrap; transition: max-width 180ms ease, opacity 130ms ease; }
-        .sokobot-launcher-icon { width: 0; height: 22px; overflow: hidden; opacity: 0; transition: width 180ms ease, opacity 140ms ease; }
-        .sokobot-launcher.is-compact { width: 52px; min-width: 52px; height: 52px; padding: 0; border-radius: 50%; }
+        .sokobot-launcher:hover { background: #fff; }
+        .sokobot-launcher-label { max-width: 100px; flex: 0 0 auto; overflow: hidden; opacity: 1; white-space: nowrap; transition: opacity 100ms ease, max-width 300ms ease 80ms; }
+        .sokobot-launcher-icon { display: block; width: 22px; height: 22px; flex: 0 0 auto; overflow: hidden; opacity: 1; fill: #fff; stroke: var(--sokobot-green); filter: drop-shadow(0 1px 2px rgba(13,74,44,.18)); }
+        .sokobot-launcher.is-compact { width: 44px; min-width: 44px; height: 44px; padding: 0; border-color: transparent; border-radius: 50%; background: transparent; box-shadow: none; }
+        .sokobot-launcher.is-compact:hover { background: transparent; }
         .sokobot-launcher.is-compact .sokobot-launcher-label { max-width: 0; opacity: 0; }
-        .sokobot-launcher.is-compact .sokobot-launcher-icon { width: 22px; opacity: 1; }
+        .sokobot-launcher.is-compact .sokobot-launcher-icon { width: 34px; height: 34px; animation: sokobot-icon-bounce 110ms cubic-bezier(.34,1.56,.64,1) 530ms 1 both; }
         @keyframes sokobot-open { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
         @keyframes sokobot-dot { 0%, 60%, 100% { opacity: .4; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
+        @keyframes sokobot-icon-bounce { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
         @media (max-width: 560px) {
           .sokobot-shell { right: 14px; bottom: calc(var(--bottom-nav-h, 60px) + env(safe-area-inset-bottom, 0px) + 12px); }
           .sokobot-panel { inset: 0; width: 100%; height: 100dvh; min-height: 0; max-height: none; border-radius: 0; }
@@ -493,7 +550,9 @@ export default function SokoBot() {
         }
         @media (prefers-reduced-motion: reduce) {
           .sokobot-shell *, .sokobot-shell *::before, .sokobot-shell *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-          .sokobot-shell .sokobot-launcher, .sokobot-shell .sokobot-launcher-label { transition: none !important; }
+          .sokobot-shell .sokobot-launcher { width: 44px; min-width: 44px; height: 44px; padding: 0; border-color: transparent; border-radius: 50%; background: transparent; box-shadow: none; transition: none !important; }
+          .sokobot-shell .sokobot-launcher-label { display: none; }
+          .sokobot-shell .sokobot-launcher-icon { width: 34px; height: 34px; opacity: 1; animation: none !important; transition: none !important; }
         }
       `}</style>
       <div className="sokobot-shell">
@@ -602,7 +661,7 @@ export default function SokoBot() {
           </div>
         </section>
       )}
-      {!open && <button
+      {!open && launcherVisible && <button
         type="button"
         onClick={() => setOpen(o => !o)}
         className={`sokobot-launcher${compactLauncher ? ' is-compact' : ''}`}

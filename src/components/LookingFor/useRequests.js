@@ -3,9 +3,25 @@ import { supabase } from '../../lib/supabase'
 
 const COLUMNS = 'id,title,category,budget,description,urgency,status,cities,city,detected_city,lat,lng,image_url,image_urls,offer_count,view_count,created_at,expires_at,duration_days,user_id,profiles:user_id(full_name,avatar_url,is_verified)'
 
+export function useOfferedRequests(userId) {
+  const [offered, setOffered] = useState(() => new Set())
+
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+    supabase.from('buyer_request_offers').select('request_id').eq('seller_id', userId)
+      .then(({ data }) => {
+        if (!cancelled) setOffered(new Set((data || []).map((o) => o.request_id)))
+      })
+    return () => { cancelled = true }
+  }, [userId])
+
+  return offered
+}
+
 export function useRequests(userId) {
   const [requests, setRequests] = useState([])
-  const [offered, setOffered] = useState(() => new Set())
+  const offered = useOfferedRequests(userId)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const viewed = useRef(new Set())
@@ -30,12 +46,6 @@ export function useRequests(userId) {
       .subscribe()
     return () => { supabase.removeChannel(channel) }
   }, [load])
-
-  useEffect(() => {
-    if (!userId) return
-    supabase.from('buyer_request_offers').select('request_id').eq('seller_id', userId)
-      .then(({ data }) => setOffered(new Set((data || []).map((o) => o.request_id))))
-  }, [userId])
 
   const trackView = useCallback(async (req) => {
     if (!userId || req.user_id === userId || viewed.current.has(req.id)) return

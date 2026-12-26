@@ -71,8 +71,25 @@
 .rq-actions { display: flex; align-items: center; gap: 8px; }
 .rq-actions .lf-btn { flex: 1; }
 
-.lf-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-end; justify-content: center; background: rgba(15, 23, 42, .5); }
-.lf-sheet { width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px)); border-radius: 24px 24px 0 0; background: #fff; box-shadow: 0 -8px 32px rgba(0,0,0,.12); }
+.lf-backdrop {
+  position: fixed; top: var(--lf-vv-top, 0px); left: 0; right: 0; bottom: auto;
+  height: 100vh; height: 100dvh; height: var(--lf-vvh, 100dvh);
+  z-index: 1500; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(15, 23, 42, .5); overscroll-behavior: contain;
+}
+.lf-sheet {
+  width: 100%; max-width: 520px; max-height: 85vh; max-height: 85dvh; max-height: min(85dvh, 100%);
+  display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;
+  padding: 16px 16px 0; border-radius: 24px 24px 0 0; background: #fff;
+  box-shadow: 0 -8px 32px rgba(0,0,0,.12);
+  font-family: 'Inter', 'DM Sans', system-ui, sans-serif;
+}
+.lf-sheet-head { flex: 0 0 auto; }
+.lf-sheet-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.lf-sheet.has-footer .lf-sheet-body { padding-bottom: 8px; }
 .lf-sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .lf-sheet-head h2 { margin: 0; font-size: 17px; }
 .lf-detail-title { margin: 16px 0 8px; font-size: 20px; line-height: 1.3; }
@@ -91,7 +108,11 @@
 .lf-field { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; color: #5f6368; font-size: 13px; font-weight: 600; }
 .lf-field select, .lf-field input { width: 100%; box-sizing: border-box; height: 40px; padding: 0 12px; border: 1px solid #dadce0; border-radius: 10px; background: #fff; font-size: 14px !important; }
 .lf-range { display: flex; gap: 8px; }
-.lf-sheet-foot { display: flex; gap: 8px; margin-top: 24px; }
+.lf-sheet-foot {
+  flex: 0 0 auto; display: flex; gap: 8px; margin-top: 0;
+  padding-top: 12px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #eef0f2; background: #fff;
+}
 .lf-sheet-foot .lf-btn { flex: 1; }
 
 @media (prefers-reduced-motion: reduce) {

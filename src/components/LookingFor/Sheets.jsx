@@ -1,26 +1,68 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Share2, Trash2, X } from 'lucide-react'
 import { URGENCY_OPTIONS, SORT_OPTIONS } from '../../constants/lookingFor'
 import { MALAWI_DISTRICTS } from '../../constants/malawiDistricts'
 import { Actions, Buyer, Tags } from './RequestItem'
 import { areasOf } from './areas'
 
-function Sheet({ title, onClose, children }) {
+function Sheet({ title, onClose, children, footer }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-  return (
+
+  useEffect(() => {
+    const body = document.body
+    const html = document.documentElement
+    const prevBodyOverflow = body.style.overflow
+    const prevHtmlOverflow = html.style.overflow
+    body.style.overflow = 'hidden'
+    html.style.overflow = 'hidden'
+    return () => {
+      body.style.overflow = prevBodyOverflow
+      html.style.overflow = prevHtmlOverflow
+    }
+  }, [])
+
+  useEffect(() => {
+    const root = document.documentElement
+    const applyViewport = () => {
+      const vv = window.visualViewport
+      const height = vv ? Math.round(vv.height) : window.innerHeight
+      const top = vv ? Math.round(vv.offsetTop) : 0
+      root.style.setProperty('--lf-vvh', `${height}px`)
+      root.style.setProperty('--lf-vv-top', `${top}px`)
+    }
+    applyViewport()
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', applyViewport)
+    vv?.addEventListener('scroll', applyViewport)
+    window.addEventListener('resize', applyViewport)
+    return () => {
+      vv?.removeEventListener('resize', applyViewport)
+      vv?.removeEventListener('scroll', applyViewport)
+      window.removeEventListener('resize', applyViewport)
+      root.style.removeProperty('--lf-vvh')
+      root.style.removeProperty('--lf-vv-top')
+    }
+  }, [])
+
+  return createPortal(
     <div className="lf-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="lf-sheet" role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`lf-sheet${footer ? ' has-footer' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="lf-sheet-head">
           <h2>{title}</h2>
           <button type="button" className="lf-icon" aria-label="Close" onClick={onClose}><X size={20} /></button>
         </div>
-        {children}
+        <div className="lf-sheet-body">
+          {children}
+        </div>
+        {footer && <div className="lf-sheet-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -104,12 +146,17 @@ export function FilterFields({ filters, onChange }) {
 
 export function FilterSheet({ filters, onChange, onClear, onClose }) {
   return (
-    <Sheet title="Filter" onClose={onClose}>
+    <Sheet
+      title="Filter"
+      onClose={onClose}
+      footer={(
+        <>
+          <button type="button" className="lf-btn" onClick={onClear}>Clear</button>
+          <button type="button" className="lf-btn lf-btn-primary" onClick={onClose}>Show results</button>
+        </>
+      )}
+    >
       <FilterFields filters={filters} onChange={onChange} />
-      <div className="lf-sheet-foot">
-        <button type="button" className="lf-btn" onClick={onClear}>Clear</button>
-        <button type="button" className="lf-btn lf-btn-primary" onClick={onClose}>Show results</button>
-      </div>
     </Sheet>
   )
 }

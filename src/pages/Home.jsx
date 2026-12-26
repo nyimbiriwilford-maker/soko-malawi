@@ -34,6 +34,8 @@ import VerificationAttentionBanner from '../components/VerificationAttentionBann
 import SokoNav from '../components/SokoNav'
 import LookingForRequestCard, { LOOKING_FOR_CARD_CSS } from '../components/LookingFor/LookingForRequestCard'
 import RequestComposerModal from '../components/LookingFor/RequestComposerModal'
+import { useOfferedRequests } from '../components/LookingFor/useRequests'
+import { useSavedRequests } from '../components/LookingFor/useSavedRequests'
 import { makeOffer } from '../lib/makeOffer'
 import { rankServices, isServiceVerified } from '../lib/serviceRanking'
 import {
@@ -2164,18 +2166,8 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
   const galleryTouchStart = React.useRef(null)
   const galleryTouchY = React.useRef(null)
   const galleryPinchDist = React.useRef(null)
-  const [lfSavedIds, setLfSavedIds] = React.useState(() => {
-    try { return new Set(JSON.parse(localStorage.getItem('soko_saved_requests') || '[]')) } catch { return new Set() }
-  })
-
-  function toggleLfSave(id) {
-    setLfSavedIds(prev => {
-      const n = new Set(prev)
-      n.has(id) ? n.delete(id) : n.add(id)
-      try { localStorage.setItem('soko_saved_requests', JSON.stringify([...n])) } catch {}
-      return n
-    })
-  }
+  const { saved: lfSavedIds, toggleSave: toggleLfSave } = useSavedRequests()
+  const offeredIds = useOfferedRequests(user?.id)
 
   async function shareRequest(req) {
     const url = window.location.origin + `/looking-for?request=${req.id}`
@@ -2257,9 +2249,9 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
           ${LOOKING_FOR_CARD_CSS}
           .lfr-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:4px 0 16px; align-items:start; }
           @media (min-width:768px) {
-            .lfr-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:stretch; }
+            .lfr-grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; }
           }
-          @media (min-width:1100px) { .lfr-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; } }
+          @media (min-width:1100px) { .lfr-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
           .lf-post-card {
             width: 100%; box-sizing: border-box; padding: 12px 16px;
             border-radius: 16px; border: 1.5px dashed rgba(15,157,88,0.45);
@@ -2437,7 +2429,7 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
               return (
                 <div
                   key={i}
-                  className="lf-card lf-card--stacked lf-card--home lf-skel-card"
+                  className="lf-card lf-card--stacked lf-skel-card"
                   aria-hidden="true"
                 >
                   <div className="lf-card-top">
@@ -2463,9 +2455,10 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
                {shown.map(r => (
                   <LookingForRequestCard
                     key={r.id}
-                    req={r}
+                    req={{ ...r, user_has_offered: !!(r.user_has_offered || offeredIds.has(r.id)) }}
                     user={user}
-                    homeVariant
+                    saved={lfSavedIds.has(r.id)}
+                    onSave={toggleLfSave}
                     onViewDetails={(req) => navigate(`/looking-for?request=${req.id}`)}
                     onOffer={onOffer}
                   />
@@ -5709,11 +5702,7 @@ export default function Home() {
               activeDistrict={activeDistrict}
               viewerLocation={homeGpsLocation}
               user={user}
-              onOffer={(req) => makeOffer(req, { user, navigate, onOfferStarted: (r, isNew) => {
-                setRequests(prev => (prev || []).map(x =>
-                  x.id === r.id ? (isNew ? { ...x, offer_count: (x.offer_count || 0) + 1, user_has_offered: true } : { ...x, user_has_offered: true }) : x
-                ))
-              } })}
+              onOffer={(req) => makeOffer(req, { user, navigate })}
               onOpenComposer={openRequestComposer}
               browseButtonVisible={latestHasMore}
             />

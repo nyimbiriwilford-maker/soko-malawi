@@ -4,7 +4,7 @@
 import { Car, Smartphone, Shirt, House, Sprout, Wrench, LayoutGrid, Ellipsis, BadgeCheck, Bookmark, Package, Handshake } from 'lucide-react'
 import { Icon } from './Icons'
 import { URGENCY_OPTIONS } from '../../constants/lookingFor'
-import { timeAgo, fmtMWK } from '../../utils/lookingFor'
+import { timeAgo } from '../../utils/lookingFor'
 
 const C = {
   green: '#0F9D58',
@@ -187,17 +187,13 @@ export default function LookingForRequestCard({
   carousel = false,
   onOffer,
   onSave,
-  onFulfill,
-  onDelete,
   onViewDetails,
-  compactCta = false,
-  homeVariant = false,
 }) {
   const isOwn = user?.id && req.user_id === user.id
   const urgOpt = (URGENCY_OPTIONS || []).find(u => u.value === req.urgency)
   const showUrgency = !!(urgOpt && req.urgency !== 'flexible')
   const budget = req.budget
-    ? (homeVariant ? `MK ${Number(req.budget).toLocaleString()}` : fmtMWK(req.budget))
+    ? `MK ${Number(req.budget).toLocaleString()}`
     : 'Negotiable'
   const lookingAreas = (req.cities?.length ? req.cities : []).filter(Boolean)
   const firstCity = lookingAreas.length ? lookingAreas[0] : (req.city || 'Remote')
@@ -224,7 +220,7 @@ export default function LookingForRequestCard({
 
   return (
     <article
-      className={`lf-card lf-card--stacked${homeVariant ? ' lf-card--home' : ''}${isNearYou ? ' is-near' : ''}${carousel ? ' is-carousel' : ''}`}
+      className={`lf-card lf-card--stacked${isNearYou ? ' is-near' : ''}${carousel ? ' is-carousel' : ''}`}
       role="link"
       tabIndex={0}
       onClick={() => onViewDetails?.(req) }
@@ -263,7 +259,7 @@ export default function LookingForRequestCard({
                 {Icon.pin(13, C.textSub)}
                 {firstCity}
               </span>
-              {moreCount > 0 && <span className="lf-card-chip-more">{homeVariant ? `+${moreCount} more` : `+${moreCount}`}</span>}
+              {moreCount > 0 && <span className="lf-card-chip-more">+{moreCount} more</span>}
             </div>
             <span className="lf-card-meta-time">{daysAgo}</span>
           </div>
@@ -305,31 +301,13 @@ export default function LookingForRequestCard({
             <Bookmark size={18} fill={saved ? 'currentColor' : 'none'} />
           </button>
         )}
-        {homeVariant ? (
-          isOwn ? null : (
-            <button
-              type="button"
-              className={`lf-card-btn${req.user_has_offered ? ' is-done' : ''}`}
-              onClick={offerClick}
-            >
-              {req.user_has_offered ? 'Offered' : 'I have this'}
-            </button>
-          )
-        ) : isOwn && onFulfill ? (
-          <button
-            type="button"
-            className="lf-card-btn is-done"
-            onClick={e => { e.stopPropagation(); e.preventDefault(); onFulfill(req.id) }}
-          >
-            Done
-          </button>
-        ) : isOwn ? null : (
+        {!isOwn && (
           <button
             type="button"
             className={`lf-card-btn${req.user_has_offered ? ' is-done' : ''}`}
             onClick={offerClick}
           >
-            {req.user_has_offered ? 'Offered' : 'Make offer'}
+            {req.user_has_offered ? 'Offered' : 'I have this'}
           </button>
         )}
       </div>

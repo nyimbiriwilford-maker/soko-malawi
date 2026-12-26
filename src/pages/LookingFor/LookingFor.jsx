@@ -9,16 +9,12 @@ import LookingForRequestCard, { LOOKING_FOR_CARD_CSS } from '../../components/Lo
 import { areasOf } from '../../components/LookingFor/areas'
 import { FilterFields, FilterSheet, RequestSheet } from '../../components/LookingFor/Sheets'
 import { useRequests } from '../../components/LookingFor/useRequests'
+import { useSavedRequests } from '../../components/LookingFor/useSavedRequests'
 import { CATEGORIES } from '../../constants/lookingFor'
 import { getGPSLocation, sortRequestsByViewerLocation, withDistanceToBuyer } from '../../utils/lookingFor'
 import '../../styles/lookingFor.css'
 
-const SAVED_KEY = 'soko_saved_requests'
 const NO_FILTERS = { district: 'All Districts', min: '', max: '', urgency: '', sort: 'recent' }
-
-function readSaved() {
-  try { return new Set(JSON.parse(localStorage.getItem(SAVED_KEY) || '[]')) } catch { return new Set() }
-}
 
 export default function LookingFor() {
   const navigate = useNavigate()
@@ -33,7 +29,7 @@ export default function LookingFor() {
   const [category, setCategory] = useState('All')
   const [filters, setFilters] = useState(NO_FILTERS)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [saved, setSaved] = useState(readSaved)
+  const { saved, toggleSave } = useSavedRequests()
   const [openId, setOpenId] = useState(null)
   const [composer, setComposer] = useState(null) // { title } when open
   const [message, setMessage] = useState('')
@@ -107,14 +103,6 @@ export default function LookingFor() {
     setOpenId(null)
     if (linkedId) setParams({}, { replace: true })
   }, [linkedId, setParams])
-
-  const toggleSave = (id) => {
-    const next = new Set(saved)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    setSaved(next)
-    try { localStorage.setItem(SAVED_KEY, JSON.stringify([...next])) } catch { /* storage full or blocked */ }
-  }
 
   const offer = async (req) => {
     await trackView(req)
@@ -215,7 +203,7 @@ export default function LookingFor() {
         {loading ? (
           <div className="lf-list" aria-busy="true" aria-live="polite">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="lf-card lf-card--stacked lf-card--home lf-skel-card" aria-hidden="true">
+              <div key={i} className="lf-card lf-card--stacked lf-skel-card" aria-hidden="true">
                 <div className="lf-card-top">
                   <div className="lf-skel lf-skel-media" />
                   <div className="lf-card-body">
@@ -267,7 +255,6 @@ export default function LookingFor() {
                 key={req.id}
                 req={req}
                 user={user}
-                homeVariant
                 saved={saved.has(req.id)}
                 onSave={toggleSave}
                 onViewDetails={(r) => setOpenId(r.id)}
