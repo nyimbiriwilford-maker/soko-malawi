@@ -300,13 +300,15 @@ function buildChannel(userId) {
       }, 10_000)
     }
     if (status === 'SUBSCRIBED') {
-      if (!showOnlineEnabled || ch !== globalChannel) return
+      if (ch !== globalChannel) return
       iAmTyping = false
       iAmRecording = false
       activityTarget = { peerId: null, contextId: null, source: null }
       lastTrackSig = ''
-      trackMe()
-      await touchLastSeen(userId)
+      if (showOnlineEnabled) {
+        trackMe()
+        await touchLastSeen(userId)
+      }
       notifyListeners(ch.presenceState())
     }
   })
@@ -419,9 +421,11 @@ export async function setShowOnlineForUser(userId, enabled) {
   activityTarget = { peerId: null, contextId: null, source: null }
   lastTrackSig = ''
   clearTimeout(trackTimer)
-  const closing = globalChannel
-  globalChannel = null
-  if (closing) await supabase.removeChannel(closing)
+  if (globalChannel) {
+    await globalChannel.untrack()
+  } else if (refCount > 0) {
+    globalChannel = buildChannel(userId)
+  }
 }
 
 /**
@@ -465,7 +469,7 @@ export function useGlobalPresence(userId) {
     myPresenceUserId = userId
 
     const checker = setInterval(() => {
-      if (showOnlineEnabled && globalChannel) notifyListeners(globalChannel.presenceState())
+      if (globalChannel) notifyListeners(globalChannel.presenceState())
     }, 3_000)
 
     const heartbeat = setInterval(() => {
@@ -526,13 +530,11 @@ export function useGlobalPresence(userId) {
         return
       }
       if (!data.show_online) {
-        const { error: clearError } = await supabase
-          .from('profiles')
-          .update({ last_seen: null })
-          .eq('id', userId)
-          .eq('show_online', false)
-        if (clearError) {
-          console.error('[presence] could not clear hidden last seen:', clearError)
+        showOnlineEnabled = false
+        if (!globalChannel) {
+          globalChannel = buildChannel(userId)
+        } else {
+          await globalChannel.untrack()
         }
         return
       }
