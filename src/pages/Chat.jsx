@@ -6,8 +6,8 @@ import {
   sourceMeta,
   sourceHref,
   conversationKey,
-  markChatDeleted,
 } from '../utils/chatSources'
+import { saveChatState } from '../lib/chatStates'
 import SafeAvatar from '../components/SafeAvatar'
 import {
   Image as ImageIcon,
@@ -3081,8 +3081,6 @@ async function uploadAndSend(file, type, caption = '') {
       })
       if (error) throw error
       try { if (dmAcceptKey) localStorage.setItem(dmAcceptKey, '1') } catch { /* ignore */ }
-      // Also hide this conversation for the blocker
-      if (currentUser?.id) markChatDeleted(currentUser.id, currentChatKey())
       showToast('User blocked')
       setShowChatMenu(false)
       setShowReportSheet(false)
@@ -3185,10 +3183,14 @@ async function uploadAndSend(file, type, caption = '') {
         await del2
       } catch { /* ignore */ }
 
-      markChatDeleted(myId, key)
+      await saveChatState(myId, key, {
+        archived_at: null,
+        deleted_at: new Date().toISOString(),
+      })
       showToast('Chat deleted')
       setShowChatMenu(false)
       setMenuMode('main')
+      window.dispatchEvent(new Event('soko:chat-states-updated'))
       window.dispatchEvent(new Event('soko:messages-updated'))
       navigate('/chats')
     } catch (e) {

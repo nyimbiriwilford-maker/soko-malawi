@@ -4,6 +4,8 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { MoreVertical, Package, Search, Store, Wrench } from 'lucide-react'
 import { watchUserOnline } from '../hooks/usePresence'
 import { supabase } from '../lib/supabase'
+import { isChatHiddenByState, loadChatStates, saveChatState, updateChatStates } from '../lib/chatStates'
+import ArchivedChatsPanel from '../components/ArchivedChatsPanel'
 import BlockedUsersPanel from '../components/BlockedUsersPanel'
 import ChatListMenu from '../components/ChatListMenu'
 import {
@@ -11,9 +13,6 @@ import {
   contextIdFromMessage,
   conversationKey,
   buildChatPath,
-  loadDeletedChatKeys,
-  markChatDeleted,
-  unmarkChatDeleted,
 } from '../utils/chatSources'
 import SafeAvatar from '../components/SafeAvatar'
 import { parseOfferMessage, formatOfferAmount, normalizeOfferQuote } from '../utils/offerMessage'
@@ -59,6 +58,11 @@ function extractRequestTitle(body) {
   if (!body) return null
   const m = body.match(/request for ([^.!\n]+)/i)
   return m ? m[1].trim() : null
+}
+
+function isChatKeyForUser(chatKey, userId) {
+  return chatKey === `dir:${userId}`
+    || ['lst', 'svc', 'shp', 'req'].some(prefix => chatKey.startsWith(`${prefix}:${userId}:`))
 }
 
 function firstChatImage(value) {
@@ -142,23 +146,30 @@ export default function ChatListPanel() {
   const location = useLocation()
 
   const [chats, setChats] = useState([])
+  const [chatStates, setChatStates] = useState([])
+  const [blockedUserIds, setBlockedUserIds] = useState(new Set())
   const [onlineByUser, setOnlineByUser] = useState({})
   const [loading, setLoading] = useState(true)
+  const [chatLoadError, setChatLoadError] = useState('')
   const [currentUser, setCurrentUser] = useState(null)
   // 'all' | 'unread' | 'buying' | 'selling'
   const [activeFilter, setActiveFilter] = useState('all')
   const [search, setSearch] = useState('')
-  const [deletedKeys, setDeletedKeys] = useState(() => new Set())
   const [rowMenuChat, setRowMenuChat] = useState(null)
   const [rowBusy, setRowBusy] = useState(false)
   const [deleteChat, setDeleteChat] = useState(null)
   const [listMenuOpen, setListMenuOpen] = useState(false)
   const [activeScreen, setActiveScreen] = useState('list')
   const [markingAllRead, setMarkingAllRead] = useState(false)
+  const [unarchivingKey, setUnarchivingKey] = useState(null)
   const menuButtonRef = useRef(null)
   const longPressRef = useRef(null)
   const suppressClickRef = useRef(null)
   const unreadCount = chats.reduce((total, chat) => total + (chat.unread || 0), 0)
+  const chatStatesByKey = useMemo(
+    () => new Map(chatStates.map(state => [state.chat_key, state])),
+    [chatStates],
+  )
 
   const presenceUserIds = useMemo(
     () => [...new Set(chats.map(chat => chat.otherId).filter(Boolean))],
@@ -180,19 +191,17 @@ export default function ChatListPanel() {
   // Refetch on route changes (e.g. navigating into/out of a chat).
   useEffect(() => { loadChats() }, [location.pathname])
 
-  // Sync deleted chats + listen for deletes from the thread view.
+  // Keep database chat state and messages in sync with the thread view.
   useEffect(() => {
     if (!currentUser?.id) return
-    setDeletedKeys(loadDeletedChatKeys(currentUser.id))
-    function onDeleted() {
-      setDeletedKeys(loadDeletedChatKeys(currentUser.id))
+    function onChatUpdate() {
       loadChats()
     }
-    window.addEventListener('soko:chats-deleted', onDeleted)
-    window.addEventListener('soko:messages-updated', onDeleted)
+    window.addEventListener('soko:chat-states-updated', onChatUpdate)
+    window.addEventListener('soko:messages-updated', onChatUpdate)
     return () => {
-      window.removeEventListener('soko:chats-deleted', onDeleted)
-      window.removeEventListener('soko:messages-updated', onDeleted)
+      window.removeEventListener('soko:chat-states-updated', onChatUpdate)
+      window.removeEventListener('soko:messages-updated', onChatUpdate)
     }
   }, [currentUser?.id])
 
@@ -246,16 +255,61 @@ export default function ChatListPanel() {
   }
 
   async function loadChats() {
-    const { data: { user } } = await supabase.auth.getUser()
+    setChatLoadError('')
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError) {
+      console.error('[chat-list] could not verify current user:', authError)
+      setChatLoadError('Could not verify your account. Please try again.')
+      setLoading(false)
+      return
+    }
+    if (!user) {
+      setCurrentUser(null)
+      setChats([])
+      setLoading(false)
+      return
+    }
     setCurrentUser(user)
 
-    const { data: messages } = await supabase
+    let states
+    let blocks
+    try {
+      const [loadedStates, blocksResult] = await Promise.all([
+        loadChatStates(user.id),
+        supabase
+          .from('user_blocks')
+          .select('blocked_id')
+          .eq('blocker_id', user.id),
+      ])
+      if (blocksResult.error) throw blocksResult.error
+      states = loadedStates
+      blocks = blocksResult.data || []
+      setChatStates(states)
+      setBlockedUserIds(new Set(blocks.map(block => block.blocked_id)))
+    } catch (stateError) {
+      console.error('[chat-list] could not load chat visibility:', stateError)
+      setChatLoadError('Could not load chat visibility. Please try again.')
+      setLoading(false)
+      return
+    }
+
+    const { data: messages, error: messagesError } = await supabase
       .from('messages')
       .select('*')
       .or(`from_user.eq.${user.id},to_user.eq.${user.id}`)
       .order('created_at', { ascending: false })
 
-    if (!messages || messages.length === 0) { setLoading(false); return }
+    if (messagesError) {
+      console.error('[chat-list] could not load messages:', messagesError)
+      setChatLoadError('Could not load chats. Please try again.')
+      setLoading(false)
+      return
+    }
+    if (!messages || messages.length === 0) {
+      setChats([])
+      setLoading(false)
+      return
+    }
 
     // One row per (person × context). Context = service_id / listing_id /
     // request_id / shop_id, depending on the conversation source.
@@ -425,16 +479,23 @@ export default function ChatListPanel() {
 
   async function restoreHiddenChats(otherId) {
     if (!currentUser?.id) throw new Error('No authenticated user while restoring chats')
-    chats
+    const states = await loadChatStates(currentUser.id)
+    const chatKeys = new Set(chats
       .filter(chat => chat.otherId === otherId)
-      .forEach(chat => unmarkChatDeleted(currentUser.id, chat.key))
-    setDeletedKeys(loadDeletedChatKeys(currentUser.id))
+      .map(chat => chat.key))
+    states.forEach(state => {
+      if (isChatKeyForUser(state.chat_key, otherId)) chatKeys.add(state.chat_key)
+    })
+    await updateChatStates(currentUser.id, [...chatKeys], { deleted_at: null })
     await loadChats()
   }
 
   // Filtering + search
   const filtered = useMemo(() => {
-    let list = chats.filter(c => !deletedKeys.has(c.key))
+    let list = chats.filter(c => (
+      !blockedUserIds.has(c.otherId)
+      && !isChatHiddenByState(chatStatesByKey.get(c.key), c.lastActivityAt)
+    ))
 
     if (activeFilter === 'unread') list = list.filter(c => c.unread > 0)
     else if (activeFilter === 'products') list = list.filter(c => ['listing', 'shop'].includes(c.item?.source))
@@ -455,7 +516,18 @@ export default function ChatListPanel() {
       })
     }
     return list
-  }, [chats, activeFilter, search, deletedKeys])
+  }, [chats, activeFilter, search, blockedUserIds, chatStatesByKey])
+
+  const archivedChats = useMemo(() => {
+    const chatsByKey = new Map(chats.map(chat => [chat.key, chat]))
+    return chatStates.flatMap(state => {
+      if (!state.archived_at) return []
+      const chat = chatsByKey.get(state.chat_key)
+      if (!chat || blockedUserIds.has(chat.otherId)) return []
+      if (!isChatHiddenByState({ archived_at: state.archived_at }, chat.lastActivityAt)) return []
+      return [{ ...chat, archivedAt: state.archived_at }]
+    })
+  }, [chatStates, chats, blockedUserIds])
 
   function renderLastMsg(chat) {
     const msg = chat.lastMsg
@@ -583,11 +655,9 @@ export default function ChatListPanel() {
         p_reason: 'Blocked from chat list',
       })
       if (error) throw error
-      if (currentUser?.id) {
-        markChatDeleted(currentUser.id, chat.key)
-        setDeletedKeys(loadDeletedChatKeys(currentUser.id))
-      }
+      setBlockedUserIds(previous => new Set([...previous, chat.otherId]))
       setRowMenuChat(null)
+      await loadChats()
     } catch (e) {
       notify('Could not block user', e?.message)
     } finally {
@@ -633,11 +703,55 @@ export default function ChatListPanel() {
     setDeleteChat(chat)
   }
 
-  function confirmDelete() {
-    if (!deleteChat?.key || !currentUser?.id) return
-    markChatDeleted(currentUser.id, deleteChat.key)
-    setDeletedKeys(loadDeletedChatKeys(currentUser.id))
-    setDeleteChat(null)
+  async function rowArchive(chat) {
+    if (!chat?.key || !currentUser?.id || rowBusy) return
+    closeRowMenu()
+    setRowBusy(true)
+    try {
+      await saveChatState(currentUser.id, chat.key, {
+        archived_at: new Date().toISOString(),
+        deleted_at: null,
+      })
+      await loadChats()
+    } catch (error) {
+      console.error('[chat-list] could not archive chat:', error)
+      notify('Could not archive chat', 'Please try again.')
+    } finally {
+      setRowBusy(false)
+    }
+  }
+
+  async function unarchiveChat(chat) {
+    if (!chat?.key || !currentUser?.id || unarchivingKey) return
+    setUnarchivingKey(chat.key)
+    try {
+      await updateChatStates(currentUser.id, [chat.key], { archived_at: null })
+      await loadChats()
+    } catch (error) {
+      console.error('[chat-list] could not unarchive chat:', error)
+      notify('Could not unarchive chat', 'Please try again.')
+    } finally {
+      setUnarchivingKey(null)
+    }
+  }
+
+  async function confirmDelete() {
+    const chat = deleteChat
+    if (!chat?.key || !currentUser?.id || rowBusy) return
+    setRowBusy(true)
+    try {
+      await saveChatState(currentUser.id, chat.key, {
+        archived_at: null,
+        deleted_at: new Date().toISOString(),
+      })
+      setDeleteChat(null)
+      await loadChats()
+    } catch (error) {
+      console.error('[chat-list] could not delete chat:', error)
+      notify('Could not delete chat', 'Please try again.')
+    } finally {
+      setRowBusy(false)
+    }
   }
 
   const emptyText = search.trim()
@@ -662,6 +776,20 @@ export default function ChatListPanel() {
         currentUser={currentUser}
         onBack={() => setActiveScreen('list')}
         onUnblocked={restoreHiddenChats}
+      />
+    )
+  }
+
+  if (activeScreen === 'archived-chats') {
+    return (
+      <ArchivedChatsPanel
+        chats={archivedChats}
+        loading={loading}
+        error={chatLoadError}
+        unarchivingKey={unarchivingKey}
+        onBack={() => setActiveScreen('list')}
+        onRetry={loadChats}
+        onUnarchive={unarchiveChat}
       />
     )
   }
@@ -722,6 +850,10 @@ export default function ChatListPanel() {
           busy={markingAllRead}
           onClose={() => setListMenuOpen(false)}
           onMarkAllRead={markAllChatsRead}
+          onArchivedChats={() => {
+            setListMenuOpen(false)
+            setActiveScreen('archived-chats')
+          }}
           onBlockedUsers={() => {
             setListMenuOpen(false)
             setActiveScreen('blocked-users')
@@ -799,10 +931,16 @@ export default function ChatListPanel() {
       )}
 
       <div className="chat-list-scroll" style={S.list}>
-        {!loading && filtered.length === 0 && (
+        {!loading && chatLoadError && (
+          <div style={S.empty} role="alert">
+            {chatLoadError}
+            <button type="button" style={S.retryLoad} onClick={loadChats}>Try again</button>
+          </div>
+        )}
+        {!loading && !chatLoadError && filtered.length === 0 && (
           <div style={S.empty}>{emptyText}</div>
         )}
-        {filtered.map(chat => renderChatRow(chat))}
+        {!chatLoadError && filtered.map(chat => renderChatRow(chat))}
       </div>
 
       {/* Per-row options: Open chat / Report / Block / Delete */}
@@ -867,6 +1005,14 @@ export default function ChatListPanel() {
             </button>
             <button
               type="button"
+              style={S.rowMenuItem}
+              disabled={rowBusy}
+              onClick={() => rowArchive(rowMenuChat)}
+            >
+              Archive
+            </button>
+            <button
+              type="button"
               style={{ ...S.rowMenuItem, ...S.rowMenuDanger }}
               disabled={rowBusy}
               onClick={() => rowDelete(rowMenuChat)}
@@ -910,9 +1056,10 @@ export default function ChatListPanel() {
               <button
                 type="button"
                 style={S.deleteConfirm}
+                disabled={rowBusy}
                 onClick={confirmDelete}
               >
-                Delete
+                {rowBusy ? 'Deleting…' : 'Delete'}
               </button>
             </div>
           </div>
@@ -1215,6 +1362,18 @@ const S = {
     textAlign: 'center',
     fontSize: 14,
     color: '#8a958d',
+  },
+  retryLoad: {
+    display: 'block',
+    margin: '12px auto 0',
+    padding: '8px 12px',
+    border: '1px solid #dce5df',
+    borderRadius: 10,
+    background: '#fff',
+    color: '#176b43',
+    fontSize: 13,
+    fontWeight: 650,
+    cursor: 'pointer',
   },
 
   rowMenuOverlay: {
