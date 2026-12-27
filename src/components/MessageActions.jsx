@@ -33,9 +33,11 @@ export default function MessageActions({
   canForward,
   onForward,
   onOpenMedia,
+  previewSrc,
   onEdit,
   onSelect,
   onReport,
+  isReported,
   onPin,
   isPinned,
   onDeleteMe,
@@ -163,7 +165,7 @@ export default function MessageActions({
         <style>{CSS}</style>
         <div className="ma-grab" aria-hidden="true" />
         <div className="ma-preview">
-          {msg.media_type === 'image' && msg.media_url && <img src={msg.media_url} alt="" />}
+          {msg.media_type === 'image' && previewSrc && <img src={previewSrc} alt="" />}
           <span>{preview}</span>
         </div>
 
@@ -232,8 +234,8 @@ export default function MessageActions({
                 </button>
               )}
               {onReport && (
-                <button type="button" className="ma-row" onClick={onReport}>
-                  <Flag size={16} /><span>Report message</span>
+                <button type="button" className="ma-row" onClick={onReport} disabled={isReported} style={isReported ? { opacity: 0.5, cursor: 'default' } : undefined}>
+                  <Flag size={16} /><span>{isReported ? 'Already reported' : 'Report message'}</span>
                 </button>
               )}
               {onSelect && (

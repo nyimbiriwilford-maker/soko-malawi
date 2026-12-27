@@ -15,7 +15,7 @@ function messageText(body) {
   return parsed.ok ? `Price offer: ${formatOfferAmount(parsed.offer)}` : body
 }
 
-export default function MessageReports() {
+export default function MessageReports({ onChange }) {
   const [rows, setRows] = useState([])
   const [filter, setFilter] = useState('open')
   const [loading, setLoading] = useState(true)
@@ -54,6 +54,7 @@ export default function MessageReports() {
       return
     }
     setRows(rs => rs.map(r => r.id === id ? { ...r, status } : r))
+    onChange?.()
   }
 
   const shown = rows.filter(r => filter === 'all' || r.status === filter)
