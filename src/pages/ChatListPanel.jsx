@@ -518,7 +518,6 @@ export default function ChatListPanel() {
               <span style={S.chatTime}>{timeLabel(activityAt)}</span>
               {isOnline && (
                 <span style={S.onlineStatus}>
-                  <span style={S.onlineStatusDot} />
                   Online
                 </span>
               )}
@@ -532,8 +531,8 @@ export default function ChatListPanel() {
               {chat.item.title}
             </div>
           )}
-          <div style={S.chatBottom}>
-            <div style={{ ...S.lastMsg, ...(isOnline ? S.onlineTextReserve : {}) }}>
+          <div style={{ ...S.chatBottom, ...(isOnline && !chat.item?.title ? S.onlineTextReserve : {}) }}>
+            <div style={S.lastMsg}>
               {renderLastMsg(chat)}
             </div>
             {chat.unread > 0 && (
@@ -1079,24 +1078,14 @@ const S = {
   },
   onlineStatus: {
     position: 'absolute',
-    top: 'calc(100% + 4px)',
+    top: 'calc(100% + 19px)',
     right: 0,
-    display: 'flex',
-    alignItems: 'center',
-    gap: 4,
     color: '#16a34a',
-    fontSize: 11,
-    fontWeight: 600,
-    lineHeight: 1,
+    fontSize: 12,
+    fontWeight: 500,
+    lineHeight: '14px',
     whiteSpace: 'nowrap',
     zIndex: 1,
-  },
-  onlineStatusDot: {
-    width: 6,
-    height: 6,
-    flex: '0 0 6px',
-    borderRadius: '50%',
-    background: '#22c55e',
   },
   onlineTextReserve: {
     paddingRight: 46,
