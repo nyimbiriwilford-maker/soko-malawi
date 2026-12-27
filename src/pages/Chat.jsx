@@ -45,6 +45,7 @@ import { recordOffer } from '../lib/makeOffer'
 import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
 import ForwardSheet from '../components/ForwardSheet'
 import AttachPreview from '../components/AttachPreview'
+import MessageActions from '../components/MessageActions'
 import {
   stripForwardMark,
   canForwardMessage,
@@ -530,8 +531,10 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   }, [])
 
   useEffect(() => {
-    init()
+    let cancelled = false
+    init(() => cancelled)
     return () => {
+      cancelled = true
       if (channelRef.current) { supabase.removeChannel(channelRef.current); channelRef.current = null }
       if (presenceChannelRef.current) { presenceChannelRef.current(); presenceChannelRef.current = null }
       clearTimeout(longPressRef.current)
@@ -672,7 +675,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   }, [listing?.id, listing?.seller_id, currentUser?.id, userId, messages.length, otherProfile?.full_name])
 
   // ── Init ─────────────────────────────────────────────────────────────────
-  async function init() {
+  async function init(isCancelled) {
     const { data: { session }, error: sessionError } = await supabase.auth.getSession()
     if (sessionError || !session) {
       const { data: rd, error: re } = await supabase.auth.refreshSession()
@@ -740,8 +743,10 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     readQuery = applyContextFilter(readQuery, source, contextId)
     await readQuery
 
+    if (isCancelled?.()) return
     setLoading(false)
-    setupRealtimeChannel(user.id, source, contextId)
+    await setupRealtimeChannel(user.id, source, contextId, isCancelled)
+    if (isCancelled?.()) return
     setupPresenceChannel(user.id)
   }
 
@@ -821,8 +826,12 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     }
   }
 
-  function setupRealtimeChannel(myId, source, ctxId) {
-    if (channelRef.current) { supabase.removeChannel(channelRef.current); channelRef.current = null }
+  async function setupRealtimeChannel(myId, source, ctxId, isCancelled) {
+    if (channelRef.current) {
+      await supabase.removeChannel(channelRef.current)
+      channelRef.current = null
+    }
+    if (isCancelled?.()) return
     const channelName = `chat_${[myId, userId].sort().join('_')}_${source || 'direct'}_${ctxId || 'none'}`
     const channel = supabase
       .channel(channelName)
@@ -4036,119 +4045,42 @@ async function uploadAndSend(file, type, caption = '') {
         <div className="chat-toast" role="status">{toast}</div>
       )}
 
-      {/* ── Message action sheet ── */}
-      {actionMsg && (
-        <div className="chat-action-scrim" onClick={() => setActionMsg(null)} role="presentation">
-          <div className="chat-action-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-label="Message actions">
-            <div className="chat-action-handle" />
-            <div className="chat-rx-row">
-              {QUICK_REACTIONS.map(emoji => {
-                const active = (reactions[actionMsg.id]?.[emoji] || []).includes(currentUser?.id)
-                return (
-                  <button
-                    key={emoji}
-                    type="button"
-                    className={`chat-rx-btn${active ? ' is-active' : ''}`}
-                    onClick={() => toggleReaction(actionMsg, emoji)}
-                  >
-                    {emoji}
-                  </button>
-                )
-              })}
-            </div>
-            {actionMode === 'main' && (
-              <>
-                <div className="chat-action-list">
-                  <button type="button" onClick={() => { setReplyTo(actionMsg); setActionMsg(null); setTimeout(() => inputRef.current?.focus(), 40) }}>
-                    <span className="chat-action-ico">↩</span> Reply
-                  </button>
-                  <button type="button" onClick={() => copyMessage(actionMsg)}>
-                    <span className="chat-action-ico">📋</span> Copy
-                  </button>
-                  {canForwardMessage(actionMsg) && (
-                    <button type="button" onClick={() => openForward(actionMsg)}>
-                      <span className="chat-action-ico">↪</span> Forward
-                    </button>
-                  )}
-                  {actionMsg.media_url && (
-                    <button type="button" onClick={() => { setLightbox({ url: actionMsg.media_url, type: actionMsg.media_type === 'video' ? 'video' : 'image', caption: decodeReply(actionMsg.body).body }); setActionMsg(null) }}>
-                      <span className="chat-action-ico">🔍</span> Open media
-                    </button>
-                  )}
-                  {actionMsg.from_user === currentUser?.id
-                    && !actionMsg.call_type
-                    && actionMsg.media_type !== 'offer'
-                    && !(actionMsg.media_url && actionMsg.media_type && actionMsg.media_type !== 'text') && (
-                    <button type="button" onClick={() => startEditMessage(actionMsg)}>
-                      <span className="chat-action-ico">✏️</span> Edit message
-                    </button>
-                  )}
-                  {actionMsg.from_user === currentUser?.id && (
-                    <button type="button" onClick={() => setActionMode('timer')}>
-                      <span className="chat-action-ico">⏱</span> Auto-delete timer
-                    </button>
-                  )}
-                  <button type="button" className="is-danger" onClick={() => setActionMode('delete')}>
-                    <span className="chat-action-ico">🗑</span> Delete…
-                  </button>
-                  {actionMsg._status === 'failed' && (
-                    <button type="button" onClick={() => { retryMessage(actionMsg); setActionMsg(null) }}>
-                      <span className="chat-action-ico">↺</span> Retry send
-                    </button>
-                  )}
-                </div>
-                <button type="button" className="chat-action-cancel" onClick={() => { setActionMsg(null); setActionMode('main') }}>Cancel</button>
-              </>
-            )}
-
-            {actionMode === 'delete' && (
-              <>
-                <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 6, padding: '0 4px' }}>Delete message</div>
-                <p style={{ fontSize: 13, color: '#6b7a70', margin: '0 4px 12px', lineHeight: 1.45 }}>
-                  Choose who should no longer see this message.
-                </p>
-                <div className="chat-action-list">
-                  <button type="button" onClick={() => deleteMessageForMe(actionMsg)}>
-                    <span className="chat-action-ico">👁</span> Delete for me
-                  </button>
-                  {actionMsg.from_user === currentUser?.id && (
-                    <button type="button" className="is-danger" onClick={() => deleteMessageForEveryone(actionMsg)}>
-                      <span className="chat-action-ico">🗑</span> Delete for everyone
-                    </button>
-                  )}
-                </div>
-                <button type="button" className="chat-action-cancel" onClick={() => setActionMode('main')}>Back</button>
-              </>
-            )}
-
-            {actionMode === 'timer' && (
-              <>
-                <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 6, padding: '0 4px' }}>Auto-delete</div>
-                <p style={{ fontSize: 13, color: '#6b7a70', margin: '0 4px 12px', lineHeight: 1.45 }}>
-                  This message will disappear for both of you after the time you pick.
-                </p>
-                <div className="chat-action-list">
-                  {[
-                    { label: '1 hour', ms: 3600000 },
-                    { label: '24 hours', ms: 86400000 },
-                    { label: '7 days', ms: 604800000 },
-                    { label: 'Off', ms: null },
-                  ].map(opt => (
-                    <button
-                      key={opt.label}
-                      type="button"
-                      onClick={() => setMessageDisappear(actionMsg, opt.ms)}
-                    >
-                      <span className="chat-action-ico">⏱</span> {opt.label}
-                    </button>
-                  ))}
-                </div>
-                <button type="button" className="chat-action-cancel" onClick={() => setActionMode('main')}>Back</button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {/* ── Message actions ── */}
+      {actionMsg && (() => {
+        const decodedBody = decodeReply(actionMsg.body || '').body || ''
+        const hasText = decodedBody.trim().length > 0 || actionMsg.media_type === 'offer'
+        const canEdit = actionMsg.from_user === currentUser?.id
+          && !actionMsg.call_type
+          && actionMsg.media_type !== 'offer'
+          && !(actionMsg.media_url && actionMsg.media_type && actionMsg.media_type !== 'text')
+        return (
+          <MessageActions
+            msg={actionMsg}
+            mode={actionMode}
+            setMode={setActionMode}
+            onClose={() => { setActionMsg(null); setActionMode('main') }}
+            reactions={reactions}
+            currentUser={currentUser}
+            quickReactions={QUICK_REACTIONS}
+            onReact={toggleReaction}
+            onReply={() => { setReplyTo(actionMsg); setActionMsg(null); setTimeout(() => inputRef.current?.focus(), 40) }}
+            onCopy={() => copyMessage(actionMsg)}
+            canForward={canForwardMessage(actionMsg)}
+            onForward={() => openForward(actionMsg)}
+            onOpenMedia={actionMsg.media_url ? () => { setLightbox({ url: actionMsg.media_url, type: actionMsg.media_type === 'video' ? 'video' : 'image', caption: decodeReply(actionMsg.body || '').body }); setActionMsg(null) } : null}
+            onEdit={() => startEditMessage(actionMsg)}
+            onDeleteMe={() => deleteMessageForMe(actionMsg)}
+            onDeleteEveryone={() => deleteMessageForEveryone(actionMsg)}
+            onSetTimer={ms => setMessageDisappear(actionMsg, ms)}
+            onRetry={() => { retryMessage(actionMsg); setActionMsg(null) }}
+            text={decodedBody}
+            hasText={hasText}
+            canEdit={canEdit}
+            showTimer={actionMsg.from_user === currentUser?.id}
+            isMine={actionMsg.from_user === currentUser?.id}
+          />
+        )
+      })()}
 
       {/* ── Per-image action sheet ── */}
       {imageActionMsg && (
