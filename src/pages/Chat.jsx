@@ -1747,7 +1747,6 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
 
   // ── sendMessage — optimistic UI + reply encoded in body ─────────────────
   async function sendMessage(body, type = 'text', mediaUrl = null, extraFields = {}, opts = {}) {
-    console.log('SM_ENTRY', { body, type, mediaUrl, trimmed: body.trim() })
     const trimmed = body.trim()
     if (!trimmed && !mediaUrl && !extraFields.call_status) return
 
@@ -2048,7 +2047,6 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   }
 
 async function uploadAndSend(file, type, caption = '') {
-  console.log('UAS_START', { type, fileType: file?.type, fileSize: file?.size })
   setUploading(true)
   setUploadKind(type)
   setUploadProgress(0)
@@ -2058,12 +2056,10 @@ async function uploadAndSend(file, type, caption = '') {
     const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)
     const path = `chat/${currentUser.id}/${safeName}_${Date.now()}.${ext}`
     const url = await uploadToR2(file, path, pct => setUploadProgress(pct))
-    console.log('UAS_R2_URL', url, typeof url)
-    console.log('UAS_CALLING_SEND', { caption, type, url })
     setUploading(false)
     await sendMessage(caption, type, url)
   } catch (e) {
-    console.log('CHAT_UPLOAD_FULL_ERROR', e)
+    console.error('CHAT_UPLOAD_FULL_ERROR', e)
     alert('Upload failed: ' + e.message)
   }
   setUploading(false)
@@ -2453,10 +2449,9 @@ async function uploadAndSend(file, type, caption = '') {
           setRecordingIndicator(false, target)
           const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
           const voiceFile = new File([blob], `voice_${Date.now()}.webm`, { type: 'audio/webm' })
-          console.log('CHAT_VOICE_FILE', { type: voiceFile.type, size: voiceFile.size, name: voiceFile.name })
           await uploadAndSend(voiceFile, 'audio', '')
         } catch (e) {
-          console.log('VOICE_RECORD_ERROR', e)
+          console.error('VOICE_RECORD_ERROR', e)
           alert('Voice note failed: ' + e.message)
         }
       }
