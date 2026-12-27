@@ -91,6 +91,7 @@ export default function BottomNav() {
               type="button"
               role="menuitem"
               className="sbn-post-item"
+              aria-label="Create listing"
               onClick={() => {
                 setShowPostMenu(false)
                 navigate('/post')
@@ -110,6 +111,7 @@ export default function BottomNav() {
               type="button"
               role="menuitem"
               className="sbn-post-item"
+              aria-label="Create Looking For post"
               onClick={() => {
                 setShowPostMenu(false)
                 navigate('/looking-for', { state: { openComposer: true } })
@@ -129,6 +131,7 @@ export default function BottomNav() {
               type="button"
               role="menuitem"
               className="sbn-post-item"
+              aria-label="Create service post"
               onClick={() => {
                 setShowPostMenu(false)
                 navigate('/services?tab=post')
@@ -209,6 +212,7 @@ function NavItem({ active, label, onClick, icon, badge = 0 }) {
       type="button"
       className={`sbn-item${active ? ' is-active' : ''}`}
       onClick={onClick}
+      aria-label={label}
       aria-current={active ? 'page' : undefined}
     >
       <span className="sbn-item-ic" aria-hidden="true">
@@ -224,12 +228,17 @@ function NavItem({ active, label, onClick, icon, badge = 0 }) {
 
 const premiumCss = `
   .soko-bottom-nav-mobile {
-    --sbn-green: #1a7a4a;
-    --sbn-muted: #9ca3af;
+    --sbn-green: #17734a;
+    --sbn-muted: #6b7a70;
     --sbn-ink: #111827;
     --sbn-line: rgba(15, 23, 42, 0.08);
     font-family: Inter, system-ui, -apple-system, sans-serif;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  .soko-bottom-nav-mobile button:focus-visible {
+    outline: 2px solid #17734a;
+    outline-offset: -2px;
   }
 
   .sbn-bar {
@@ -241,7 +250,7 @@ const premiumCss = `
     z-index: 1000;
     background: #ffffff;
     box-sizing: border-box;
-    height: calc(var(--bottom-nav-h, 60px) + env(safe-area-inset-bottom, 0px));
+    height: calc(var(--bottom-nav-h, 68px) + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
     border-top: 1px solid #e8eaed;
     pointer-events: none;
@@ -250,14 +259,15 @@ const premiumCss = `
 
   .sbn-bar-inner {
     pointer-events: auto;
+    width: 100%;
     max-width: 100%;
     margin: 0 auto;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-around;
     gap: 0;
-    padding: 8px 8px 10px;
-    height: var(--bottom-nav-h, 60px);
+    padding: 4px;
+    height: var(--bottom-nav-h, 68px);
     box-sizing: border-box;
     border-radius: 0;
     background: #ffffff;
@@ -272,7 +282,8 @@ const premiumCss = `
   .sbn-item {
     flex: 1 1 0;
     min-width: 0;
-    max-width: 80px;
+    max-width: none;
+    min-height: 44px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -281,7 +292,7 @@ const premiumCss = `
     border: none;
     background: transparent;
     cursor: pointer;
-    padding: 6px 4px;
+    padding: 4px 2px;
     border-radius: 12px;
     color: var(--sbn-muted);
     position: relative;
@@ -292,8 +303,10 @@ const premiumCss = `
 
   .sbn-item.is-active {
     color: var(--sbn-green);
-    background: transparent;
+    background: #e7f4ec;
   }
+
+  .sbn-item:not(.is-active):hover { background: #f2f4f3; }
 
   .sbn-item-ic {
     display: flex;
@@ -310,7 +323,7 @@ const premiumCss = `
   .sbn-item-ic svg { display: block; }
 
   .sbn-item-label {
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 500;
     letter-spacing: 0.01em;
     line-height: 1.1;
@@ -341,20 +354,22 @@ const premiumCss = `
   }
 
   .sbn-fab-wrap {
-    flex: 0 0 auto;
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    margin: 0 2px;
-    margin-top: -18px;
+    margin: 0;
     z-index: 2;
   }
 
   .sbn-fab {
     position: relative;
-    width: 52px;
-    height: 52px;
+    width: 46px;
+    height: 46px;
+    min-width: 44px;
+    min-height: 44px;
     border: none;
     background: transparent;
     cursor: pointer;
@@ -364,23 +379,19 @@ const premiumCss = `
   }
 
   .sbn-fab-ring {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.1);
+    display: none;
   }
 
   .sbn-fab-core {
     position: relative;
     width: 46px;
     height: 46px;
-    border-radius: 50%;
+    border-radius: 14px;
     display: grid;
     place-items: center;
     background: var(--sbn-green);
-    border: 3px solid #fff;
-    box-shadow: 0 4px 14px rgba(26, 122, 74, 0.28);
+    border: none;
+    box-shadow: 0 4px 10px rgba(23, 115, 74, 0.2);
     transition: transform 0.2s ease, background 0.15s ease;
   }
 
@@ -400,7 +411,7 @@ const premiumCss = `
   }
 
   .sbn-fab-label {
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.01em;
     color: var(--sbn-muted);
@@ -677,8 +688,8 @@ const premiumCss = `
   }
 
   @media (max-width: 360px) {
-    .sbn-item-label { font-size: 9px; }
-    .sbn-fab { width: 48px; height: 48px; }
-    .sbn-fab-core { width: 42px; height: 42px; }
+    .sbn-item-label { font-size: 11px; }
+    .sbn-fab { width: 46px; height: 46px; }
+    .sbn-fab-core { width: 46px; height: 46px; }
   }
 `

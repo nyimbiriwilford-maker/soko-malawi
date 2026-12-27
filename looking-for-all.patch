@@ -1,0 +1,2363 @@
+diff --git a/src/components/LookingFor/LookingForRequestCard.jsx b/src/components/LookingFor/LookingForRequestCard.jsx
+index 9cf4eb2..8087973 100644
+--- a/src/components/LookingFor/LookingForRequestCard.jsx
++++ b/src/components/LookingFor/LookingForRequestCard.jsx
+@@ -1,7 +1,7 @@
+ /**
+  * Shared Looking For request card — used on Looking For page + Home section.
+  */
+-import { Car, Smartphone, Shirt, House, Sprout, Wrench, LayoutGrid, Ellipsis, BadgeCheck } from 'lucide-react'
++import { Car, Smartphone, Shirt, House, Sprout, Wrench, LayoutGrid, Ellipsis, BadgeCheck, Bookmark } from 'lucide-react'
+ import { Icon } from './Icons'
+ import { URGENCY_OPTIONS, CAT_EMOJI } from '../../constants/lookingFor'
+ import { timeAgo, fmtMWK } from '../../utils/lookingFor'
+@@ -124,6 +124,12 @@ export const LOOKING_FOR_CARD_CSS = `
+     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+     flex-shrink: 0;
+   }
++  .lf-card-save {
++    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
++    width: 44px; height: 44px; padding: 0; border-radius: 12px;
++    border: 1px solid ${C.border}; background: #fff; color: ${C.textSub}; cursor: pointer;
++  }
++  .lf-card-save[aria-pressed="true"] { border-color: #bbf7d0; background: ${C.greenL}; color: ${C.green}; }
+   .lf-card-btn.is-done {
+     background: ${C.border}; color: ${C.textSub};
+   }
+@@ -233,6 +239,8 @@ export default function LookingForRequestCard({
+       tabIndex={0}
+       onClick={() => onViewDetails?.(req) }
+       onKeyDown={(e) => {
++        // Let the buttons inside the card handle their own key presses
++        if (e.target !== e.currentTarget) return
+         if (e.key === 'Enter' || e.key === ' ') {
+           e.preventDefault()
+           onViewDetails?.(req)
+@@ -294,6 +302,17 @@ export default function LookingForRequestCard({
+               </span>
+             )}
+           </div>
++          {onSave && !isOwn && (
++            <button
++              type="button"
++              className="lf-card-save"
++              aria-label={saved ? 'Remove from saved' : 'Save request'}
++              aria-pressed={saved}
++              onClick={(e) => { e.stopPropagation(); onSave(req.id) }}
++            >
++              <Bookmark size={19} fill={saved ? 'currentColor' : 'none'} />
++            </button>
++          )}
+           {homeVariant ? (
+             isOwn ? null : (
+               <button
+diff --git a/src/components/LookingFor/RequestItem.jsx b/src/components/LookingFor/RequestItem.jsx
+new file mode 100644
+index 0000000..62838b6
+--- /dev/null
++++ b/src/components/LookingFor/RequestItem.jsx
+@@ -0,0 +1,55 @@
++import { BadgeCheck, Bookmark, MapPin } from 'lucide-react'
++import { URGENCY_OPTIONS } from '../../constants/lookingFor'
++import { fmtMWK, timeAgo } from '../../utils/lookingFor'
++import { areasOf } from './areas'
++
++export function Buyer({ req }) {
++  const p = req.profiles || {}
++  const name = p.full_name || 'Buyer'
++  return (
++    <div className="rq-buyer">
++      <span className="rq-avatar">{p.avatar_url ? <img src={p.avatar_url} alt="" loading="lazy" /> : name[0].toUpperCase()}</span>
++      <span className="rq-buyer-text">
++        <span className="rq-name">
++          {name}
++          {p.is_verified === true && <BadgeCheck size={15} fill="#1d9bf0" stroke="#fff" aria-label="Verified" />}
++        </span>
++        <span className="rq-sub">{timeAgo(req.created_at)}</span>
++      </span>
++    </div>
++  )
++}
++
++export function Tags({ req }) {
++  const areas = areasOf(req)
++  const urgency = URGENCY_OPTIONS.find((u) => u.value === req.urgency)
++  return (
++    <div className="rq-tags">
++      <strong className="rq-budget">{req.budget ? fmtMWK(req.budget) : 'Negotiable'}</strong>
++      {areas.length > 0 && (
++        <span><MapPin size={13} />{areas[0]}{areas.length > 1 && ` +${areas.length - 1}`}</span>
++      )}
++      {req._distanceLabel && <span>{req._distanceLabel} away</span>}
++      {urgency && req.urgency !== 'flexible' && <span className="rq-urgent">{urgency.label}</span>}
++    </div>
++  )
++}
++
++export function Actions({ req, isOwn, saved, onOffer, onSave, onFulfil }) {
++  const offers = req.offer_count || 0
++  return (
++    <div className="rq-actions">
++      {isOwn ? (
++        <button type="button" className="lf-btn" onClick={() => onFulfil(req)}>Mark as fulfilled</button>
++      ) : (
++        <button type="button" className={`lf-btn${req.user_has_offered ? '' : ' lf-btn-primary'}`} onClick={() => onOffer(req)}>
++          {req.user_has_offered ? 'Message again' : 'I have this'}
++        </button>
++      )}
++      <span className="rq-sub">{offers} {offers === 1 ? 'offer' : 'offers'}</span>
++      <button type="button" className="lf-icon" aria-label={saved ? 'Remove from saved' : 'Save'} aria-pressed={saved} onClick={() => onSave(req.id)}>
++        <Bookmark size={19} fill={saved ? 'currentColor' : 'none'} />
++      </button>
++    </div>
++  )
++}
+diff --git a/src/components/LookingFor/Sheets.jsx b/src/components/LookingFor/Sheets.jsx
+new file mode 100644
+index 0000000..9b9cdce
+--- /dev/null
++++ b/src/components/LookingFor/Sheets.jsx
+@@ -0,0 +1,115 @@
++import { useEffect, useState } from 'react'
++import { Share2, Trash2, X } from 'lucide-react'
++import { URGENCY_OPTIONS, SORT_OPTIONS } from '../../constants/lookingFor'
++import { MALAWI_DISTRICTS } from '../../constants/malawiDistricts'
++import { Actions, Buyer, Tags } from './RequestItem'
++import { areasOf } from './areas'
++
++function Sheet({ title, onClose, children }) {
++  useEffect(() => {
++    const onKey = (e) => e.key === 'Escape' && onClose()
++    window.addEventListener('keydown', onKey)
++    return () => window.removeEventListener('keydown', onKey)
++  }, [onClose])
++  return (
++    <div className="lf-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
++      <div className="lf-sheet" role="dialog" aria-modal="true" aria-label={title}>
++        <div className="lf-sheet-head">
++          <h2>{title}</h2>
++          <button type="button" className="lf-icon" aria-label="Close" onClick={onClose}><X size={20} /></button>
++        </div>
++        {children}
++      </div>
++    </div>
++  )
++}
++
++export function RequestSheet({ req, onClose, onDelete, isOwn, ...actions }) {
++  const [photo, setPhoto] = useState(0)
++  const [copied, setCopied] = useState(false)
++  const photos = req.image_urls?.length ? req.image_urls : [req.image_url].filter(Boolean)
++
++  async function share() {
++    const url = `${window.location.origin}/looking-for?request=${req.id}`
++    try {
++      if (navigator.share) await navigator.share({ title: req.title, url })
++      else { await navigator.clipboard.writeText(url); setCopied(true) }
++    } catch { /* share cancelled */ }
++  }
++
++  return (
++    <Sheet title="Request" onClose={onClose}>
++      <Buyer req={req} />
++      <h3 className="lf-detail-title">{req.title}</h3>
++      <Tags req={req} />
++      {req.description && <p className="lf-detail-desc">{req.description}</p>}
++      {photos.length > 0 && <img className="lf-photo" src={photos[photo]} alt={req.title} />}
++      {photos.length > 1 && (
++        <div className="lf-thumbs">
++          {photos.map((url, i) => (
++            <button key={url} type="button" aria-pressed={i === photo} onClick={() => setPhoto(i)}>
++              <img src={url} alt={`Photo ${i + 1}`} />
++            </button>
++          ))}
++        </div>
++      )}
++      <dl className="lf-facts">
++        <dt>Category</dt><dd>{req.category || 'Other'}</dd>
++        <dt>Looking in</dt><dd>{areasOf(req).join(', ') || 'Anywhere'}</dd>
++        {req.city && <><dt>Buyer stays</dt><dd>{req.city}</dd></>}
++        {req.expires_at && <><dt>Open until</dt><dd>{new Date(req.expires_at).toLocaleDateString([], { day: 'numeric', month: 'short' })}</dd></>}
++        <dt>Views</dt><dd>{req.view_count || 0}</dd>
++      </dl>
++      <Actions req={req} isOwn={isOwn} {...actions} />
++      <div className="lf-sheet-links">
++        <button type="button" onClick={share}><Share2 size={16} /> {copied ? 'Link copied' : 'Share'}</button>
++        {isOwn && <button type="button" className="lf-danger" onClick={() => onDelete(req)}><Trash2 size={16} /> Delete</button>}
++      </div>
++    </Sheet>
++  )
++}
++
++/** Shared by the phone filter sheet and the desktop side panel. */
++export function FilterFields({ filters, onChange }) {
++  const set = (key) => (e) => onChange({ ...filters, [key]: e.target.value })
++  return (
++    <>
++      <label className="lf-field">District
++        <select value={filters.district} onChange={set('district')}>
++          <option value="All Districts">All districts</option>
++          {MALAWI_DISTRICTS.map((d) => <option key={d}>{d}</option>)}
++        </select>
++      </label>
++      <div className="lf-field">Budget (MWK)
++        <div className="lf-range">
++          <input type="number" min="0" inputMode="numeric" placeholder="Min" aria-label="Minimum budget" value={filters.min} onChange={set('min')} />
++          <input type="number" min="0" inputMode="numeric" placeholder="Max" aria-label="Maximum budget" value={filters.max} onChange={set('max')} />
++        </div>
++      </div>
++      <div className="lf-field">Urgency
++        <div className="lf-chips">
++          {[{ value: '', label: 'Any' }, ...URGENCY_OPTIONS].map((u) => (
++            <button key={u.value} type="button" aria-pressed={filters.urgency === u.value} onClick={() => onChange({ ...filters, urgency: u.value })}>{u.label}</button>
++          ))}
++        </div>
++      </div>
++      <label className="lf-field">Sort by
++        <select value={filters.sort} onChange={set('sort')}>
++          {SORT_OPTIONS.map((s) => <option key={s.k} value={s.k}>{s.l}</option>)}
++        </select>
++      </label>
++    </>
++  )
++}
++
++export function FilterSheet({ filters, onChange, onClear, onClose }) {
++  return (
++    <Sheet title="Filter" onClose={onClose}>
++      <FilterFields filters={filters} onChange={onChange} />
++      <div className="lf-sheet-foot">
++        <button type="button" className="lf-btn" onClick={onClear}>Clear</button>
++        <button type="button" className="lf-btn lf-btn-primary" onClick={onClose}>Show results</button>
++      </div>
++    </Sheet>
++  )
++}
+diff --git a/src/components/LookingFor/areas.js b/src/components/LookingFor/areas.js
+new file mode 100644
+index 0000000..179a834
+--- /dev/null
++++ b/src/components/LookingFor/areas.js
+@@ -0,0 +1 @@
++export const areasOf = (r) => (r.cities?.length ? r.cities.filter(Boolean) : [r.city].filter(Boolean))
+diff --git a/src/components/LookingFor/useRequests.js b/src/components/LookingFor/useRequests.js
+new file mode 100644
+index 0000000..bd07f85
+--- /dev/null
++++ b/src/components/LookingFor/useRequests.js
+@@ -0,0 +1,63 @@
++import { useCallback, useEffect, useRef, useState } from 'react'
++import { supabase } from '../../lib/supabase'
++
++const COLUMNS = 'id,title,category,budget,description,urgency,status,cities,city,detected_city,lat,lng,image_url,image_urls,offer_count,view_count,created_at,expires_at,duration_days,user_id,profiles:user_id(full_name,avatar_url,is_verified)'
++
++export function useRequests(userId) {
++  const [requests, setRequests] = useState([])
++  const [offered, setOffered] = useState(() => new Set())
++  const [loading, setLoading] = useState(true)
++  const [error, setError] = useState('')
++  const viewed = useRef(new Set())
++
++  const load = useCallback(async () => {
++    const { data, error: failed } = await supabase.from('buyer_requests')
++      .select(COLUMNS)
++      .neq('status', 'fulfilled')
++      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
++      .order('created_at', { ascending: false })
++      .limit(200)
++    setError(failed ? failed.message : '')
++    if (!failed) setRequests(data || [])
++    setLoading(false)
++  }, [])
++
++  useEffect(() => {
++    // eslint-disable-next-line react-hooks/set-state-in-effect
++    load()
++    const channel = supabase.channel('looking-for-feed')
++      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'buyer_requests' }, load)
++      .subscribe()
++    return () => { supabase.removeChannel(channel) }
++  }, [load])
++
++  useEffect(() => {
++    if (!userId) return
++    supabase.from('buyer_request_offers').select('request_id').eq('seller_id', userId)
++      .then(({ data }) => setOffered(new Set((data || []).map((o) => o.request_id))))
++  }, [userId])
++
++  const trackView = useCallback(async (req) => {
++    if (!userId || req.user_id === userId || viewed.current.has(req.id)) return
++    viewed.current.add(req.id)
++    const { data } = await supabase.rpc('increment_buyer_request_view', { request_id: req.id })
++    if (data === true) {
++      setRequests((prev) => prev.map((r) => (r.id === req.id ? { ...r, view_count: (r.view_count || 0) + 1 } : r)))
++    }
++  }, [userId])
++
++  /** Returns false if the database refused the change. */
++  const fulfil = useCallback(async (id) => {
++    const { error: failed } = await supabase.from('buyer_requests').update({ status: 'fulfilled' }).eq('id', id)
++    if (!failed) setRequests((prev) => prev.filter((r) => r.id !== id))
++    return !failed
++  }, [])
++
++  const remove = useCallback(async (id) => {
++    const { error: failed } = await supabase.from('buyer_requests').delete().eq('id', id)
++    if (!failed) setRequests((prev) => prev.filter((r) => r.id !== id))
++    return !failed
++  }, [])
++
++  return { requests, offered, loading, error, load, trackView, fulfil, remove }
++}
+diff --git a/src/lib/makeOffer.js b/src/lib/makeOffer.js
+index 4f8e265..63e02ca 100644
+--- a/src/lib/makeOffer.js
++++ b/src/lib/makeOffer.js
+@@ -1,28 +1,13 @@
+ import { supabase } from './supabase'
+ import { fmtMWK } from '../utils/lookingFor'
+ 
+-export async function makeOffer(req, { user, navigate, onOfferStarted }) {
++export async function makeOffer(req, { user, navigate }) {
+   if (!user) { navigate('/login'); return }
+   if (!req || req.user_id === user.id) return
+ 
+   const looking = (req.cities?.length ? req.cities.join(', ') : '') || req.city || ''
+   const msg = `Hi, I can help with your request: "${req.title}"${req.budget ? `\nBudget: ${fmtMWK(req.budget)}` : ''}${req.city ? `\nBuyer stays: ${req.city}` : ''}${looking ? `\nLooking in: ${looking}` : ''}\n\nI have exactly what you need. Let's discuss!`
+ 
+-  const { error: offerErr } = await supabase.from('buyer_request_offers')
+-    .insert({ request_id: req.id, seller_id: user.id })
+-
+-  console.log('Offer insert result:', offerErr?.message || 'success')
+-
+-  if (!offerErr) {
+-    const { error: updateErr } = await supabase.rpc('increment_offer_count', { request_id: req.id })
+-    console.log('Count update:', updateErr?.message || 'success')
+-    onOfferStarted?.(req, true)
+-  } else if (offerErr.code === '23505') {
+-    onOfferStarted?.(req, false)
+-  } else {
+-    console.error('Offer error:', offerErr.message)
+-  }
+-
+   navigate(`/chat/${req.user_id}/${req.id}?src=request`, {
+     state: {
+       source: 'request',
+@@ -32,3 +17,11 @@ export async function makeOffer(req, { user, navigate, onOfferStarted }) {
+     },
+   })
+ }
++
++/** Counts an offer once the seller has actually sent a message about the request. */
++export async function recordOffer(requestId, sellerId) {
++  const { error } = await supabase.from('buyer_request_offers')
++    .insert({ request_id: requestId, seller_id: sellerId })
++  // A duplicate (23505) means this seller was already counted
++  if (!error) await supabase.rpc('increment_offer_count', { request_id: requestId })
++}
+diff --git a/src/pages/Chat.jsx b/src/pages/Chat.jsx
+index dcd5f3a..518af41 100644
+--- a/src/pages/Chat.jsx
++++ b/src/pages/Chat.jsx
+@@ -35,6 +35,7 @@ import {
+   offerExpiresAt,
+ } from '../utils/offerMessage'
+ import { supabase } from '../lib/supabase'
++import { recordOffer } from '../lib/makeOffer'
+ import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
+ import ForwardSheet from '../components/ForwardSheet'
+ import {
+@@ -1668,6 +1669,11 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
+ 
+     window.dispatchEvent(new Event('soko:messages-updated'))
+ 
++    // A seller's first real message about a buyer request counts as an offer
++    if (!isCallEvent && src === 'request' && ctx && request?.user_id === userId) {
++      recordOffer(ctx, user.id)
++    }
++
+     if (isCallEvent) {
+       // call path previously cleared nothing special
+     }
+diff --git a/src/pages/Home.jsx b/src/pages/Home.jsx
+index 29e1de1..cdeb9cb 100644
+--- a/src/pages/Home.jsx
++++ b/src/pages/Home.jsx
+@@ -1931,11 +1931,6 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
+     await trackRequestView(req)
+     const looking = (req.cities?.length ? req.cities.join(', ') : '') || req.city || ''
+     const msg = `Hi, I can help with your request: "${req.title}"${req.budget ? `\nBudget: ${fmtMWK(req.budget)}` : ''}${req.city ? `\nBuyer stays: ${req.city}` : ''}${looking ? `\nLooking in: ${looking}` : ''}\n\nI have exactly what you need. Let's discuss!`
+-    const { error: offerErr } = await supabase.from('buyer_request_offers')
+-      .insert({ request_id: req.id, seller_id: user.id })
+-    if (!offerErr) {
+-      await supabase.rpc('increment_offer_count', { request_id: req.id })
+-    }
+     navigate(`/chat/${req.user_id}/${req.id}?src=request`, {
+       state: {
+         source: 'request',
+diff --git a/src/pages/LookingFor/LookingFor.jsx b/src/pages/LookingFor/LookingFor.jsx
+index 7ed0229..45c2da7 100644
+--- a/src/pages/LookingFor/LookingFor.jsx
++++ b/src/pages/LookingFor/LookingFor.jsx
+@@ -1,1645 +1,271 @@
+-import { useEffect, useState, useRef } from 'react'
+-import { useNavigate, useLocation } from 'react-router-dom'
++import { useCallback, useEffect, useMemo, useState } from 'react'
++import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
++import { MapPin, Plus, Search, SlidersHorizontal } from 'lucide-react'
+ import { supabase } from '../../lib/supabase'
+ import { makeOffer } from '../../lib/makeOffer'
+-import RequestComposerModal from '../../components/LookingFor/RequestComposerModal'
+-import { Toast, Spinner } from '../../components/LookingFor/Primitives'
+-import { Icon, CatIcon } from '../../components/LookingFor/Icons'
+-import {
+-  getGPSLocation,
+-  getMatchScore,
+-  fmtMWK,
+-  sortRequestsByViewerLocation,
+-  withDistanceToBuyer,
+-} from '../../utils/lookingFor'
+-import { CATEGORIES, URGENCY_OPTIONS } from '../../constants/lookingFor'
+-import { getDemandLevel, timeAgo } from '../../utils/lookingFor'
+-import lookingForHero from '../../assets/looking-for-hero.jpg'
+ import SokoNav from '../../components/SokoNav'
++import RequestComposerModal from '../../components/LookingFor/RequestComposerModal'
+ import LookingForRequestCard, { LOOKING_FOR_CARD_CSS } from '../../components/LookingFor/LookingForRequestCard'
++import { areasOf } from '../../components/LookingFor/areas'
++import { FilterFields, FilterSheet, RequestSheet } from '../../components/LookingFor/Sheets'
++import { useRequests } from '../../components/LookingFor/useRequests'
++import { CATEGORIES } from '../../constants/lookingFor'
++import { getGPSLocation, sortRequestsByViewerLocation, withDistanceToBuyer } from '../../utils/lookingFor'
++import '../../styles/lookingFor.css'
++
++const SAVED_KEY = 'soko_saved_requests'
++const NO_FILTERS = { district: 'All Districts', min: '', max: '', urgency: '', sort: 'recent' }
++
++// Keep in step with the card layout in Home.jsx (LookingForSection)
++const HOME_LAYOUT_CSS = `
++  @media (min-width: 768px) {
++    .lf-card--home { flex-direction: row; align-items: flex-start; gap: 12px; }
++    .lf-card--home .lf-card-media { width: 84px; height: 84px; }
++    .lf-card--home .lf-card-body { align-self: stretch; gap: 4px; }
++    .lf-card--home .lf-card-bottom { flex-direction: row; gap: 8px; margin: 0; margin-top: auto; }
++    .lf-card--home .lf-card-buyer { justify-content: flex-start; flex: 1 1 0; width: auto; }
++    .lf-card--home .lf-card-btn { width: auto; margin: 0; }
++  }
++`
+ 
+-/* ── colour tokens (aligned with Home / Shops / Listings) ── */
+-const C = {
+-  bg:       '#f8f9fa',
+-  surface:  '#ffffff',
+-  border:   '#e8eaed',
+-  green:    '#0F9D58',
+-  greenDk:  '#0a7a44',
+-  greenL:   '#e8f5ee',
+-  red:      '#ea4335',
+-  amber:    '#F9AB00',
+-  white:    '#ffffff',
+-  gray1:    '#5f6368',
+-  gray2:    '#80868b',
+-  gray3:    '#9aa0a6',
+-  text:     '#202124',
+-  textSub:  '#5f6368',
+-  shadow:   '0 1px 3px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.06)',
+-}
+-
+-/** @deprecated emoji map — use <CatIcon /> */
+-const CAT_ICONS = {
+-  All: '📋', Electronics: '📱', Services: '🔧', 
+-  Vehicles: '🚗', Fashion: '👗', Food: '🍱', Property: '🏠', Agriculture: '🌱',
++function readSaved() {
++  try { return new Set(JSON.parse(localStorage.getItem(SAVED_KEY) || '[]')) } catch { return new Set() }
+ }
+ 
+-/* ══════════════════════════════════════════════════════
+-   MAIN PAGE
+-══════════════════════════════════════════════════════ */
+ export default function LookingFor() {
+-  const navigate  = useNavigate()
+-  const location  = useLocation()
+-
+-  /* ── auth / user ── */
+-  const [user,          setUser]          = useState(null)
+-  const [myListings,    setMyListings]    = useState([])
+-
+-  /* ── data ── */
+-  const [requests,      setRequests]      = useState([])
+-  const [allCategories, setAllCategories] = useState(new Set())
+-  const [loading,       setLoading]       = useState(true)
+-  const viewedIdsRef = useRef(new Set()) // session: count each request once
+-  const openedFromUrlRef = useRef(null)
+-
+-  /* ── filters ── */
+-  const [search,          setSearch]          = useState('')
+-  const [headerSearch,    setHeaderSearch]     = useState('')
+-  const [category,        setCategory]        = useState('All')
+-  const [sortBy,          setSortBy]          = useState('recent')
+-  const [locationFilter,  setLocationFilter]  = useState('All Locations')
+-  const [district,        setDistrict]        = useState('All Districts')
+-  const [budgetMin,       setBudgetMin]       = useState('')
+-  const [budgetMax,       setBudgetMax]       = useState('')
+-  const [rangeValue,      setRangeValue]      = useState(50)
+-  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
+-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+-
+-  /* ── location (GPS) — used to prioritise local Looking For posts ── */
+-  const [viewerCity,      setViewerCity]      = useState(null)
+-  const [viewerLocation,  setViewerLocation]  = useState(null) // { label, area, district, city }
+-  const [detectingViewer, setDetectingViewer] = useState(true)
+-
+-  /* ── UI state ── */
+-  const [activeTab,     setActiveTab]     = useState('all')
+-  const [savedIds, setSavedIds] = useState(() => {
+-    try {
+-      const stored = localStorage.getItem('soko_saved_requests')
+-      return stored ? new Set(JSON.parse(stored)) : new Set()
+-    } catch { return new Set() }
+-  })
+-  const [toast,         setToast]         = useState(null)
+-  const [detailReq,     setDetailReq]     = useState(null)  // View Details modal
+-  const [myAlerts,      setMyAlerts]      = useState([])
+-const [alertsOpen,    setAlertsOpen]    = useState(false)
+-const [alertTab,      setAlertTab]      = useState(0)
+-const [newNotifCount, setNewNotifCount] = useState(0)
+-const [notifications, setNotifications] = useState([])
+-const myAlertsRef = useRef([])
+-
+-  /* ── composer ── */
+-  const [composerOpen,    setComposerOpen]    = useState(false)
+-  const [composerPrefill, setComposerPrefill] = useState({ title: '', category: '' })
+-
+-  /* ── boot ── */
+-  useEffect(() => {
+-    supabase.auth.getUser().then(({ data: { user } }) => {
+-      if (!user) { setDetectingViewer(false); return }
+-      // Keep select minimal — missing columns (e.g. district) cause 400 and hide profile data
+-      supabase.from('profiles').select('full_name,avatar_url,city').eq('id', user.id).maybeSingle()
+-        .then(async ({ data }) => {
+-          setUser({ ...user, ...(data || {}) })
+-          // GPS first so feed prioritises requests looking in this city/district
+-          const gps = await getGPSLocation()
+-          if (gps?.label || gps?.district || gps?.city) {
+-            setViewerLocation(gps)
+-            setViewerCity(gps.district || gps.city || gps.label)
+-          } else if (data?.city) {
+-            const fallback = {
+-              label: data.city,
+-              area: data.city,
+-              district: data.city,
+-              city: data.city,
+-            }
+-            setViewerLocation(fallback)
+-            setViewerCity(fallback.city)
+-          }
+-          setDetectingViewer(false)
+-          const { data: listings } = await supabase.from('listings')
+-            .select('id,title,category,price,city').eq('seller_id', user.id).eq('status','active')
+-          setMyListings(listings || [])
+-          loadAlerts(user.id)
+-          if (location.state?.openComposer) openComposerWith(location.state.prefillTitle)
+-        })
+-    })
++  const navigate = useNavigate()
++  const location = useLocation()
++  const [params, setParams] = useSearchParams()
++
++  const [user, setUser] = useState(null)
++  const [place, setPlace] = useState(null)
++  const [locating, setLocating] = useState(false)
++  const [tab, setTab] = useState('all')
++  const [search, setSearch] = useState('')
++  const [category, setCategory] = useState('All')
++  const [filters, setFilters] = useState(NO_FILTERS)
++  const [filtersOpen, setFiltersOpen] = useState(false)
++  const [saved, setSaved] = useState(readSaved)
++  const [openId, setOpenId] = useState(null)
++  const [composer, setComposer] = useState(null) // { title } when open
++  const [message, setMessage] = useState('')
++
++  const { requests, offered, loading, error, load, trackView, fulfil, remove } = useRequests(user?.id)
++
++  const locate = useCallback(async () => {
++    setLocating(true)
++    const gps = await getGPSLocation()
++    if (gps) setPlace(gps)
++    setLocating(false)
++    return gps
+   }, [])
+ 
+   useEffect(() => {
+-    if (!detectingViewer) loadRequests()
+-  }, [category, detectingViewer, viewerCity, viewerLocation, sortBy, budgetMin, budgetMax, locationFilter, district, search, headerSearch, user])
+-
+-  // Open a request from the URL (?request=<id>) — used by Home cards
+-  useEffect(() => {
+-    const params = new URLSearchParams(location.search)
+-    const rid = params.get('request')
+-    if (!rid || openedFromUrlRef.current === rid) return
+-    const req = (requests || []).find(r => r.id === rid)
+-    if (req) {
+-      openRequestDetails(req)
+-      openedFromUrlRef.current = rid
+-    }
+-  }, [requests, location.search])
+-
+-  /* ── data loaders ── */
+-  async function loadRequests() {
+-    setLoading(true)
+-    const nowIso = new Date().toISOString()
+-    const selectWithExpiry = 'id,title,category,budget,description,urgency,status,cities,city,detected_city,lat,lng,image_url,image_urls,offer_count,view_count,created_at,expires_at,duration_days,user_id,profiles:user_id(full_name,avatar_url,is_verified)'
+-    const selectLegacy = 'id,title,category,budget,description,urgency,status,cities,city,detected_city,image_url,image_urls,offer_count,view_count,created_at,user_id,profiles:user_id(full_name,avatar_url,is_verified)'
+-
+-    const placeTokens = [
+-      viewerLocation?.district,
+-      viewerLocation?.city,
+-      viewerLocation?.area,
+-      viewerCity,
+-      user?.district,
+-      user?.city,
+-    ].filter(Boolean).map(s => String(s).trim()).filter(Boolean)
+-
+-    function buildQuery(selectCols, withExpiryFilter, { preferLocal = false } = {}) {
+-      let q = supabase.from('buyer_requests')
+-        .select(selectCols)
+-        .neq('status', 'fulfilled')
+-        .limit(preferLocal ? 60 : 120)
+-      if (withExpiryFilter) q = q.or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+-      if (category !== 'All') q = q.eq('category', category)
+-      // Pull extra rows that list viewer's city in "looking for" areas
+-      if (preferLocal && placeTokens.length) {
+-        const district = placeTokens[0]
+-        // cities array contains district OR city text match
+-        q = q.or(`cities.cs.{"${district.replace(/"/g, '')}"},city.ilike.%${district.replace(/[%_,]/g, '')}%`)
+-      }
+-      if (sortBy === 'budget') q = q.order('budget', { ascending: false, nullsFirst: false })
+-      else if (sortBy === 'demand') q = q.order('offer_count', { ascending: false })
+-      else if (sortBy === 'urgent') q = q.order('urgency', { ascending: true })
+-      else q = q.order('created_at', { ascending: false })
+-      return q
+-    }
+-
+-    let { data, error } = await buildQuery(selectWithExpiry, true)
+-    if (error && /expires_at|duration_days|lat|lng|column/i.test(error.message || '')) {
+-      // Retry without lat/lng / duration if columns missing
+-      const selectNoCoords = selectWithExpiry.replace(',lat,lng', '')
+-      ;({ data, error } = await buildQuery(selectNoCoords, true))
+-      if (error && /expires_at|duration_days|column/i.test(error.message || '')) {
+-        ;({ data, error } = await buildQuery(selectLegacy, false))
+-      }
+-    }
+-
+-    // Merge a local-looking query so older local posts aren't buried under recent remote ones
+-    if (!error && placeTokens.length) {
+-      let localRes = await buildQuery(selectWithExpiry, true, { preferLocal: true })
+-      if (localRes.error && /expires_at|duration_days|column/i.test(localRes.error.message || '')) {
+-        localRes = await buildQuery(selectLegacy, false, { preferLocal: true })
+-      }
+-      if (!localRes.error && localRes.data?.length) {
+-        const byId = new Map((data || []).map(r => [r.id, r]))
+-        for (const r of localRes.data) byId.set(r.id, r)
+-        data = [...byId.values()]
+-      }
+-    }
+-
+-    if (!error) {
+-      let filtered = data || []
+-      // Client-side expiry guard (covers legacy rows + failed server filter)
+-      filtered = filtered.filter(r => !r.expires_at || new Date(r.expires_at) > new Date())
+-      const combinedSearch = (search || headerSearch).trim().toLowerCase()
+-      if (combinedSearch) filtered = filtered.filter(r =>
+-        r.title?.toLowerCase().includes(combinedSearch) || r.description?.toLowerCase().includes(combinedSearch))
+-      if (budgetMin) filtered = filtered.filter(r => (r.budget || 0) >= Number(budgetMin))
+-      if (budgetMax) filtered = filtered.filter(r => (r.budget || 0) <= Number(budgetMax))
+-      if (locationFilter !== 'All Locations') filtered = filtered.filter(r => {
+-        const cities = r.cities?.length > 0 ? r.cities : (r.city ? [r.city] : [])
+-        return cities.some(c => c.toLowerCase() === locationFilter.toLowerCase())
+-      })
+-      if (district !== 'All Districts') filtered = filtered.filter(r => {
+-        const cities = r.cities?.length > 0 ? r.cities : (r.city ? [r.city] : [])
+-        return cities.some(c => c.toLowerCase() === district.toLowerCase())
+-      })
+-      let offeredIds = new Set()
+-      if (user?.id) {
+-        const { data: myOffers } = await supabase.from('buyer_request_offers')
+-          .select('request_id').eq('seller_id', user.id)
+-        offeredIds = new Set((myOffers || []).map(o => o.request_id))
+-      }
+-      const mapped = filtered.map(r => {
+-        // profiles FK can be object or array depending on join; only true is verified
+-        let profiles = r.profiles
+-        if (Array.isArray(profiles)) profiles = profiles[0] || null
+-        if (profiles) {
+-          profiles = {
+-            ...profiles,
+-            is_verified: profiles.is_verified === true,
+-          }
+-        }
+-        return { ...r, profiles, user_has_offered: offeredIds.has(r.id) }
+-      })
+-      // Prioritise posts looking for product in viewer's GPS city/district
+-      // and attach estimated distance (seller GPS → buyer stay)
+-      const loc = viewerLocation || viewerCity || user?.city || user?.district || null
+-      const ranked = sortRequestsByViewerLocation(mapped, loc, sortBy)
+-      setRequests(withDistanceToBuyer(ranked, loc))
+-      // Category pills from loaded data (no separate stats bar)
+-      const cats = new Set((mapped || []).map(r => r.category).filter(Boolean))
+-      setAllCategories(cats)
+-    }
+-    setLoading(false)
+-  }
+-
+-  /**
+-   * Track a Looking For request view — one person (user id) = one view.
+-   * Server enforces uniqueness via buyer_request_views (request_id, viewer_id).
+-   * localStorage + session cache prevent repeat UI bumps.
+-   */
+-  async function trackRequestView(req) {
+-    if (!req?.id || !user?.id) return
+-    if (req.user_id === user.id) return
+-    if (viewedIdsRef.current.has(req.id)) return
+-
+-    const storageKey = `lf_viewed_${user.id}`
+-    let seen = []
+-    try { seen = JSON.parse(localStorage.getItem(storageKey) || '[]') } catch { seen = [] }
+-    if (seen.includes(req.id)) {
+-      viewedIdsRef.current.add(req.id)
+-      return
+-    }
+-
+-    // Server: insert unique viewer row; only increments when NEW
+-    const { data, error } = await supabase.rpc('increment_buyer_request_view', {
+-      request_id: req.id,
++    supabase.auth.getUser().then(async ({ data: { user: authUser } }) => {
++      if (!authUser) return
++      const { data } = await supabase.from('profiles').select('full_name,avatar_url,city').eq('id', authUser.id).maybeSingle()
++      setUser({ ...authUser, ...data })
++      if (location.state?.openComposer) setComposer({ title: location.state.prefillTitle || '' })
++      const gps = await locate()
++      if (!gps && data?.city) setPlace({ district: data.city, city: data.city, label: data.city })
+     })
++  }, [locate]) // eslint-disable-line react-hooks/exhaustive-deps
+ 
+-    // Remember attempt so we don't spam the API this session
+-    viewedIdsRef.current.add(req.id)
+-    try {
+-      const nextSeen = [...seen, req.id].slice(-500)
+-      localStorage.setItem(storageKey, JSON.stringify(nextSeen))
+-    } catch { /* ignore */ }
+-
+-    // data === true → new unique view recorded
+-    // data === false → already viewed / own post
+-    // error → RPC missing; do not blindly increment (avoids multi-count)
+-    if (error) {
+-      console.warn('View track RPC:', error.message)
+-      return
+-    }
+-    if (data !== true) return
+-
+-    setRequests(prev => prev.map(r =>
+-      r.id === req.id ? { ...r, view_count: (r.view_count || 0) + 1 } : r,
+-    ))
+-    setDetailReq(prev => (
+-      prev?.id === req.id
+-        ? { ...prev, view_count: (prev.view_count || 0) + 1 }
+-        : prev
+-    ))
+-  }
+-
+-  function openRequestDetails(req) {
+-    setDetailReq(req)
+-    trackRequestView(req)
+-  }
++  useEffect(() => {
++    if (!message) return
++    const timer = setTimeout(() => setMessage(''), 3000)
++    return () => clearTimeout(timer)
++  }, [message])
+ 
+-  async function redetectViewerGps() {
+-    setDetectingViewer(true)
+-    const gps = await getGPSLocation()
+-    setDetectingViewer(false)
+-    if (!gps?.label && !gps?.district) {
+-      showToast('Could not detect GPS. Local sorting uses your profile city if set.', 'warning')
+-      return
+-    }
+-    setViewerLocation(gps)
+-    setViewerCity(gps.district || gps.city || gps.label)
+-    showToast(`Showing local first · ${gps.district || gps.label}`, 'success')
+-  }
++  // ?request=<id> opens a request (links from Home and shares)
++  const linkedId = params.get('request')
++  const activeId = openId || linkedId
+ 
+-  async function loadAlerts(uid) {
+-    const { data } = await supabase.from('wanted_alerts').select('*').eq('user_id', uid).eq('active', true)
+-    setMyAlerts(data || [])
+-    myAlertsRef.current = data || []
+-  }
++  const all = useMemo(() => {
++    const marked = requests.map((r) => ({ ...r, user_has_offered: offered.has(r.id) }))
++    return withDistanceToBuyer(sortRequestsByViewerLocation(marked, place, filters.sort), place)
++  }, [requests, offered, place, filters.sort])
+ 
+-  async function subscribeToCategory(cat, opts = {}) {
+-    const exists = myAlerts.find(a => a.category === cat)
+-    if (exists) {
+-      await supabase.from('wanted_alerts').delete().eq('id', exists.id)
+-      setMyAlerts(prev => prev.filter(a => a.id !== exists.id))
+-      showToast(`Alert removed for ${cat}`, 'success')
+-      return
+-    }
+-    const { data, error } = await supabase.from('wanted_alerts').insert({
+-      user_id: user.id,
+-      category: cat,
+-      active: true,
+-      keywords: opts.keywords || [],
+-      budget_min: opts.budgetMin || null,
+-      budget_max: opts.budgetMax || null,
+-      district: opts.district || null,
+-    }).select().single()
+-    if (!error && data) {
+-      setMyAlerts(prev => [...prev, data])
+-      showToast(`🔔 You'll be notified for new "${cat}" requests!`, 'success')
+-    }
+-  }
++  const active = all.find((r) => r.id === activeId)
+ 
+   useEffect(() => {
+-    if (!user) return
+-    const channel = supabase
+-      .channel('new-buyer-requests')
+-      .on('postgres_changes', {
+-        event: 'INSERT',
+-        schema: 'public',
+-        table: 'buyer_requests',
+-      }, payload => {
+-        const req = payload.new
+-        if (req.user_id === user.id) return
+-        const alerts = myAlertsRef.current
+-        const match = alerts.find(a =>
+-          a.active && (a.category === 'All' || a.category === req.category)
+-        )
+-        if (match) {
+-          const notif = {
+-            id: req.id,
+-            title: req.title,
+-            category: req.category,
+-            budget: req.budget,
+-            city: req.city,
+-            created_at: req.created_at,
+-            read: false,
+-          }
+-          setNewNotifCount(n => n + 1)
+-          setNotifications(prev => [notif, ...prev])
+-          setToast({ msg: `🔔 New "${req.category}" request: ${req.title}`, type: 'success' })
+-          setTimeout(() => setToast(null), 5000)
+-          const loc = viewerLocation || viewerCity || user?.city || user?.district || null
+-          setRequests(prev => withDistanceToBuyer(
+-            sortRequestsByViewerLocation(
+-              [{ ...req, user_has_offered: false }, ...prev.filter(r => r.id !== req.id)],
+-              loc,
+-              sortBy,
+-            ),
+-            loc,
+-          ))
+-        }
+-      })
+-      .subscribe()
+-    return () => { supabase.removeChannel(channel) }
+-  }, [user, viewerLocation, viewerCity, sortBy])
+-
+-  /* ── composer open ── */
+-  function openComposerWith(prefillTitle) {
+-    setComposerPrefill({
+-      title: typeof prefillTitle === 'string' ? prefillTitle.trim() : '',
+-      category: '',
++    if (active) trackView(active)
++  }, [active?.id, trackView]) // eslint-disable-line react-hooks/exhaustive-deps
++
++  const list = useMemo(() => {
++    const words = search.trim().toLowerCase()
++    return all.filter((r) => {
++      if (tab === 'mine' && r.user_id !== user?.id) return false
++      if (tab === 'saved' && !saved.has(r.id)) return false
++      if (category !== 'All' && r.category !== category) return false
++      if (words && !`${r.title} ${r.description || ''}`.toLowerCase().includes(words)) return false
++      if (filters.urgency && r.urgency !== filters.urgency) return false
++      if (filters.min && (r.budget || 0) < Number(filters.min)) return false
++      if (filters.max && (r.budget || 0) > Number(filters.max)) return false
++      if (filters.district !== 'All Districts' &&
++        !areasOf(r).some((a) => a.toLowerCase().includes(filters.district.toLowerCase()))) return false
++      return true
+     })
+-    setComposerOpen(true)
+-  }
++  }, [all, tab, saved, category, search, filters, user])
+ 
+-  function handleOpenComposer(prefillTitle) {
+-    if (!user) { navigate('/login'); return }
+-    openComposerWith(prefillTitle)
+-  }
++  const categories = ['All', ...CATEGORIES.filter((c) => c !== 'All' && requests.some((r) => r.category === c))]
++  const filterCount = Object.keys(NO_FILTERS).filter((k) => filters[k] !== NO_FILTERS[k]).length
++  const placeName = place?.district || place?.city || place?.label
+ 
+-  /* ── send offer ── */
+-  async function sendOffer(req) {
+-    // Count a view when seller engages if they haven't already
+-    await trackRequestView(req)
+-    await makeOffer(req, { user, navigate, onOfferStarted: (r, isNew) => {
+-      if (isNew) {
+-        setRequests(prev => prev.map(x =>
+-          x.id === r.id ? { ...x, offer_count: (x.offer_count || 0) + 1, user_has_offered: true } : x
+-        ))
+-      } else {
+-        setRequests(prev => prev.map(x =>
+-          x.id === r.id ? { ...x, user_has_offered: true } : x
+-        ))
+-      }
+-    } })
+-  }
++  const post = () => (user ? setComposer({ title: '' }) : navigate('/login'))
+ 
+-  /* ── mark fulfilled ── */
+-  async function markFulfilled(id) {
+-    await supabase.from('buyer_requests').update({ status:'fulfilled' }).eq('id', id)
+-    setRequests(prev => prev.filter(r => r.id !== id))
+-    showToast('Marked as fulfilled', 'success')
+-  }
++  const closeRequest = useCallback(() => {
++    setOpenId(null)
++    if (linkedId) setParams({}, { replace: true })
++  }, [linkedId, setParams])
+ 
+-  /* ── delete ── */
+-  async function deleteRequest(id) {
+-    await supabase.from('buyer_requests').delete().eq('id', id)
+-    setRequests(prev => prev.filter(r => r.id !== id))
+-    showToast('Request deleted', 'success')
++  const toggleSave = (id) => {
++    const next = new Set(saved)
++    if (next.has(id)) next.delete(id)
++    else next.add(id)
++    setSaved(next)
++    try { localStorage.setItem(SAVED_KEY, JSON.stringify([...next])) } catch { /* storage full or blocked */ }
+   }
+ 
+-  /* ── bookmark (local) ── */
+-  function toggleSave(id) {
+-    const wasSaved = savedIds.has(id)
+-    setSavedIds(prev => {
+-      const n = new Set(prev)
+-      wasSaved ? n.delete(id) : n.add(id)
+-      try { localStorage.setItem('soko_saved_requests', JSON.stringify([...n])) } catch {}
+-      return n
+-    })
+-    showToast(wasSaved ? 'Removed from saved' : 'Saved!', 'success')
++  const offer = async (req) => {
++    await trackView(req)
++    makeOffer(req, { user, navigate })
+   }
+ 
+-  /* ── clear all filters ── */
+-  function clearFilters() {
+-    setCategory('All'); setBudgetMin(''); setBudgetMax('')
+-    setLocationFilter('All Locations'); setDistrict('All Districts')
+-    setSearch(''); setHeaderSearch('')
+-    setTimeout(loadRequests, 0)
++  const confirmFulfil = async (req) => {
++    if (!window.confirm(`Mark “${req.title}” as fulfilled? It will leave the list.`)) return
++    const ok = await fulfil(req.id)
++    if (ok) closeRequest()
++    setMessage(ok ? 'Marked as fulfilled' : 'Could not update the request')
+   }
+ 
+-  function showToast(msg, type='success') { setToast({ msg, type }); setTimeout(() => setToast(null), 2800) }
+-
+-  /* ── derived lists ── */
+-  const allReqs   = requests
+-  const myReqs    = allReqs.filter(r => r.user_id === user?.id)
+-  const otherReqs = allReqs.filter(r => r.user_id !== user?.id)
+-  const savedReqs = allReqs.filter(r => savedIds.has(r.id))
+-  const tabReqs   = activeTab === 'mine' ? myReqs : activeTab === 'saved' ? savedReqs : otherReqs
+-  const localNearCount = tabReqs.filter(r => (r._locScore || 0) >= 85).length
+-  const viewerPlaceLabel =
+-    viewerLocation?.district ||
+-    viewerLocation?.city ||
+-    viewerLocation?.label ||
+-    viewerCity ||
+-    null
++  const confirmDelete = async (req) => {
++    if (!window.confirm(`Delete “${req.title}”? This cannot be undone.`)) return
++    const ok = await remove(req.id)
++    if (ok) closeRequest()
++    setMessage(ok ? 'Request deleted' : 'Could not delete the request')
++  }
+ 
+-  const visibleCats    = ['All', ...CATEGORIES.filter(c => c !== 'All' && allCategories.has(c))]
+-  const malawCities    = [...new Set(requests.flatMap(r => r.cities?.length > 0 ? r.cities : (r.city ? [r.city] : [])))]
++  const actions = (req) => ({
++    isOwn: !!user && req.user_id === user.id,
++    saved: saved.has(req.id),
++    onOffer: offer,
++    onSave: toggleSave,
++    onFulfil: confirmFulfil,
++  })
+ 
+-  /* ══════ RENDER ══════ */
+   return (
+-    <div className="lf-page" style={{ background: C.bg, color: C.text, fontFamily:"'Inter',sans-serif" }}>
+-
+-      {/* Shared marketplace header (same as Home) — only CTA differs */}
++    <div className="lf">
++      <style>{LOOKING_FOR_CARD_CSS + HOME_LAYOUT_CSS}</style>
+       <SokoNav
+         user={user}
+-        notifCount={newNotifCount}
+-        search={headerSearch}
+-        setSearch={setHeaderSearch}
+         navigate={navigate}
+-        activeDistrict={district}
+-        onDistrictChange={setDistrict}
+         activePillar="lookingfor"
+         ctaLabel="Post request"
+-        onCta={handleOpenComposer}
++        onCta={post}
++        activeDistrict={filters.district}
++        onDistrictChange={(district) => setFilters((f) => ({ ...f, district }))}
+       />
+ 
+-      {/* ── HERO BANNER ── */}
+-      <div className="lf-hero" style={{
+-        position: 'relative',
+-        overflow: 'hidden',
+-        borderBottom: `1px solid ${C.border}`,
+-      }}>
+-        <div style={{
+-          position: 'absolute', inset: 0,
+-          backgroundImage: `url(${lookingForHero})`,
+-          backgroundSize: 'cover',
+-          backgroundPosition: 'center 40%',
+-          transform: 'scale(1.02)',
+-        }} />
+-        <div style={{
+-          position: 'absolute', inset: 0,
+-          background: `
+-            linear-gradient(105deg,
+-              rgba(6, 40, 22, 0.9) 0%,
+-              rgba(10, 80, 45, 0.78) 42%,
+-              rgba(15, 157, 88, 0.45) 72%,
+-              rgba(15, 157, 88, 0.28) 100%
+-            )
+-          `,
+-        }} />
+-
+-        <div className="lf-hero-inner" style={{
+-          position: 'relative', zIndex: 1,
+-          padding: '36px 32px 28px',
+-          display: 'flex',
+-          alignItems: 'center',
+-          justifyContent: 'space-between',
+-          gap: 28,
+-          maxWidth: 1200,
+-          margin: '0 auto',
+-        }}>
+-          <div style={{ maxWidth: 560, flex: 1, minWidth: 0 }}>
+-            <div className="lf-hero-badge" style={{
+-              display: 'inline-flex', alignItems: 'center', gap: 6,
+-              background: 'rgba(255,255,255,0.14)',
+-              border: '1px solid rgba(255,255,255,0.22)',
+-              backdropFilter: 'blur(8px)',
+-              color: '#bbf7d0',
+-              fontSize: 11, fontWeight: 800, letterSpacing: 1.1,
+-              borderRadius: 999, padding: '6px 12px', marginBottom: 12,
+-              textTransform: 'uppercase',
+-            }}>
+-              <span style={{
+-                width: 7, height: 7, borderRadius: '50%', background: '#4ade80',
+-                boxShadow: '0 0 0 3px rgba(74,222,128,0.25)',
+-              }} />
+-              People are looking for
+-            </div>
+-            <h1 className="lf-hero-title" style={{
+-              fontSize: 34, fontWeight: 900, margin: '0 0 10px', lineHeight: 1.18,
+-              color: '#fff',
+-              textShadow: '0 2px 18px rgba(0,0,0,0.25)',
+-              letterSpacing: -0.5,
+-            }}>
+-              Find requests from buyers, employers &amp; customers
+-            </h1>
+-            <p className="lf-hero-sub" style={{
+-              color: 'rgba(255,255,255,0.85)', fontSize: 15, margin: 0, lineHeight: 1.55,
+-              maxWidth: 440, fontWeight: 500,
+-            }}>
+-              Buyers post what they need — respond and win the deal across Malawi.
+-            </p>
+-
+-            <div className="lf-hero-actions" style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
+-              <button
+-                type="button"
+-                onClick={handleOpenComposer}
+-                style={{
+-                  background: C.amber,
+-                  color: '#1a1a1a',
+-                  border: 'none',
+-                  borderRadius: 12,
+-                  padding: '12px 18px',
+-                  fontWeight: 800,
+-                  fontSize: 14,
+-                  cursor: 'pointer',
+-                  boxShadow: '0 4px 18px rgba(249,171,0,0.4)',
+-                  fontFamily: 'inherit',
+-                  flex: '1 1 auto',
+-                  minWidth: 140,
+-                }}
+-              >
+-                + Post a request
+-              </button>
+-              <button
+-                type="button"
+-                onClick={() => {
+-                  document.getElementById('lf-requests-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+-                }}
+-                style={{
+-                  background: 'rgba(255,255,255,0.12)',
+-                  color: '#fff',
+-                  border: '1.5px solid rgba(255,255,255,0.35)',
+-                  borderRadius: 12,
+-                  padding: '12px 18px',
+-                  fontWeight: 700,
+-                  fontSize: 14,
+-                  cursor: 'pointer',
+-                  backdropFilter: 'blur(8px)',
+-                  fontFamily: 'inherit',
+-                  flex: '1 1 auto',
+-                  minWidth: 140,
+-                }}
+-              >
+-                Browse requests
+-              </button>
+-            </div>
+-          </div>
+-
+-          <div className="lf-hero-side-card" style={{
+-            display: 'none',
+-            width: 260,
+-            flexShrink: 0,
+-            background: 'rgba(255,255,255,0.14)',
+-            border: '1px solid rgba(255,255,255,0.28)',
+-            backdropFilter: 'blur(16px)',
+-            borderRadius: 20,
+-            padding: 16,
+-            boxShadow: '0 16px 40px rgba(0,0,0,0.25)',
+-          }}>
+-            <div style={{ fontSize: 11, fontWeight: 800, color: '#bbf7d0', letterSpacing: 0.6, marginBottom: 10 }}>
+-              LIVE ON SOKO
+-            </div>
+-            <div style={{ fontSize: 15, fontWeight: 800, color: '#fff', lineHeight: 1.35, marginBottom: 8 }}>
+-              Buyers post what they need — sellers respond first.
+-            </div>
+-            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.75)', lineHeight: 1.5 }}>
+-              Electronics Ã Services · Fashion · Food & more
+-            </div>
+-          </div>
++      <main className="lf-wrap">
++        <div className="lf-head">
++          <h1>Looking For</h1>
++          <button type="button" className="lf-btn lf-btn-primary" onClick={post}><Plus size={17} /> Post a request</button>
+         </div>
+-      </div>
+ 
+-      {/* ── SEARCH + FILTER BAR ── */}
+-      <div className="lf-filter-section" style={{ padding:'16px 32px', background: C.bg, borderBottom:`1px solid ${C.border}` }}>
+-        <div className="lf-filter-bar" style={{ display:'flex', gap:10, alignItems:'center', background: C.surface, border:`1px solid ${C.border}`, borderRadius:10, padding:'4px 8px', flexWrap:'wrap' }}>
+-          <div className="lf-filter-search" style={{ flex:'1 1 160px', display:'flex', alignItems:'center', gap:8, padding:'6px 8px', minWidth:0 }}>
+-            <span style={{ display:'flex', color: C.gray2 }}>{Icon.search(15, C.gray2)}</span>
+-            <input value={search} onChange={e => setSearch(e.target.value)}
+-              placeholder="Search requests..."
+-              style={{ flex:1, background:'transparent', border:'none', outline:'none', color:C.text, fontSize:14, minWidth:0 }} />
+-            {search && (
+-              <button type="button" onClick={() => setSearch('')} style={{ background:'none', border:'none', cursor:'pointer', display:'flex', color:C.gray2, padding:0 }}>
+-                {Icon.x(14, C.gray2)}
++        <aside className="lf-side" aria-label="Filters">
++          <button type="button" className="lf-btn lf-side-near" onClick={locate} disabled={locating}>
++            <MapPin size={15} /> {locating ? 'Locating…' : placeName ? `Near ${placeName}` : 'Set location'}
++          </button>
++          <div className="lf-cats">
++            {categories.map((c) => (
++              <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}>
++                <span>{c === 'All' ? 'All categories' : c}</span>
++                <small>{c === 'All' ? requests.length : requests.filter((r) => r.category === c).length}</small>
+               </button>
+-            )}
+-          </div>
+-          <div className="lf-filter-div" style={{ width:1, height:32, background: C.border, flexShrink:0 }} />
+-          <select className="lf-filter-select" value={category} onChange={e => { setCategory(e.target.value); setActiveTab('all') }}
+-            style={{ background:'transparent', border:'none', color:C.textSub, fontSize:13, padding:'8px 10px', cursor:'pointer', outline:'none', flex:'1 1 120px', minWidth:0 }}>
+-            {visibleCats.map(c => <option key={c} value={c} style={{ background:'#fff', color:'#202124' }}>{c === 'All' ? 'All Categories' : c}</option>)}
+-          </select>
+-          <div className="lf-filter-div" style={{ width:1, height:32, background: C.border, flexShrink:0 }} />
+-          <select className="lf-filter-select" value={locationFilter} onChange={e => setLocationFilter(e.target.value)}
+-            style={{ background:'transparent', border:'none', color:C.textSub, fontSize:13, padding:'8px 10px', cursor:'pointer', outline:'none', flex:'1 1 120px', minWidth:0 }}>
+-            <option value="All Locations" style={{ background:'#fff', color:'#202124' }}>All Locations</option>
+-            {malawCities.map(c => <option key={c} value={c} style={{ background:'#fff', color:'#202124' }}>{c}</option>)}
+-          </select>
+-          <div className="lf-filter-div lf-filter-div-budget" style={{ width:1, height:32, background: C.border, flexShrink:0 }} />
+-          <div className="lf-filter-budget" style={{ display:'flex', alignItems:'center', gap:6, padding:'6px 8px' }}>
+-            <input value={budgetMin} onChange={e => setBudgetMin(e.target.value)} placeholder="Min"
+-              style={{ width:56, background:'transparent', border:'none', color:C.textSub, fontSize:13, outline:'none' }} />
+-            <span style={{ color: C.gray2, fontSize:13 }}>–</span>
+-            <input value={budgetMax} onChange={e => setBudgetMax(e.target.value)} placeholder="Max"
+-              style={{ width:56, background:'transparent', border:'none', color:C.textSub, fontSize:13, outline:'none' }} />
++            ))}
+           </div>
+-          <button
+-            type="button"
+-            className="lf-mobile-filters-btn"
+-            onClick={() => setMobileFiltersOpen(true)}
+-            style={{
+-              display: 'none',
+-              alignItems: 'center', gap: 6,
+-              padding: '8px 12px', borderRadius: 8,
+-              border: `1px solid ${C.border}`, background: C.surface,
+-              color: C.textSub, fontSize: 13, fontWeight: 700,
+-              cursor: 'pointer', fontFamily: 'inherit',
+-            }}
+-          >
+-            {Icon.sliders(14, C.textSub)} Filters
+-          </button>
+-          <button
+-            type="button"
+-            className="lf-filter-more"
+-            onClick={() => setMoreFiltersOpen(p => !p)}
+-            style={{ display:'flex', alignItems:'center', gap:6, padding:'6px 12px', cursor:'pointer', color: moreFiltersOpen ? C.green : C.textSub, fontSize:13, whiteSpace:'nowrap', background:'none', border:'none', fontFamily:'inherit' }}
+-          >
+-            {Icon.sliders(14, moreFiltersOpen ? C.green : C.textSub)} More {moreFiltersOpen ? Icon.chevU(12) : Icon.chevD(12)}
++          <FilterFields filters={filters} onChange={setFilters} />
++          {filterCount > 0 && (
++            <button type="button" className="lf-btn lf-side-clear" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>
++          )}
++        </aside>
++
++        <section className="lf-feed">
++        <div className="lf-search">
++          <label>
++            <Search size={17} />
++            <input type="search" placeholder="Search requests" aria-label="Search requests" value={search} onChange={(e) => setSearch(e.target.value)} />
++          </label>
++          <button type="button" className="lf-btn lf-filter-btn" onClick={() => setFiltersOpen(true)}>
++            <SlidersHorizontal size={16} /> Filter{filterCount > 0 && ` (${filterCount})`}
+           </button>
+         </div>
+ 
+-        {/* More Filters panel */}
+-        {moreFiltersOpen && (
+-          <div style={{ marginTop:10, background: C.surface, border:`1px solid ${C.border}`, borderRadius:10, padding:'16px 20px', display:'flex', gap:24, flexWrap:'wrap', alignItems:'flex-end' }}>
+-            <div>
+-              <div style={{ fontSize:11, color: C.gray2, marginBottom:6, fontWeight:700 }}>URGENCY</div>
+-              <div style={{ display:'flex', gap:8 }}>
+-                {(URGENCY_OPTIONS || [{ value:'urgent', label:'Urgent' },{ value:'soon', label:'Soon' },{ value:'flexible', label:'Flexible' }]).map(u => (
+-                  <button key={u.value} style={{ padding:'6px 14px', borderRadius:20, border:`1px solid ${C.border}`, background: search === u.value ? C.greenDk : 'transparent', color: search === u.value ? '#fff' : C.textSub, fontSize:12, cursor:'pointer' }}
+-                    onClick={() => { setSearch(search === u.value ? '' : u.value); setMoreFiltersOpen(false) }}>
+-                    {u.label}
+-                  </button>
+-                ))}
+-              </div>
+-            </div>
+-            <button onClick={() => { clearFilters(); setMoreFiltersOpen(false) }}
+-              style={{ padding:'8px 16px', borderRadius:8, border:`1px solid ${C.red}`, background:'transparent', color: C.red, fontSize:13, fontWeight:700, cursor:'pointer' }}>
+-              Clear All Filters
+-            </button>
++        {user && (
++          <div className="lf-tabs" role="tablist">
++            {[['all', 'All'], ['mine', 'Mine'], ['saved', 'Saved']].map(([id, label]) => (
++              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
++            ))}
+           </div>
+         )}
+-      </div>
+-
+-      {/* ── CATEGORY PILLS ── */}
+-      <div className="lf-tabs-row" style={{ padding:'12px 32px', display:'flex', alignItems:'center', gap:0, borderBottom:`1px solid ${C.border}`, overflowX:'auto', WebkitOverflowScrolling:'touch' }}>
+-        {[
+-          { id:'all',   label:'All', count: allReqs.length, ico: (s, c) => Icon.list(s, c) },
+-          { id:'mine',  label:'Mine',  count: myReqs.length, ico: (s, c) => Icon.user(s, c) },
+-          { id:'saved', label:'Saved', count: savedReqs.length, ico: (s, c) => Icon.bookmark(s, activeTab === 'saved', c) },
+-        ].map(t => (
+-          <button key={t.id} onClick={() => setActiveTab(t.id)}
+-            style={{ display:'flex', alignItems:'center', gap:6, padding:'8px 14px', border:'none', borderRight:`1px solid ${C.border}`, background: activeTab === t.id ? C.greenL : 'transparent', color: activeTab === t.id ? C.green : C.gray2, cursor:'pointer', fontSize:13, fontWeight: activeTab === t.id ? 700 : 500, whiteSpace:'nowrap', flexShrink:0 }}>
+-            <span style={{ display: 'flex' }}>{t.ico(13, activeTab === t.id ? C.green : C.gray3)}</span>
+-            <span>{t.label}</span>
+-            <span style={{ fontSize:12, color: activeTab === t.id ? C.green : C.gray3 }}>{t.count}</span>
+-          </button>
+-        ))}
+ 
+-        {visibleCats.filter(c => c !== 'All').map(c => (
+-          <button key={c} onClick={() => { setCategory(c); setActiveTab('all') }}
+-            style={{ display:'flex', alignItems:'center', gap:6, padding:'8px 14px', border:'none', borderRight:`1px solid ${C.border}`, background: category === c && activeTab === 'all' ? C.greenL : 'transparent', color: category === c && activeTab === 'all' ? C.green : C.gray2, cursor:'pointer', fontSize:13, fontWeight: category === c && activeTab === 'all' ? 700 : 500, whiteSpace:'nowrap', flexShrink:0 }}>
+-            <CatIcon category={c} size={13} color={category === c && activeTab === 'all' ? C.green : C.gray3} />
+-            {c}
+-            {allReqs.filter(r => r.category === c).length > 0 && (
+-              <span style={{ fontSize:12, color: category === c && activeTab === 'all' ? C.green : C.gray3 }}>
+-                {allReqs.filter(r => r.category === c).length}
+-              </span>
+-            )}
++        <div className="lf-chips lf-scroll">
++          <button type="button" className="lf-near" onClick={locate} disabled={locating}>
++            <MapPin size={14} /> {locating ? 'Locating…' : placeName ? `Near ${placeName}` : 'Set location'}
+           </button>
+-        ))}
+-
+-        <div className="lf-sort-wrap" style={{ marginLeft:'auto', display:'flex', alignItems:'center', gap:8, flexShrink:0, paddingLeft:12 }}>
+-          <span className="lf-sort-label" style={{ fontSize:13, color:C.gray2 }}>Sort</span>
+-          <select value={sortBy} onChange={e => setSortBy(e.target.value)}
+-            style={{ background: C.surface, border:`1px solid ${C.border}`, color:C.textSub, borderRadius:6, padding:'5px 10px', fontSize:13, cursor:'pointer', outline:'none' }}>
+-            <option value="recent">Newest</option>
+-            <option value="budget">Budget</option>
+-            <option value="demand">Offers</option>
+-            <option value="urgent">Urgent</option>
+-          </select>
+-        </div>
+-      </div>
+-
+-      {/* ── MAIN CONTENT ── */}
+-      <div id="lf-requests-grid" className="lf-main" style={{ display:'flex', padding:'20px 32px', gap:20, alignItems:'flex-start', minWidth:0, position:'relative' }}>
+-
+-        {/* Mobile filter drawer backdrop */}
+-        {mobileFiltersOpen && (
+-          <div
+-            className="lf-drawer-backdrop"
+-            onClick={() => setMobileFiltersOpen(false)}
+-            style={{
+-              position: 'fixed', inset: 0, zIndex: 350,
+-              background: 'rgba(15,23,42,0.45)',
+-            }}
+-          />
+-        )}
+-
+-        {/* ── LEFT SIDEBAR ── */}
+-        <div className={`lf-sidebar${mobileFiltersOpen ? ' is-open' : ''}`} style={{ width:240, flexShrink:0, background: C.surface, border:`1px solid ${C.border}`, borderRadius:10, padding:'18px 16px', position:'sticky', top:70, maxHeight:'calc(100vh - 80px)', overflowY:'auto' }}>
+-          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
+-            <span style={{ fontWeight:700, fontSize:14, color:C.text }}>Refine Results</span>
+-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+-              <button type="button" onClick={clearFilters} style={{ background:'none', border:'none', fontSize:13, color: C.green, fontWeight:700, cursor:'pointer' }}>Clear all</button>
+-              <button
+-                type="button"
+-                className="lf-drawer-close"
+-                onClick={() => setMobileFiltersOpen(false)}
+-                style={{ display: 'none', background: C.bg, border: 'none', borderRadius: '50%', width: 32, height: 32, cursor: 'pointer', fontSize: 18, color: C.gray2 }}
+-              >
+-                ×
+-              </button>
+-            </div>
+-          </div>
+-
+-          {/* Categories */}
+-          <div style={{ fontSize:11, color:C.gray2, marginBottom:10, fontWeight:600 }}>CATEGORIES</div>
+-          {visibleCats.map(c => (
+-            <label key={c} onClick={() => { setCategory(c); setActiveTab('all') }}
+-              style={{ display:'flex', alignItems:'center', justifyContent:'space-between', cursor:'pointer', marginBottom:10 }}>
+-              <div style={{ display:'flex', alignItems:'center', gap:8 }}>
+-                <div style={{ width:15, height:15, borderRadius:4, border:`2px solid ${category === c ? C.green : C.border}`, background: category === c ? C.green : 'transparent', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+-                  {category === c && <span style={{ color:'#fff', fontSize:9, fontWeight:900 }}>✓</span>}
+-                </div>
+-                <span style={{ fontSize:13, color: category === c ? C.text : C.textSub, fontWeight: category === c ? 700 : 400 }}>{c === 'All' ? 'All Categories' : c}</span>
+-              </div>
+-              <span style={{ fontSize:12, color:C.gray3 }}>{c === 'All' ? allReqs.length : allReqs.filter(r => r.category === c).length || ''}</span>
+-            </label>
++          {categories.map((c) => (
++            <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}>{c}</button>
+           ))}
++        </div>
+ 
+-          <div style={{ height:1, background: C.border, margin:'14px 0' }} />
+-
+-          {/* Budget Range */}
+-          <div style={{ fontSize:11, color:C.gray2, marginBottom:10, fontWeight:600 }}>BUDGET RANGE (MWK)</div>
+-          
+-          {/* Slider */}
+-          <div style={{ position:'relative', marginBottom:8 }}>
+-            <input type="range" min={0} max={2000000} step={10000} value={budgetMax || 2000000}
+-              onChange={e => {
+-                const val = Number(e.target.value)
+-                setBudgetMax(val >= 2000000 ? '' : String(val))
+-              }}
+-              onMouseUp={e => loadRequests()}
+-              onTouchEnd={e => loadRequests()}
+-              style={{ width:'100%', accentColor: C.green }} />
+-            <div style={{ display:'flex', justifyContent:'space-between', marginTop:4, overflow:'hidden' }}>
+-              <span style={{ fontSize:10, color:C.gray3, flexShrink:0 }}>MK 0</span>
+-              <span style={{ fontSize:10, color: C.green, fontWeight:700, textAlign:'center', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', maxWidth:'50%' }}>
+-                {budgetMax ? `MK ${Number(budgetMax).toLocaleString()}` : 'Any'}
+-              </span>
+-              <span style={{ fontSize:10, color:C.gray3, flexShrink:0 }}>MK 2M</span>
+-            </div>
++        {loading ? (
++          <div aria-busy="true">{[1, 2, 3].map((i) => <div key={i} className="lf-skeleton" />)}</div>
++        ) : error ? (
++          <div className="lf-empty">
++            <p>Could not load requests.</p>
++            <small>{error}</small>
++            <button type="button" className="lf-btn" onClick={load}>Try again</button>
+           </div>
+-
+-          {/* Manual inputs */}
+-          <div style={{ display:'flex', gap:6, marginBottom:12, width:'100%', boxSizing:'border-box' }}>
+-            <input
+-              placeholder="Min"
+-              value={budgetMin}
+-              onChange={e => setBudgetMin(e.target.value)}
+-              type="number"
+-              style={{ width:0, flex:1, minWidth:0, background:C.bg, border:`1px solid ${C.border}`, borderRadius:6, padding:'6px 8px', color:C.textSub, fontSize:12, outline:'none', boxSizing:'border-box' }}
+-            />
+-            <span style={{ color:C.gray2, alignSelf:'center', fontSize:12, flexShrink:0 }}>–</span>
+-            <input
+-              placeholder="Max"
+-              value={budgetMax}
+-              onChange={e => setBudgetMax(e.target.value)}
+-              type="number"
+-              style={{ width:0, flex:1, minWidth:0, background:C.bg, border:`1px solid ${C.border}`, borderRadius:6, padding:'6px 8px', color:C.textSub, fontSize:12, outline:'none', boxSizing:'border-box' }}
+-            />
++        ) : list.length === 0 ? (
++          <div className="lf-empty">
++            <p>No requests here yet.</p>
++            <button type="button" className="lf-btn lf-btn-primary" onClick={post}>Post a request</button>
+           </div>
+-
+-          {/* Active filter indicator */}
+-          {(budgetMin || budgetMax) && (
+-            <div style={{ fontSize:11, color: C.green, marginBottom:8, fontWeight:600 }}>
+-              Filter: {budgetMin ? `MK ${Number(budgetMin).toLocaleString()}` : 'MK 0'} → {budgetMax ? `MK ${Number(budgetMax).toLocaleString()}` : 'Any'}
+-            </div>
+-          )}
+-
+-          <div style={{ display:'flex', gap:8 }}>
+-            <button onClick={() => { loadRequests(); setMobileFiltersOpen(false) }}
+-              style={{ flex:1, background: C.greenDk, color:'#fff', border:'none', borderRadius:6, padding:'9px 0', fontWeight:700, fontSize:13, cursor:'pointer' }}>
+-              Apply
+-            </button>
+-            {(budgetMin || budgetMax) && (
+-              <button onClick={() => { setBudgetMin(''); setBudgetMax(''); setRangeValue(50); setTimeout(loadRequests, 0) }}
+-                style={{ padding:'9px 12px', background:'transparent', border:`1px solid ${C.border}`, borderRadius:6, color:C.gray2, fontSize:12, cursor:'pointer' }}>
+-                ✕
+-              </button>
+-            )}
+-          </div>
+-
+-          <div style={{ height:1, background: C.border, margin:'14px 0' }} />
+-
+-          {/* Location */}
+-          <div style={{ fontSize:11, color:C.gray2, marginBottom:10, fontWeight:600 }}>LOCATION</div>
+-          {['All Locations', ...malawCities.slice(0, 8)].map(loc => (
+-            <label key={loc} onClick={() => { setLocationFilter(loc) }}
+-              style={{ display:'flex', alignItems:'center', gap:8, cursor:'pointer', marginBottom:10 }}>
+-              <div style={{ width:15, height:15, borderRadius:4, border:`2px solid ${locationFilter === loc ? C.green : C.border}`, background: locationFilter === loc ? C.green : 'transparent', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+-                {locationFilter === loc && <span style={{ color:C.text, fontSize:9, fontWeight:900 }}>✓</span>}
+-              </div>
+-              <span style={{ fontSize:13, color: locationFilter === loc ? C.text : C.textSub, fontWeight: locationFilter === loc ? 700 : 400 }}>{loc}</span>
+-            </label>
+-          ))}
+-        </div>
+-
+-        {/* ── CARDS GRID ── */}
+-        <div className="lf-cards-col" style={{ flex:1, minWidth:0, width: '100%' }}>
+-          {/* Local-first GPS banner */}
+-          <div className="lf-gps-banner" style={{
+-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+-            flexWrap: 'wrap',
+-            marginBottom: 14, padding: '12px 14px',
+-            background: C.greenL, border: `1px solid ${C.green}`,
+-            borderRadius: 12,
+-          }}>
+-            <div style={{ minWidth: 0, flex: 1, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+-              <span style={{
+-                width: 32, height: 32, borderRadius: 9, flexShrink: 0,
+-                background: '#fff', border: `1px solid ${C.green}33`,
+-                display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.green,
+-              }}>
+-                {Icon.nav(15, C.green)}
+-              </span>
+-              <div style={{ minWidth: 0 }}>
+-                <div style={{ fontSize: 12, fontWeight: 800, color: C.green }}>
+-                  {detectingViewer
+-                    ? 'Detecting your location…'
+-                    : viewerPlaceLabel
+-                      ? `Near you · ${viewerPlaceLabel}`
+-                      : 'Location not detected'}
+-                </div>
+-                <div style={{ fontSize: 11, color: C.textSub, fontWeight: 600, marginTop: 3, lineHeight: 1.4 }}>
+-                  {viewerPlaceLabel
+-                    ? localNearCount > 0
+-                      ? `${localNearCount} request${localNearCount === 1 ? '' : 's'} looking in your area shown first`
+-                      : 'No local matches yet · other requests below'
+-                    : 'Allow GPS so requests looking in your city appear first'}
+-                </div>
+-              </div>
+-            </div>
+-            <button
+-              type="button"
+-              onClick={redetectViewerGps}
+-              disabled={detectingViewer}
+-              style={{
+-                flexShrink: 0, border: `1.5px solid ${C.green}`, background: '#fff',
+-                color: C.green, borderRadius: 10, padding: '8px 12px',
+-                fontSize: 12, fontWeight: 800, cursor: detectingViewer ? 'default' : 'pointer',
+-                fontFamily: 'inherit', opacity: detectingViewer ? 0.6 : 1,
+-                display: 'flex', alignItems: 'center', gap: 5,
+-              }}
+-            >
+-              {Icon.nav(13, C.green)}
+-              {detectingViewer ? '…' : 'Update GPS'}
+-            </button>
++        ) : (
++          <div className="lf-list">
++            {list.map((req) => (
++              <LookingForRequestCard
++                key={req.id}
++                req={req}
++                user={user}
++                homeVariant
++                saved={saved.has(req.id)}
++                onSave={toggleSave}
++                onViewDetails={(r) => setOpenId(r.id)}
++                onOffer={offer}
++              />
++            ))}
+           </div>
++        )}
++        </section>
++      </main>
+ 
+-          {loading && (
+-            <div style={{ textAlign:'center', padding:'48px 0' }}>
+-              <div style={{ color: C.green, fontSize:14 }}>Loading requests…</div>
+-            </div>
+-          )}
+-          {!loading && tabReqs.length === 0 && (
+-            <div style={{ textAlign:'center', padding:'48px 20px', background: C.surface, borderRadius:18, border:`1px solid ${C.border}` }}>
+-              <div style={{
+-                width:56, height:56, borderRadius:16, margin:'0 auto 14px',
+-                background: C.greenL, color: C.green,
+-                display:'flex', alignItems:'center', justifyContent:'center',
+-              }}>
+-                {Icon.search(24, C.green)}
+-              </div>
+-              <div style={{ fontSize:17, fontWeight:700, marginBottom:8 }}>No requests found</div>
+-              <div style={{ fontSize:13, color:C.gray2, marginBottom:20 }}>Try different filters or be the first to post a request.</div>
+-              <button onClick={handleOpenComposer}
+-                style={{ background: C.greenDk, color:'#fff', border:'none', borderRadius:10, padding:'12px 20px', fontWeight:700, fontSize:14, cursor:'pointer', display:'inline-flex', alignItems:'center', gap:6 }}>
+-                {Icon.plus(14, '#fff')} Post request
+-              </button>
+-            </div>
+-          )}
+-          {!loading && tabReqs.length > 0 && (
+-            <div className="lf-cards-grid">
+-              {tabReqs.map(req => (
+-                <LookingForRequestCard
+-                  key={req.id}
+-                  req={req}
+-                  user={user}
+-                  saved={savedIds.has(req.id)}
+-                  isNearYou={(req._locScore || 0) >= 85}
+-                  onOffer={sendOffer}
+-                  onSave={toggleSave}
+-                  onFulfill={markFulfilled}
+-                  onDelete={deleteRequest}
+-                  onViewDetails={openRequestDetails}
+-                />
+-              ))}
+-            </div>
+-          )}
+-        </div>
+-      </div>
+-
+-      {/* Responsive CSS */}
+-      <style>{`
+-        .lf-page { overflow-x: hidden; max-width: 100vw; box-sizing: border-box; min-height: 100vh; min-height: 100dvh; }
+-        .lf-page *, .lf-page *::before, .lf-page *::after { box-sizing: border-box; }
+-        @media (max-width: 768px) {
+-          .lf-page { padding-bottom: calc(var(--bottom-nav-h, 60px) + env(safe-area-inset-bottom, 0px) + 16px); }
+-        }
+-        .lf-drawer-close { display: none !important; }
+-        .lf-mobile-filters-btn { display: none !important; }
+-        .lf-nav-post-short { display: none !important; }
+-
+-        .lf-nav-icon-btn {
+-          display: flex;
+-          flex-direction: column;
+-          align-items: center;
+-          gap: 2px;
+-          background: none;
+-          border: none;
+-          cursor: pointer;
+-          padding: 4px 6px;
+-          border-radius: 10px;
+-          color: ${C.textSub};
+-          font-family: inherit;
+-          position: relative;
+-        }
+-        .lf-nav-icon-btn:hover { background: ${C.greenL}; color: ${C.green}; }
+-        .lf-nav-action-label {
+-          font-size: 10px;
+-          color: ${C.gray1};
+-          font-weight: 600;
+-        }
+-        .lf-nav-badge {
+-          position: absolute;
+-          top: 0;
+-          right: 0;
+-          min-width: 16px;
+-          height: 16px;
+-          padding: 0 4px;
+-          border-radius: 999px;
+-          background: ${C.red};
+-          color: #fff;
+-          font-size: 9px;
+-          font-weight: 800;
+-          display: flex;
+-          align-items: center;
+-          justify-content: center;
+-        }
+-
+-        /* ── Request cards grid ── */
+-        .lf-cards-grid {
+-          display: grid;
+-          grid-template-columns: repeat(3, minmax(0, 1fr));
+-          gap: 14px;
+-          align-items: stretch;
+-        }
+-        ${LOOKING_FOR_CARD_CSS}
+-        @media (min-width: 900px) {
+-          .lf-hero-side-card { display: block !important; }
+-          .lf-card-media { height: 168px !important; min-height: 168px !important; max-height: 168px !important; }
+-        }
+-        @media (max-width: 1024px) and (min-width: 641px) {
+-          .lf-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; }
+-        }
+-        @media (max-width: 640px) {
+-          .lf-cards-grid { grid-template-columns: 1fr !important; gap: 10px !important; }
+-        }
+-
+-        @media (max-width: 900px) {
+-          .lf-nav { padding: 0 12px !important; gap: 8px !important; height: 56px !important; }
+-          .lf-nav-logo { font-size: 18px !important; margin-right: 0 !important; }
+-          .lf-nav-district { display: none !important; }
+-          .lf-nav-search { height: 36px !important; padding: 0 10px !important; }
+-          .lf-nav-action-label { display: none !important; }
+-          .lf-nav-actions { gap: 8px !important; }
+-          .lf-nav-chat { display: none !important; }
+-          .lf-nav-post { padding: 8px 12px !important; font-size: 13px !important; }
+-          .lf-nav-post-full { display: none !important; }
+-          .lf-nav-post-short { display: inline !important; }
+-          .lf-nav-avatar { width: 34px !important; height: 34px !important; }
+-
+-          .lf-hero-inner { padding: 22px 16px 20px !important; flex-direction: column !important; align-items: stretch !important; gap: 0 !important; }
+-          .lf-hero-title { font-size: 22px !important; letter-spacing: -0.3px !important; }
+-          .lf-hero-sub { font-size: 13px !important; }
+-          .lf-hero-badge { font-size: 10px !important; margin-bottom: 10px !important; }
+-          .lf-hero-actions { margin-top: 14px !important; }
+-          .lf-hero-actions button { min-width: 0 !important; padding: 11px 14px !important; font-size: 13px !important; }
+-
+-          .lf-filter-section { padding: 12px 12px !important; }
+-          .lf-filter-bar { padding: 8px !important; gap: 8px !important; }
+-          .lf-filter-div { display: none !important; }
+-          .lf-filter-budget { display: none !important; }
+-          .lf-filter-more { display: none !important; }
+-          .lf-mobile-filters-btn { display: inline-flex !important; flex: 0 0 auto !important; }
+-          .lf-filter-search { flex: 1 1 100% !important; background: ${C.bg}; border-radius: 8px; }
+-          .lf-filter-select { flex: 1 1 45% !important; background: ${C.bg} !important; border-radius: 8px !important; border: 1px solid ${C.border} !important; }
+-
+-          .lf-tabs-row { padding: 8px 12px !important; gap: 0 !important; scrollbar-width: none; }
+-          .lf-tabs-row::-webkit-scrollbar { display: none; }
+-          .lf-sort-wrap { margin-left: 8px !important; padding-left: 8px !important; }
+-          .lf-sort-label { display: none !important; }
+-
+-          .lf-main { flex-direction: column !important; padding: 12px 12px 24px !important; gap: 12px !important; }
+-          .lf-sidebar {
+-            display: none !important;
+-            position: fixed !important;
+-            left: 0 !important; right: 0 !important; bottom: 0 !important;
+-            top: auto !important;
+-            width: 100% !important;
+-            max-height: min(78vh, 640px) !important;
+-            border-radius: 18px 18px 0 0 !important;
+-            z-index: 360 !important;
+-            box-shadow: 0 -12px 40px rgba(0,0,0,0.2) !important;
+-            padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+-          }
+-          .lf-sidebar.is-open { display: block !important; }
+-          .lf-drawer-close { display: flex !important; align-items: center; justify-content: center; }
+-
+-          .lf-gps-banner { padding: 10px 12px !important; }
+-        }
+-
+-        @media (max-width: 380px) {
+-          .lf-hero-title { font-size: 20px !important; }
+-        }
+-
+-        @media (max-width: 900px) {
+-          .lf-alerts-panel {
+-            position: fixed !important;
+-            top: 56px !important;
+-            left: 12px !important;
+-            right: 12px !important;
+-            width: auto !important;
+-            max-width: none !important;
+-          }
+-          .lf-detail-thumbs { gap: 6px !important; padding: 0 0 2px !important; }
+-          .lf-detail-thumb-btn { width: 52px !important; height: 52px !important; border-radius: 8px !important; }
+-          .lf-detail-thumb-btn.is-active { border-width: 2.5px !important; }
+-          .lf-detail-thumb-btn:hover { transform: scale(1.04); }
+-          .lf-detail-main-photo { height: 180px !important; }
+-        }
+-        @media (max-width: 640px) {
+-          .lf-detail-main-photo { height: clamp(160px, 35vw, 220px) !important; border-radius: 12px !important; }
+-          .lf-detail-thumbs { gap: 6px !important; margin-top: 8px !important; }
+-          .lf-detail-thumb-btn { width: 56px !important; height: 56px !important; border-radius: 10px !important; }
+-        }
+-      `}</style>
+-
+-      {/* ── VIEW DETAILS MODAL ── */}
+-      {detailReq && (
+-        <DetailModal
+-          req={detailReq}
+-          user={user}
+-          myListings={myListings}
+-          saved={savedIds.has(detailReq.id)}
+-          userHasOffered={requests.find(r => r.id === detailReq.id)?.user_has_offered ?? detailReq.user_has_offered}
+-          onClose={() => setDetailReq(null)}
+-          onOffer={r => { sendOffer(r); setDetailReq(null) }}
+-          onSave={toggleSave}
+-          onFulfill={markFulfilled}
+-          onDelete={deleteRequest}
+-        />
+-      )}
++      {active && <RequestSheet key={active.id} req={active} onClose={closeRequest} onDelete={confirmDelete} {...actions(active)} />}
++      {filtersOpen && <FilterSheet filters={filters} onChange={setFilters} onClear={() => setFilters(NO_FILTERS)} onClose={() => setFiltersOpen(false)} />}
+ 
+-      {/* ── COMPOSER ── */}
+       <RequestComposerModal
+-        open={composerOpen}
+-        onClose={() => setComposerOpen(false)}
+-        onPosted={() => { loadRequests() }}
+-        prefillTitle={composerPrefill.title}
+-        prefillCategory={composerPrefill.category}
++        open={!!composer}
++        onClose={() => setComposer(null)}
++        onPosted={load}
++        prefillTitle={composer?.title || ''}
++        prefillCategory=""
+         user={user}
+-        fallbackCity={viewerCity || viewerLocation?.city || ''}
+-        onLocationDetected={gps => { if (gps?.label) setViewerCity(gps.label) }}
++        fallbackCity={placeName || ''}
++        onLocationDetected={() => {}}
+       />
+ 
+-      {/* ── TOAST ── */}
+-      {toast && (
+-        <div style={{ position:'fixed', bottom:90, left:'50%', transform:'translateX(-50%)', background: toast.type==='error' ? C.red : toast.type==='warning' ? '#d97706' : C.greenDk, color:C.text, borderRadius:10, padding:'12px 24px', fontWeight:700, fontSize:14, zIndex:9999, boxShadow:'0 4px 20px rgba(0,0,0,0.4)' }}>
+-          {toast.msg}
+-        </div>
+-      )}
++      {message && <div className="lf-snack" role="status">{message}</div>}
+     </div>
+   )
+ }
+-
+-/* ══════════════════════════════════════════════════════
+-   VIEW DETAILS MODAL — modern icons + share
+-══════════════════════════════════════════════════════ */
+-function DetailModal({ req, user, myListings, saved, onClose, onOffer, onSave, onFulfill, onDelete, userHasOffered }) {
+-  const [mainIdx, setMainIdx] = useState(0)
+-  const [shareNote, setShareNote] = useState(null)
+-  const isOwn  = req.user_id === user?.id
+-  const name   = req.profiles?.full_name || 'Buyer'
+-  const avatar = req.profiles?.avatar_url
+-  const initial = name[0]?.toUpperCase() || 'B'
+-  const budget = req.budget ? fmtMWK(req.budget) : 'Negotiable'
+-  const stayHere = req.city || null
+-  const lookingAreas = (req.cities?.length ? req.cities : []).filter(Boolean)
+-  const urgOpt = (URGENCY_OPTIONS || []).find(u => u.value === req.urgency)
+-  const match  = !isOwn ? getMatchScore(req, myListings) : null
+-  const photos = req.image_urls?.length > 0
+-    ? req.image_urls
+-    : (req.image_url ? [req.image_url] : [])
+-  const mainPhoto = photos[mainIdx] || photos[0] || null
+-
+-  let expiresLabel = null
+-  if (req.expires_at) {
+-    const ms = new Date(req.expires_at) - Date.now()
+-    if (ms > 0) {
+-      const days = Math.ceil(ms / 86400000)
+-      expiresLabel = days === 1 ? '1 day left' : `${days} days left`
+-    } else {
+-      expiresLabel = 'Expired'
+-    }
+-  } else if (req.duration_days) {
+-    expiresLabel = `${req.duration_days} day post`
+-  }
+-
+-  const shareUrl = typeof window !== 'undefined'
+-    ? `${window.location.origin}/looking-for?request=${req.id}`
+-    : ''
+-  const shareText = `Looking for on SokoMw: ${req.title || 'Request'}${budget ? ` · ${budget}` : ''}`
+-
+-  async function handleShare() {
+-    // Desktop: always copy link only. Mobile: native share sheet when available.
+-    const isMobile = typeof navigator !== 'undefined'
+-      && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+-    try {
+-      if (isMobile && navigator.share) {
+-        await navigator.share({
+-          title: req.title || 'Looking For — SokoMw',
+-          text: shareText,
+-          url: shareUrl,
+-        })
+-        setShareNote('Shared')
+-      } else if (navigator.clipboard?.writeText) {
+-        await navigator.clipboard.writeText(shareUrl)
+-        setShareNote('Link copied')
+-      } else {
+-        window.prompt('Copy this link', shareUrl)
+-        setShareNote('Copy the link')
+-      }
+-    } catch (e) {
+-      if (e?.name === 'AbortError') return
+-      try {
+-        await navigator.clipboard?.writeText(shareUrl)
+-        setShareNote('Link copied')
+-      } catch {
+-        setShareNote('Could not copy link')
+-      }
+-    }
+-    setTimeout(() => setShareNote(null), 2200)
+-  }
+-
+-  const infoCards = [
+-    { label: 'Budget', value: budget, accent: C.green, ico: Icon.wallet },
+-    { label: 'Category', value: req.category || '—', accent: C.text, ico: (s, c) => <CatIcon category={req.category} size={s} color={c} /> },
+-    { label: 'Posted', value: timeAgo(req.created_at), accent: C.textSub, ico: Icon.clock },
+-    { label: 'Duration', value: expiresLabel || 'Open', accent: C.green, ico: Icon.clock },
+-    ...(req._distanceLabel
+-      ? [{
+-          label: 'To buyer',
+-          value: req._distanceLabel,
+-          accent: C.green,
+-          ico: Icon.nav,
+-          hint: req._distanceApprox
+-            ? `Estimated${req._distancePlace ? ` · ${req._distancePlace}` : ''}`
+-            : `GPS${req._distancePlace ? ` · ${req._distancePlace}` : ''}`,
+-        }]
+-      : []),
+-  ]
+-
+-  const iconBtn = {
+-    width: 36, height: 36, borderRadius: '50%', border: `1.5px solid ${C.border}`,
+-    background: C.bg, cursor: 'pointer', display: 'flex', alignItems: 'center',
+-    justifyContent: 'center', color: C.gray1, padding: 0, flexShrink: 0,
+-  }
+-
+-  return (
+-    <div
+-      style={{
+-        position: 'fixed', inset: 0, zIndex: 1000,
+-        background: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(8px)',
+-        display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
+-      }}
+-      onClick={e => e.target === e.currentTarget && onClose()}
+-    >
+-      <div style={{
+-        background: C.surface,
+-        borderRadius: '22px 22px 0 0',
+-        width: '100%', maxWidth: 520,
+-        maxHeight: '92vh', overflowY: 'auto',
+-        boxShadow: '0 -12px 48px rgba(0,0,0,0.2)',
+-        fontFamily: "'Inter', system-ui, sans-serif",
+-      }}>
+-        <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0 4px' }}>
+-          <div style={{ width: 36, height: 4, borderRadius: 2, background: C.border }} />
+-        </div>
+-
+-        {/* Top bar */}
+-        <div style={{
+-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+-          padding: '8px 18px 14px', borderBottom: `1px solid ${C.border}`, gap: 10,
+-        }}>
+-          <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0, flex: 1 }}>
+-            <div style={{
+-              width: 44, height: 44, borderRadius: '50%', overflow: 'hidden',
+-              background: `linear-gradient(135deg,${C.green},${C.greenDk})`,
+-              display: 'flex', alignItems: 'center', justifyContent: 'center',
+-              fontSize: 16, fontWeight: 800, color: '#fff', flexShrink: 0,
+-            }}>
+-              {avatar
+-                ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+-                : initial}
+-            </div>
+-            <div style={{ minWidth: 0 }}>
+-              <div style={{ fontWeight: 800, fontSize: 14, color: C.text, display: 'flex', alignItems: 'center', gap: 6 }}>
+-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+-                {req.profiles?.is_verified === true && Icon.verified(15)}
+-              </div>
+-              <div style={{ fontSize: 11, color: C.gray2, fontWeight: 600, marginTop: 2, display: 'flex', alignItems: 'center', gap: 5 }}>
+-                {Icon.spark(11, C.green)} Looking For · SokoMw
+-              </div>
+-            </div>
+-          </div>
+-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+-            <button type="button" onClick={handleShare} style={iconBtn} title="Share" aria-label="Share">
+-              {Icon.share(16, C.gray1)}
+-            </button>
+-            <button type="button" onClick={onClose} style={iconBtn} title="Close" aria-label="Close">
+-              {Icon.x(16, C.gray1)}
+-            </button>
+-          </div>
+-        </div>
+-
+-        {shareNote && (
+-          <div style={{
+-            margin: '10px 18px 0', padding: '8px 12px', borderRadius: 10,
+-            background: C.greenL, color: C.green, fontSize: 12, fontWeight: 700,
+-            display: 'flex', alignItems: 'center', gap: 6,
+-          }}>
+-            {Icon.check(14, C.green)} {shareNote}
+-          </div>
+-        )}
+-
+-        <div style={{ padding: '16px 18px 28px' }}>
+-          {/* Photos */}
+-          {mainPhoto ? (
+-            <div style={{ marginBottom: 16 }}>
+-              <div className="lf-detail-main-photo" style={{
+-                width: '100%', height: 'clamp(180px, 30vw, 280px)', borderRadius: 16, overflow: 'hidden',
+-                background: C.bg, position: 'relative',
+-              }}>
+-                <img
+-                  src={mainPhoto}
+-                  alt={req.title}
+-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+-                />
+-                {photos.length > 1 && (
+-                  <div style={{
+-                    position: 'absolute', bottom: 10, right: 10,
+-                    background: 'rgba(0,0,0,0.55)', color: '#fff',
+-                    borderRadius: 999, padding: '4px 10px',
+-                    fontSize: 11, fontWeight: 800,
+-                  }}>
+-                    {mainIdx + 1} / {photos.length}
+-                  </div>
+-                )}
+-              </div>
+-              {photos.length > 1 && (
+-                <ul className="lf-detail-thumbs" style={{
+-                  display: 'flex', gap: 8, marginTop: 10, overflowX: 'auto',
+-                  listStyle: 'none', padding: 0, margin: '10px 0 0', scrollSnapType: 'x mandatory',
+-                  WebkitOverflowScrolling: 'touch',
+-                }}>
+-                  {photos.map((url, i) => (
+-                    <li key={url + i} style={{ flexShrink: 0, scrollSnapAlign: 'start' }}>
+-                      <button
+-                        type="button"
+-                        onClick={() => setMainIdx(i)}
+-                        className={`lf-detail-thumb-btn${i === mainIdx ? ' is-active' : ''}`}
+-                        style={{
+-                          width: 64, height: 64, borderRadius: 10, overflow: 'hidden',
+-                          border: i === mainIdx ? `2.5px solid ${C.green}` : `1.5px solid ${C.border}`,
+-                          padding: 0, cursor: 'pointer', display: 'block', background: C.bg,
+-                          transition: 'border-color 0.15s, transform 0.15s',
+-                        }}
+-                      >
+-                        <img src={url} alt="" loading="lazy"
+-                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+-                      </button>
+-                    </li>
+-                  ))}
+-                </ul>
+-              )}
+-            </div>
+-          ) : (
+-            <div style={{
+-              height: 120, borderRadius: 16, marginBottom: 16,
+-              background: `linear-gradient(135deg,${C.greenL},#f0fdf4)`,
+-              display: 'flex', alignItems: 'center', justifyContent: 'center',
+-              color: C.green,
+-            }}>
+-              <CatIcon category={req.category} size={40} color={C.green} />
+-            </div>
+-          )}
+-
+-          {/* Badges */}
+-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+-            <span style={{
+-              fontSize: 11, fontWeight: 800, color: C.green, background: C.greenL,
+-              borderRadius: 999, padding: '5px 10px',
+-              display: 'inline-flex', alignItems: 'center', gap: 5,
+-            }}>
+-              <CatIcon category={req.category} size={12} color={C.green} />
+-              {req.category}
+-            </span>
+-            {urgOpt && (
+-              <span style={{
+-                fontSize: 11, fontWeight: 800,
+-                color: urgOpt.color || C.red,
+-                background: urgOpt.bg || '#fff0f0',
+-                borderRadius: 999, padding: '5px 10px',
+-                display: 'inline-flex', alignItems: 'center', gap: 4,
+-              }}>
+-                {Icon.lightning(11, urgOpt.color || C.red)} {urgOpt.label}
+-              </span>
+-            )}
+-            {match != null && match >= 40 && (
+-              <span style={{
+-                fontSize: 11, fontWeight: 800, color: C.green,
+-                background: 'rgba(15,157,88,0.12)', borderRadius: 999, padding: '5px 10px',
+-                display: 'inline-flex', alignItems: 'center', gap: 4,
+-              }}>
+-                {Icon.spark(11, C.green)} {match}% match
+-              </span>
+-            )}
+-            {expiresLabel && (
+-              <span style={{
+-                fontSize: 11, fontWeight: 800, color: '#b45309',
+-                background: '#fffbeb', borderRadius: 999, padding: '5px 10px',
+-                display: 'inline-flex', alignItems: 'center', gap: 4,
+-              }}>
+-                {Icon.clock(11, '#b45309')} {expiresLabel}
+-              </span>
+-            )}
+-          </div>
+-
+-          <h2 style={{
+-            fontSize: 22, fontWeight: 900, color: C.text, margin: '0 0 10px',
+-            lineHeight: 1.25, letterSpacing: -0.3,
+-          }}>
+-            {req.title}
+-          </h2>
+-
+-          {req.description ? (
+-            <p style={{ fontSize: 14, color: C.gray1, lineHeight: 1.65, margin: '0 0 18px' }}>
+-              {req.description}
+-            </p>
+-          ) : (
+-            <p style={{ fontSize: 13, color: C.gray3, fontStyle: 'italic', margin: '0 0 18px' }}>
+-              No extra description provided.
+-            </p>
+-          )}
+-
+-          {/* Info grid */}
+-          <div style={{
+-            display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16,
+-          }}>
+-            {infoCards.map(card => (
+-              <div
+-                key={card.label}
+-                style={{
+-                  background: card.label === 'To buyer' ? C.greenL : C.bg,
+-                  borderRadius: 14, padding: '12px 14px',
+-                  border: `1px solid ${card.label === 'To buyer' ? C.green : C.border}`,
+-                }}
+-              >
+-                <div style={{
+-                  fontSize: 10, fontWeight: 800, color: C.gray2,
+-                  textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6,
+-                  display: 'flex', alignItems: 'center', gap: 5,
+-                }}>
+-                  <span style={{ display: 'flex', color: card.accent }}>
+-                    {typeof card.ico === 'function' ? card.ico(12, card.accent) : null}
+-                  </span>
+-                  {card.label}
+-                </div>
+-                <div style={{ fontSize: 14, fontWeight: 800, color: card.accent, lineHeight: 1.3 }}>
+-                  {card.value}
+-                </div>
+-                {card.hint && (
+-                  <div style={{ fontSize: 10, color: C.gray2, fontWeight: 600, marginTop: 4 }}>
+-                    {card.hint}
+-                  </div>
+-                )}
+-              </div>
+-            ))}
+-          </div>
+-
+-          {/* Locations */}
+-          <div style={{
+-            background: 'linear-gradient(145deg,#f0fdf4,#ffffff)',
+-            border: `1.5px solid ${C.green}33`,
+-            borderRadius: 16, padding: 14, marginBottom: 16,
+-          }}>
+-            <div style={{
+-              fontSize: 11, fontWeight: 800, color: C.green,
+-              textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 12,
+-              display: 'flex', alignItems: 'center', gap: 6,
+-            }}>
+-              {Icon.pin(13, C.green)} Locations
+-            </div>
+-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+-              <div>
+-                <div style={{
+-                  fontSize: 11, fontWeight: 700, color: C.gray2, marginBottom: 6,
+-                  display: 'flex', alignItems: 'center', gap: 5,
+-                }}>
+-                  {Icon.home(12, C.gray2)} Where they stay
+-                </div>
+-                {stayHere ? (
+-                  <span style={{
+-                    display: 'inline-flex', alignItems: 'center', gap: 5,
+-                    background: C.surface, border: `1px solid ${C.border}`,
+-                    borderRadius: 999, padding: '6px 12px',
+-                    fontSize: 13, fontWeight: 700, color: C.text,
+-                  }}>
+-                    {Icon.pin(12, C.green)} {stayHere}
+-                  </span>
+-                ) : (
+-                  <span style={{ fontSize: 13, color: C.gray3, fontWeight: 600 }}>Not specified</span>
+-                )}
+-                {req._distanceLabel && !isOwn && (
+-                  <div style={{
+-                    marginTop: 8, fontSize: 12, fontWeight: 700, color: C.green,
+-                    display: 'flex', alignItems: 'center', gap: 6,
+-                  }}>
+-                    {Icon.nav(13, C.green)}
+-                    {req._distanceApprox ? 'Est. ' : ''}{req._distanceLabel} from you to buyer
+-                  </div>
+-                )}
+-              </div>
+-              <div>
+-                <div style={{
+-                  fontSize: 11, fontWeight: 700, color: C.gray2, marginBottom: 6,
+-                  display: 'flex', alignItems: 'center', gap: 5,
+-                }}>
+-                  {Icon.search(12, C.gray2)} Looking for product in
+-                </div>
+-                {lookingAreas.length > 0 ? (
+-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+-                    {lookingAreas.map(c => (
+-                      <span
+-                        key={c}
+-                        style={{
+-                          background: `linear-gradient(135deg,${C.green},${C.greenDk})`,
+-                          color: '#fff', borderRadius: 999, padding: '6px 12px',
+-                          fontSize: 12, fontWeight: 700,
+-                          display: 'inline-flex', alignItems: 'center', gap: 4,
+-                        }}
+-                      >
+-                        {Icon.pin(11, '#fff')} {c}
+-                      </span>
+-                    ))}
+-                  </div>
+-                ) : (
+-                  <span style={{ fontSize: 13, color: C.gray3, fontWeight: 600 }}>
+-                    {stayHere || 'Anywhere'}
+-                  </span>
+-                )}
+-              </div>
+-            </div>
+-          </div>
+-
+-          {/* Engagement */}
+-          <div style={{
+-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+-            marginBottom: 18, padding: '12px 0',
+-            borderTop: `1px solid ${C.border}`, borderBottom: `1px solid ${C.border}`,
+-          }}>
+-            <span style={{ fontSize: 13, color: C.gray1, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+-              {Icon.users(15, C.gray1)} {req.offer_count || 0} {(req.offer_count || 0) === 1 ? 'offer' : 'offers'}
+-            </span>
+-            <span style={{ fontSize: 13, color: C.gray1, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+-              {Icon.eye(15, C.gray1)} {req.view_count || 0} views
+-            </span>
+-          </div>
+-
+-          {/* Actions */}
+-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+-            <button
+-              type="button"
+-              onClick={handleShare}
+-              style={{
+-                padding: '12px 14px', border: `1.5px solid ${C.border}`,
+-                borderRadius: 12, background: C.surface,
+-                color: C.text, fontWeight: 700, fontSize: 13,
+-                cursor: 'pointer', fontFamily: 'inherit',
+-                display: 'inline-flex', alignItems: 'center', gap: 6,
+-              }}
+-            >
+-              {Icon.share(15, C.text)} Share
+-            </button>
+-            <button
+-              type="button"
+-              onClick={() => onSave(req.id)}
+-              style={{
+-                padding: '12px 14px', border: `1.5px solid ${C.border}`,
+-                borderRadius: 12, background: C.surface,
+-                color: saved ? C.red : C.text, fontWeight: 700, fontSize: 13,
+-                cursor: 'pointer', fontFamily: 'inherit',
+-                display: 'inline-flex', alignItems: 'center', gap: 6,
+-              }}
+-            >
+-              {Icon.bookmark(15, saved, saved ? C.red : C.text)}
+-              {saved ? 'Saved' : 'Save'}
+-            </button>
+-            {isOwn ? (
+-              <>
+-                <button
+-                  type="button"
+-                  onClick={() => { onFulfill(req.id); onClose() }}
+-                  style={{
+-                    flex: 1, minWidth: 100, padding: '12px 0', border: 'none', borderRadius: 12,
+-                    background: C.green, color: '#fff', fontWeight: 800, fontSize: 13,
+-                    cursor: 'pointer', fontFamily: 'inherit',
+-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+-                  }}
+-                >
+-                  {Icon.check(15, '#fff')} Fulfilled
+-                </button>
+-                <button
+-                  type="button"
+-                  onClick={() => { onDelete(req.id); onClose() }}
+-                  style={{
+-                    flex: 1, minWidth: 90, padding: '12px 0', border: `1.5px solid ${C.red}`,
+-                    borderRadius: 12, background: 'transparent', color: C.red,
+-                    fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
+-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+-                  }}
+-                >
+-                  {Icon.trash(15, C.red)} Delete
+-                </button>
+-              </>
+-            ) : (
+-              <button
+-                type="button"
+-                onClick={() => { onOffer(req); onClose() }}
+-                style={{
+-                  flex: 1, minWidth: 120, padding: '13px 0', border: 'none', borderRadius: 12,
+-                  background: userHasOffered ? C.border : `linear-gradient(135deg,${C.green},${C.greenDk})`,
+-                  color: userHasOffered ? C.gray2 : '#fff',
+-                  fontWeight: 800, fontSize: 14, cursor: 'pointer',
+-                  boxShadow: userHasOffered ? 'none' : '0 4px 16px rgba(15,157,88,0.35)',
+-                  fontFamily: 'inherit',
+-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+-                }}
+-              >
+-                {userHasOffered
+-                  ? <><span style={{ display: 'inline-flex' }}>{Icon.check(15, C.gray2)}</span> Offer sent</>
+-                  : <><span style={{ display: 'inline-flex' }}>{Icon.send(15, '#fff')}</span> {'Submit offer'}</>}
+-              </button>
+-            )}
+-          </div>
+-        </div>
+-      </div>
+-    </div>
+-  )
+-}
+\ No newline at end of file
+diff --git a/src/styles/lookingFor.css b/src/styles/lookingFor.css
+new file mode 100644
+index 0000000..140c83e
+--- /dev/null
++++ b/src/styles/lookingFor.css
+@@ -0,0 +1,102 @@
++.lf { min-height: 100vh; background: #f4f6f5; color: #202124; padding-bottom: 96px; font-family: 'Inter', 'DM Sans', system-ui, sans-serif; }
++:where(.lf) :is(button, input, select) { font: inherit; }
++:where(.lf) button { cursor: pointer; }
++.lf button:disabled { opacity: .6; cursor: default; }
++.lf-wrap { max-width: 640px; margin: 0 auto; padding: 0 12px; }
++
++.lf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 12px; }
++.lf-head h1 { margin: 0; font: 700 22px 'Sora', 'Inter', system-ui, sans-serif; }
++.lf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #dadce0; border-radius: 10px; padding: 9px 16px; background: #fff; color: #202124; font-size: 14px !important; font-weight: 600 !important; white-space: nowrap; }
++.lf-btn-primary { border-color: #0F9D58; background: #0F9D58; color: #fff; }
++.lf-icon { display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 50%; background: none; color: #5f6368; }
++.lf-icon[aria-pressed="true"] { color: #0F9D58; }
++
++.lf-search { display: flex; gap: 8px; }
++.lf-search label { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; border: 1px solid #dadce0; border-radius: 10px; background: #fff; color: #80868b; }
++.lf-search input { flex: 1; min-width: 0; height: 40px; border: 0; outline: 0; background: none; color: #202124; font-size: 14px !important; }
++.lf-search label:focus-within { border-color: #0F9D58; }
++
++.lf-tabs { display: flex; margin-top: 10px; border-bottom: 1px solid #e3e6e4; }
++.lf-tabs button { flex: 1; border: 0; border-bottom: 2px solid transparent; padding: 10px 0; background: none; color: #5f6368; font-size: 14px !important; font-weight: 600 !important; }
++.lf-tabs button[aria-selected="true"] { border-bottom-color: #0F9D58; color: #0a7a44; }
++
++.lf-chips { display: flex; flex-wrap: wrap; gap: 8px; }
++.lf-chips button { display: inline-flex; align-items: center; gap: 4px; flex: none; border: 1px solid #dadce0; border-radius: 999px; padding: 6px 13px; background: #fff; color: #3c4043; font-size: 13px !important; font-weight: 500 !important; }
++.lf-chips button[aria-pressed="true"] { border-color: #202124; background: #202124; color: #fff; }
++.lf-chips .lf-near { border-color: #b7dfc9; background: #e8f5ee; color: #0a7a44; }
++.lf-scroll { flex-wrap: nowrap; overflow-x: auto; padding: 12px 0; scrollbar-width: none; }
++
++.lf-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
++.rq-buyer { display: flex; align-items: center; gap: 10px; min-width: 0; }
++.rq-avatar { flex: none; display: grid; place-items: center; width: 38px; height: 38px; overflow: hidden; border-radius: 50%; background: #e8f5ee; color: #0a7a44; font-weight: 700; }
++.rq-avatar img { width: 100%; height: 100%; object-fit: cover; }
++.rq-buyer-text { display: flex; flex-direction: column; min-width: 0; }
++.rq-name { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; }
++.rq-sub { color: #80868b; font-size: 12px; }
++.rq-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: #5f6368; font-size: 13px; }
++.rq-tags span { display: inline-flex; align-items: center; gap: 3px; }
++.rq-budget { color: #0a7a44; font-size: 16px; }
++.rq-tags .rq-urgent { padding: 2px 8px; border-radius: 999px; background: #fdecea; color: #c5221f; font-weight: 600; }
++.rq-actions .lf-btn { flex: 1; }
++
++.lf-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-end; justify-content: center; background: rgba(15, 23, 42, .5); }
++.lf-sheet { width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; padding: 8px 16px calc(20px + env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; background: #fff; }
++.lf-sheet-head { display: flex; align-items: center; justify-content: space-between; }
++.lf-sheet-head h2 { margin: 0; font-size: 16px; }
++.rq-actions { display: flex; align-items: center; gap: 10px; }
++.rq-actions .lf-btn { flex: 1; }
++.lf-detail-title { margin: 14px 0 8px; font-size: 20px; line-height: 1.3; }
++.lf-detail-desc { color: #3c4043; font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
++.lf-photo { display: block; width: 100%; max-height: 260px; margin-top: 12px; border-radius: 12px; background: #f1f3f4; object-fit: contain; }
++.lf-thumbs { display: flex; gap: 8px; margin-top: 8px; overflow-x: auto; }
++.lf-thumbs button { flex: none; padding: 0; border: 2px solid transparent; border-radius: 10px; background: none; }
++.lf-thumbs button[aria-pressed="true"] { border-color: #0F9D58; }
++.lf-thumbs img { display: block; width: 52px; height: 52px; border-radius: 8px; object-fit: cover; }
++.lf-facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 16px 0; font-size: 14px; }
++.lf-facts dt { color: #80868b; }
++.lf-facts dd { margin: 0; font-weight: 500; }
++.lf-sheet-links { display: flex; justify-content: space-between; margin-top: 12px; }
++.lf-sheet-links button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 0; color: #5f6368; font-size: 13px !important; font-weight: 600 !important; }
++.lf-sheet-links .lf-danger { color: #c5221f; }
++.lf-field { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; color: #5f6368; font-size: 13px; font-weight: 600; }
++.lf-field select, .lf-field input { width: 100%; box-sizing: border-box; height: 42px; padding: 0 10px; border: 1px solid #dadce0; border-radius: 10px; background: #fff; font-size: 14px !important; }
++.lf-range { display: flex; gap: 8px; }
++.lf-sheet-foot { display: flex; gap: 8px; margin-top: 18px; }
++.lf-sheet-foot .lf-btn { flex: 1; }
++
++.lf-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 64px 16px; color: #5f6368; text-align: center; }
++.lf-skeleton { height: 110px; margin-bottom: 10px; border-radius: 14px; background: #e8ebe9; animation: lf-pulse 1.2s ease-in-out infinite alternate; }
++.lf-snack { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 1100; width: max-content; max-width: calc(100vw - 32px); padding: 11px 16px; border-radius: 10px; background: #202124; color: #fff; font-size: 13px; }
++
++@keyframes lf-pulse { to { opacity: .5; } }
++@media (prefers-reduced-motion: reduce) { .lf-skeleton { animation: none; } }
++
++/* ── Desktop: filter panel + card grid ── */
++.lf-side { display: none; }
++.lf-feed { min-width: 0; }
++
++@media (min-width: 768px) {
++  .lf-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
++}
++
++@media (min-width: 900px) {
++  .lf-wrap { max-width: 1280px; padding: 0 24px; display: grid; grid-template-columns: 260px minmax(0, 1fr); column-gap: 24px; align-items: start; }
++  .lf-head { grid-column: 1 / -1; padding: 22px 0 16px; }
++  .lf-head h1 { font-size: 26px; }
++  .lf-side { display: block; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; padding: 14px; border: 1px solid #e3e6e4; border-radius: 14px; background: #fff; }
++  .lf-side-near, .lf-side-clear { width: 100%; box-sizing: border-box; }
++  .lf-side-near { border-color: #b7dfc9; background: #e8f5ee; color: #0a7a44; }
++  .lf-side-clear { margin-top: 14px; }
++  .lf-cats { display: flex; flex-direction: column; margin-top: 12px; padding-bottom: 12px; border-bottom: 1px solid #eef0ef; }
++  .lf-cats button { display: flex; justify-content: space-between; border: 0; border-radius: 8px; padding: 8px 10px; background: none; color: #3c4043; font-size: 14px !important; text-align: left; }
++  .lf-cats button:hover { background: #f4f6f5; }
++  .lf-cats button[aria-pressed="true"] { background: #e8f5ee; color: #0a7a44; font-weight: 700 !important; }
++  .lf-cats small { color: #80868b; }
++  .lf-side .lf-range input { min-width: 0; }
++  .lf-filter-btn, .lf-feed > .lf-scroll { display: none; }
++  .lf-tabs { margin: 8px 0 16px; }
++  .lf-tabs button { flex: none; padding: 10px 22px; }
++  .lf-list { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
++  .lf-backdrop { align-items: center; padding: 24px; }
++  .lf-sheet { border-radius: 16px; padding-top: 14px; }
++}

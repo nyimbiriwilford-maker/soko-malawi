@@ -1,10 +1,12 @@
 import { supabase } from '../lib/supabase'
 import { messageContextFields } from './chatSources'
+import { normalizeOfferQuote } from './offerMessage'
 
 function buildPreview(body, mediaUrl, mediaType) {
   let preview = body
   if (preview?.includes('|||')) {
     preview = preview.replace(/^\x02?\[/, '').split('|||')[0].trim()
+    preview = normalizeOfferQuote(preview)
   }
   if (!preview) {
     preview = mediaUrl

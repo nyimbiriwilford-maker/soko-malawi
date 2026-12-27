@@ -3,9 +3,9 @@ import { supabase } from '../lib/supabase'
 
 const GLOBAL_CHANNEL = 'app_presence_global'
 const ONLINE_WINDOW_MS = 120_000
-const HEARTBEAT_MS = 25_000
+const HEARTBEAT_MS = 6_000
 // Don't flip offline on a single leave/sync — re-track (typing) causes brief leave/join
-const OFFLINE_GRACE_MS = 12_000
+const OFFLINE_GRACE_MS = 3_000
 // After a typing/recording broadcast, keep them online at least this long
 const ACTIVITY_STICKY_MS = 6_000
 
@@ -17,6 +17,7 @@ let myPresenceUserId = null
 const listeners = new Map()
 // Grace timers for offline (avoid flicker when anyone re-tracks)
 const offlineGraceTimers = new Map()
+const confirmedLeaves = new Set()
 // userId → timestamp until which we refuse to mark them offline
 const stickyOnlineUntil = new Map()
 
@@ -26,13 +27,24 @@ let activityTarget = { peerId: null, contextId: null, source: null }
 // Last presence payload signature we tracked (skip redundant track() to avoid leave/join)
 let lastTrackSig = ''
 
+const firstSeen = new Map()
+
 function presenceMeta(state, uid) {
-  const list = state?.[uid]
-  if (!list || !list.length) return null
+  const now = Date.now()
+  // A live connection renews its entry every heartbeat. Ignore leftover old entries.
+  const list = (state?.[uid] || []).filter((p) => {
+    const ref = p?.presence_ref || p?.online_at
+    if (!firstSeen.has(ref)) firstSeen.set(ref, now)
+    return now - firstSeen.get(ref) < 14_000
+  })
+  if (!list.length) return null
+  // One user key can hold multiple connections; an away tab must not hide an active one.
+  const online = list.filter(p => p && !p.away)
+  const candidates = online.length ? online : list
   // Prefer the newest payload that is actively typing/recording
-  const active = [...list].reverse().find(p => p?.typing === true || p?.recording === true)
+  const active = [...candidates].reverse().find(p => p?.typing === true || p?.recording === true)
   if (active) return active
-  return list[list.length - 1] || list[0]
+  return candidates[candidates.length - 1] || candidates[0]
 }
 
 function activityMetaFromPresence(p) {
@@ -86,21 +98,20 @@ function stillPresent(uid) {
 }
 
 function scheduleOffline(uid, leftAt) {
-  // Never schedule offline while sticky (recent typing/recording from them)
   if (isStickyOnline(uid)) return
-  // If already back in presence, skip
   if (stillPresent(uid)) {
     clearOfflineGrace(uid)
     return
   }
+  // Keep the running timer, so new syncs cannot postpone offline
+  if (offlineGraceTimers.has(uid)) return
 
-  clearOfflineGrace(uid)
   const timer = setTimeout(() => {
     offlineGraceTimers.delete(uid)
-    // Confirm still missing / away
     if (isStickyOnline(uid) || stillPresent(uid)) return
+    confirmedLeaves.delete(uid)
     forEachListener(uid, (cb) => {
-      cb.onOnline?.(false, leftAt || new Date())
+      cb.onOnline?.(false, leftAt || undefined)
       cb.onTyping?.(false, null)
       cb.onRecording?.(false, null)
       if (leftAt) cb.onLastSeen?.(leftAt)
@@ -133,6 +144,7 @@ function notifyListeners(state) {
         })
         return
       }
+      clearOfflineGrace(uid)
       set.forEach((cb) => {
         try { cb.onOnline?.(false, onlineAt) } catch { /* ignore */ }
         try { cb.onTyping?.(false, null) } catch { /* ignore */ }
@@ -141,7 +153,7 @@ function notifyListeners(state) {
       })
     } else {
       // Missing from snapshot — grace (re-track causes temporary gaps)
-      scheduleOffline(uid, new Date())
+      scheduleOffline(uid, null)
     }
   })
 }
@@ -224,7 +236,10 @@ function buildChannel(userId) {
 
   ch.on('presence', { event: 'join' }, ({ key }) => {
     // Someone (re)joined — cancel offline grace and refresh
-    if (key) clearOfflineGrace(key)
+    if (key) {
+      confirmedLeaves.delete(key)
+      clearOfflineGrace(key)
+    }
     notifyListeners(ch.presenceState())
   })
 
@@ -236,9 +251,11 @@ function buildChannel(userId) {
     // Never hard-offline here — grace + still-present check.
     // If they already re-joined, presenceState still has them.
     if (stillPresent(key) || isStickyOnline(key)) {
+      confirmedLeaves.delete(key)
       clearOfflineGrace(key)
       return
     }
+    confirmedLeaves.add(key)
     scheduleOffline(key, leftAt)
   })
 
@@ -408,11 +425,16 @@ export function useGlobalPresence(userId) {
       touchLastSeen(userId)
     }
 
+    let beats = 0
+    const checker = setInterval(() => {
+      if (globalChannel) notifyListeners(globalChannel.presenceState())
+    }, 3_000)
+
     const heartbeat = setInterval(() => {
       // Heartbeat must force track so online_at stays fresh for peers
       lastTrackSig = ''
       trackMe({}, { force: true })
-      touchLastSeen(userId)
+      if (++beats % 4 === 0) touchLastSeen(userId)
     }, HEARTBEAT_MS)
 
     function onVisibility() {
@@ -453,6 +475,7 @@ export function useGlobalPresence(userId) {
 
     return () => {
       clearInterval(heartbeat)
+      clearInterval(checker)
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', onUnload)
       touchLastSeen(userId)
@@ -464,6 +487,7 @@ export function useGlobalPresence(userId) {
         } catch { /* ignore */ }
         offlineGraceTimers.forEach(t => clearTimeout(t))
         offlineGraceTimers.clear()
+        confirmedLeaves.clear()
         stickyOnlineUntil.clear()
         if (globalChannel) supabase.removeChannel(globalChannel)
         globalChannel = null
@@ -510,14 +534,6 @@ export function watchUserOnline(otherUserId, onOnline, onTyping, onRecording, on
     .then(({ data }) => {
       if (data?.last_seen) {
         try { onLastSeen?.(new Date(data.last_seen)) } catch { /* ignore */ }
-        const age = Date.now() - new Date(data.last_seen).getTime()
-        if (age >= 0 && age < ONLINE_WINDOW_MS) {
-          const state = globalChannel?.presenceState?.()
-          const p = presenceMeta(state, otherUserId)
-          if (!p) {
-            try { onOnline?.(true, new Date(data.last_seen)) } catch { /* ignore */ }
-          }
-        }
       }
     })
 
@@ -528,6 +544,7 @@ export function watchUserOnline(otherUserId, onOnline, onTyping, onRecording, on
     if (s.size === 0) {
       listeners.delete(otherUserId)
       clearOfflineGrace(otherUserId)
+      confirmedLeaves.delete(otherUserId)
       stickyOnlineUntil.delete(otherUserId)
     }
   }

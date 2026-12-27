@@ -13,30 +13,43 @@ import {
   Image as ImageIcon,
   Video,
   FileText,
-  Paperclip,
-  SmilePlus,
   Camera,
   Music,
   File as FileIcon2,
   CircleDollarSign,
   Keyboard,
   Download,
+  Plus,
+  HandCoins,
+  Smile,
+  Mic,
+  SendHorizontal,
+  Pause,
+  Trash2,
+  Play,
+  Reply,
+  Check,
+  Pin,
 } from 'lucide-react'
 import {
   buildOfferPayload,
   parseOfferMessage,
   formatOfferAmount,
+  normalizeOfferQuote,
   OFFER_STATUS,
   isOfferExpired,
-  offerStatusLabel,
-  offerStatusText,
   OFFER_EXPIRY_OPTIONS,
   OFFER_DEFAULT_EXPIRY_HOURS,
   offerExpiresAt,
 } from '../utils/offerMessage'
+import OfferCard from '../components/OfferCard'
 import { supabase } from '../lib/supabase'
+import { recordOffer } from '../lib/makeOffer'
 import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
 import ForwardSheet from '../components/ForwardSheet'
+import AttachPreview from '../components/AttachPreview'
+import MessageActions from '../components/MessageActions'
+import MessageReportSheet from '../components/MessageReportSheet'
 import {
   stripForwardMark,
   canForwardMessage,
@@ -94,10 +107,21 @@ const ATTACH_OPTIONS = [
 // ── Reply storage: stored in message body as a prefix so no extra DB columns needed
 // Format: "↩[reply_preview|||reply_to_id]actual_body"
 // We encode/decode this client-side only.
+function replyPreviewForMessage(msg) {
+  if (!msg) return ''
+  if (msg.media_type === 'offer') {
+    const parsed = parseOfferMessage(msg.body)
+    return parsed.ok ? `Price offer · ${formatOfferAmount(parsed.offer)}` : 'Price offer'
+  }
+  const rawBody = decodeReply(msg.body).body
+  return rawBody
+    ? normalizeOfferQuote(rawBody)
+    : (msg.media_type === 'audio' ? '🎤 Voice note' : msg.media_type === 'image' ? '📷 Photo' : msg.media_type === 'video' ? '🎥 Video' : '📎 File')
+}
+
 function encodeReply(body, replyTo) {
   if (!replyTo) return body
-  const rawBody = decodeReply(replyTo.body).body
-  const preview = (rawBody || (replyTo.media_type === 'audio' ? '🎤 Voice note' : replyTo.media_type === 'image' ? '📷 Photo' : '📎 File')).slice(0, 80)
+  const preview = replyPreviewForMessage(replyTo).slice(0, 80)
   return `\x02[${preview}|||${replyTo.id}]\x03${body}`
 }
 
@@ -109,10 +133,10 @@ function decodeReply(body) {
   // New format: \x02[preview|||id]\x03body
   // eslint-disable-next-line no-control-regex
   const match = body.match(/^\x02\[(.+?)\|\|\|([^\]]+)\]\x03(.*)$/s)
-  if (match) return { body: match[3], replyPreview: match[1], replyToId: match[2] }
+  if (match) return { body: match[3], replyPreview: normalizeOfferQuote(match[1]), replyToId: match[2] }
   // Fallback for old corrupted messages: preview|||uuid]body
   const fallback = body.match(/^(.+?)\|\|\|([a-f0-9-]{36})\](.*)$/s)
-  if (fallback) return { body: fallback[3], replyPreview: fallback[1], replyToId: fallback[2] }
+  if (fallback) return { body: fallback[3], replyPreview: normalizeOfferQuote(fallback[1]), replyToId: fallback[2] }
 
   // Status-viewer replies: [[status_reply:uuid]]\nuser text\n\n— replied on your status...
   const statusMatch = String(body).match(/^\[\[status_reply:([a-f0-9-]+)\]\]\s*([\s\S]*)$/i)
@@ -164,6 +188,12 @@ function ChatAvatar({ url, initial, size = 28, isMine = false, spacer = false })
 }
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '🔥', '😮', '🙏']
+const CHAT_REPORT_PIN = true
+
+function pinConversationKey(myId, otherId, source, contextId) {
+  const pair = [myId, otherId].filter(Boolean).sort().join(':')
+  return `${pair}:${source || 'direct'}:${contextId || ''}`
+}
 
 function haptic(ms = 12) {
   try { navigator.vibrate?.(ms) } catch { /* ignore */ }
@@ -242,6 +272,8 @@ export default function Chat() {
   const [loading, setLoading]             = useState(true)
   const [uploading, setUploading]         = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
+  const [audioSpeed, setAudioSpeed] = useState({})
+  const [uploadKind, setUploadKind] = useState(null)
   const pendingGroupIdRef = useRef(null)
 
   // ── Pagination (infinite scroll upward) ──────────────────────────────────
@@ -251,7 +283,8 @@ export default function Chat() {
   const oldestLoadedIdRef = useRef(null) // oldest message id loaded so far
   const [recording, setRecording]         = useState(false)
   const [recordingTime, setRecordingTime] = useState(0)
-  const [waveHeights, setWaveHeights]     = useState(Array(40).fill(2))
+  const [recPaused, setRecPaused] = useState(false)
+  const [waveHeights, setWaveHeights]     = useState(Array(80).fill(3))
   const [playingId, setPlayingId]         = useState(null)
   const [audioProgress, setAudioProgress] = useState({})
   const [audioDuration, setAudioDuration] = useState({})
@@ -298,11 +331,16 @@ const [swipeHintId, setSwipeHintId]     = useState(null)
 const [dmAccepted, setDmAccepted]       = useState(false)
 const [dmBusy, setDmBusy]               = useState(false)
 const [showReportSheet, setShowReportSheet] = useState(false)
+const [reportMsg, setReportMsg] = useState(null)
+const [pinnedMessage, setPinnedMessage] = useState(null)
 const [reportReason, setReportReason]   = useState('spam')
 const [reportDetails, setReportDetails] = useState('')
 const [showChatMenu, setShowChatMenu]   = useState(false)
 const [menuMode, setMenuMode]           = useState('main') // main | report | delete
 const [actionMode, setActionMode]       = useState('main') // main | delete | timer | edit
+const [selectMode, setSelectMode]       = useState(false)
+const [selectedIds, setSelectedIds]     = useState([])
+const [selectDeleteOpen, setSelectDeleteOpen] = useState(false)
 const [editingMsg, setEditingMsg]       = useState(null)
 const [editDraft, setEditDraft]         = useState('')
 const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or null
@@ -459,7 +497,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   const longPressRef       = useRef(null)
   const thumbPressTimer    = useRef(null)
   const longPressFiredRef  = useRef(false)
-  const swipeRef           = useRef({ id: null, x: 0, dx: 0, active: false })
+  const swipeRef           = useRef({ id: null, x: 0, y: 0, dx: 0, dy: 0, active: false, touch: false, horizontal: false })
   const lastTapRef         = useRef({ id: null, t: 0 })
   const toastTimerRef      = useRef(null)
   const reactionsKeyRef    = useRef('')
@@ -519,8 +557,10 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   }, [])
 
   useEffect(() => {
-    init()
+    let cancelled = false
+    init(() => cancelled)
     return () => {
+      cancelled = true
       if (channelRef.current) { supabase.removeChannel(channelRef.current); channelRef.current = null }
       if (presenceChannelRef.current) { presenceChannelRef.current(); presenceChannelRef.current = null }
       clearTimeout(longPressRef.current)
@@ -661,7 +701,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   }, [listing?.id, listing?.seller_id, currentUser?.id, userId, messages.length, otherProfile?.full_name])
 
   // ── Init ─────────────────────────────────────────────────────────────────
-  async function init() {
+  async function init(isCancelled) {
     const { data: { session }, error: sessionError } = await supabase.auth.getSession()
     if (sessionError || !session) {
       const { data: rd, error: re } = await supabase.auth.refreshSession()
@@ -704,6 +744,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     setRequest(null)
     setIsServiceChat(false)
     isServiceChatRef.current = false
+    setPinnedMessage(null)
 
     if (contextId) {
       // Explicit source from URL/state first; otherwise detect by probing tables
@@ -721,6 +762,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     if (source === 'request' || location.state?.isRequest) setIsRequestChat(true)
 
     await loadMessages(user.id, source, contextId)
+    await loadPinnedMessage(user.id, source, contextId)
 
     let readQuery = supabase.from('messages').update({ read: true })
       .eq('to_user', user.id)
@@ -729,8 +771,10 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     readQuery = applyContextFilter(readQuery, source, contextId)
     await readQuery
 
+    if (isCancelled?.()) return
     setLoading(false)
-    setupRealtimeChannel(user.id, source, contextId)
+    await setupRealtimeChannel(user.id, source, contextId, isCancelled)
+    if (isCancelled?.()) return
     setupPresenceChannel(user.id)
   }
 
@@ -810,8 +854,12 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     }
   }
 
-  function setupRealtimeChannel(myId, source, ctxId) {
-    if (channelRef.current) { supabase.removeChannel(channelRef.current); channelRef.current = null }
+  async function setupRealtimeChannel(myId, source, ctxId, isCancelled) {
+    if (channelRef.current) {
+      await supabase.removeChannel(channelRef.current)
+      channelRef.current = null
+    }
+    if (isCancelled?.()) return
     const channelName = `chat_${[myId, userId].sort().join('_')}_${source || 'direct'}_${ctxId || 'none'}`
     const channel = supabase
       .channel(channelName)
@@ -948,12 +996,12 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   }
 
   function openForward(msg) {
-    if (!canForwardMessage(msg)) {
-      showToast('This message can’t be forwarded')
-      return
-    }
+    openForwardMany([msg])
+  }
+
+  function openForwardMany(msgs) {
     // Image groups forward as the individual images they hold
-    const items = msg._isGroup && Array.isArray(msg._imageGroup) ? msg._imageGroup : [msg]
+    const items = (msgs || []).flatMap(msg => msg?._isGroup && Array.isArray(msg._imageGroup) ? msg._imageGroup : [msg])
     const forwardable = items.filter(canForwardMessage)
     if (!forwardable.length) {
       showToast('This message can’t be forwarded')
@@ -963,6 +1011,138 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     setImageActionMsg(null)
     setActionMode('main')
     setForwardMsgs(forwardable)
+  }
+
+  function toggleSelectMsg(msg) {
+    if (!msg?.id) return
+    haptic(8)
+    setSelectedIds(ids => ids.includes(msg.id) ? ids.filter(id => id !== msg.id) : [...ids, msg.id])
+  }
+
+  function beginSelect(msg) {
+    setSelectMode(true)
+    setSelectedIds(msg?.id ? [msg.id] : [])
+    setActionMsg(null)
+    setActionMode('main')
+    setSelectDeleteOpen(false)
+  }
+
+  function cancelSelect() {
+    setSelectMode(false)
+    setSelectedIds([])
+    setSelectDeleteOpen(false)
+  }
+
+  function forwardSelected() {
+    const msgs = messages.filter(m => selectedIds.includes(m.id))
+    if (!msgs.length) return
+    openForwardMany(msgs)
+    cancelSelect()
+  }
+
+  async function deleteSelectedForMe() {
+    const msgs = messages.filter(m => selectedIds.includes(m.id))
+    setSelectDeleteOpen(false)
+    cancelSelect()
+    for (const msg of msgs) await deleteMessageForMe(msg)
+  }
+
+  async function deleteSelectedForEveryone() {
+    const msgs = messages.filter(m => selectedIds.includes(m.id))
+    if (!msgs.length || !msgs.every(m => m.from_user === currentUserRef.current?.id)) return
+    setSelectDeleteOpen(false)
+    cancelSelect()
+    for (const msg of msgs) await deleteMessageForEveryone(msg)
+  }
+
+  async function submitMessageReport(reason, note) {
+    const msg = reportMsg
+    const myId = currentUserRef.current?.id
+    if (!msg?.id || !myId) return
+    const { error } = await supabase.from('message_reports').insert({
+      message_id: msg.id,
+      reporter_id: myId,
+      reason,
+      note: note || null,
+    })
+    if (error) {
+      console.warn('[Chat] report message:', error.message)
+      showToast('Could not send report')
+      return
+    }
+    showToast('Report sent')
+    setReportMsg(null)
+  }
+
+  async function loadPinnedMessage(myId, source, ctxId) {
+    if (!CHAT_REPORT_PIN || !myId || !userId) return
+    const key = pinConversationKey(myId, userId, source, ctxId)
+    try {
+      const { data, error } = await supabase
+        .from('chat_pins')
+        .select('message_id')
+        .eq('conversation_key', key)
+        .maybeSingle()
+      if (error || !data?.message_id) {
+        setPinnedMessage(null)
+        return
+      }
+      const { data: row, error: rowError } = await supabase
+        .from('messages')
+        .select('*')
+        .eq('id', data.message_id)
+        .maybeSingle()
+      setPinnedMessage(rowError ? null : (row || null))
+    } catch {
+      setPinnedMessage(null)
+    }
+  }
+
+  async function togglePinMessage(msg) {
+    const myId = currentUserRef.current?.id
+    if (!CHAT_REPORT_PIN || !msg?.id || !myId || String(msg.id).startsWith('temp_')) return
+    setActionMsg(null)
+    setActionMode('main')
+    const source = chatSourceRef.current || chatSource || 'direct'
+    const key = pinConversationKey(myId, userId, source, contextId)
+    const previous = pinnedMessage
+    if (previous?.id === msg.id) {
+      setPinnedMessage(null)
+      const { error } = await supabase.from('chat_pins').delete().eq('conversation_key', key)
+      if (error) {
+        console.warn('[Chat] unpin message:', error.message)
+        setPinnedMessage(previous)
+        showToast('Could not unpin message')
+      } else {
+        showToast('Unpinned')
+      }
+      return
+    }
+    setPinnedMessage(msg)
+    const { error } = await supabase.from('chat_pins').upsert({
+      conversation_key: key,
+      message_id: msg.id,
+      pinned_by: myId,
+      pinned_at: new Date().toISOString(),
+    }, { onConflict: 'conversation_key' })
+    if (error) {
+      console.warn('[Chat] pin message:', error.message)
+      setPinnedMessage(previous)
+      showToast('Could not pin message')
+    } else {
+      showToast('Pinned')
+    }
+  }
+
+  function scrollToPinnedMessage() {
+    if (!pinnedMessage) return
+    const el = document.getElementById(`msg-${pinnedMessage.id}`)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      highlightMsg(el)
+    } else {
+      showToast('Pinned message is not loaded')
+    }
   }
 
   function onForwarded({ failed, rowsByTarget, targets }) {
@@ -1213,14 +1393,16 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   function onBubblePointerDown(e, msg) {
     if (e.button != null && e.button !== 0) return
     // Don't hijack interactive media controls
-    if (e.target?.closest?.('a, video, audio, .media-image-wrap, .voice-play, .media-file, .msg-rx-chip')) return
+    if (e.target?.closest?.('a, button, video, audio, input, .media-image-wrap, .media-file, .msg-rx-chip, .voice-wave, .aud-card')) return
     const startX = e.clientX ?? e.touches?.[0]?.clientX ?? 0
-    swipeRef.current = { id: msg.id, x: startX, dx: 0, active: true }
+    const startY = e.clientY ?? e.touches?.[0]?.clientY ?? 0
+    const isTouch = e.pointerType === 'touch'
+    swipeRef.current = { id: msg.id, x: startX, y: startY, dx: 0, dy: 0, active: true, touch: isTouch, horizontal: false }
     longPressFiredRef.current = false
     clearTimeout(longPressRef.current)
     longPressRef.current = setTimeout(() => {
       if (!swipeRef.current.active) return
-      if (Math.abs(swipeRef.current.dx) > 12) return
+      if (Math.abs(swipeRef.current.dx) > 12 || Math.abs(swipeRef.current.dy) > 12) return
       longPressFiredRef.current = true
       openActions(msg)
       swipeRef.current.active = false
@@ -1230,36 +1412,53 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   function onBubblePointerMove(e, msg) {
     if (!swipeRef.current.active || swipeRef.current.id !== msg.id) return
     const x = e.clientX ?? e.touches?.[0]?.clientX ?? swipeRef.current.x
+    const y = e.clientY ?? e.touches?.[0]?.clientY ?? swipeRef.current.y
     const dx = x - swipeRef.current.x
+    const dy = y - swipeRef.current.y
     swipeRef.current.dx = dx
-    // Cancel long-press once user is clearly swiping
-    if (Math.abs(dx) > 12) clearTimeout(longPressRef.current)
+    swipeRef.current.dy = dy
+    // Cancel long-press once the pointer clearly moves
+    if (Math.abs(dx) > 12 || Math.abs(dy) > 12) clearTimeout(longPressRef.current)
     const el = document.getElementById(`msg-bubble-${msg.id}`)
+    if (!swipeRef.current.touch) {
+      // Mouse/pen: swipe is touch-only; preserve vertical scroll and long-press.
+      if (el && Math.abs(dy) > 12) {
+        swipeRef.current.active = false
+        el.style.transition = 'transform 0.18s ease'
+        el.style.transform = 'translateX(0)'
+        setSwipeHintId(null)
+      }
+      return
+    }
+    if (!swipeRef.current.horizontal) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+        swipeRef.current.active = false
+        setSwipeHintId(null)
+        return
+      }
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) swipeRef.current.horizontal = true
+      else return
+    }
     if (el) {
-      // Swipe toward center of screen to reply
-      const isMine = msg.from_user === currentUserRef.current?.id
-      const clamped = Math.max(-72, Math.min(72, dx))
-      // Mine: swipe left; theirs: swipe right
-      const useful = isMine ? Math.min(0, clamped) : Math.max(0, clamped)
+      const useful = Math.max(0, Math.min(80, dx))
       el.style.transform = `translateX(${useful}px)`
       el.style.transition = 'none'
-      setSwipeHintId(Math.abs(useful) > 36 ? msg.id : null)
+      setSwipeHintId(useful > 20 ? msg.id : null)
     }
   }
 
   function onBubblePointerUp(e, msg) {
     clearTimeout(longPressRef.current)
-    const { dx, active } = swipeRef.current
+    const { dx, dy, active, touch, horizontal } = swipeRef.current
     swipeRef.current.active = false
+    swipeRef.current.horizontal = false
     const el = document.getElementById(`msg-bubble-${msg.id}`)
     if (el) {
       el.style.transition = 'transform 0.18s ease'
       el.style.transform = 'translateX(0)'
     }
-    const isMine = msg.from_user === currentUserRef.current?.id
-    const threshold = 48
-    const swipedReply = isMine ? dx < -threshold : dx > threshold
-    if (active && swipedReply) {
+    const swipedReply = touch && active && horizontal && dx >= 60
+    if (swipedReply) {
       haptic(10)
       setReplyTo(msg)
       setTimeout(() => inputRef.current?.focus(), 50)
@@ -1268,7 +1467,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     }
     setSwipeHintId(null)
     // Double-tap reaction if not a swipe / long-press
-    if (active && !longPressFiredRef.current && Math.abs(dx) < 10) {
+    if (active && !longPressFiredRef.current && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
       handleBubbleDoubleTap(msg)
     }
     longPressFiredRef.current = false
@@ -1560,7 +1759,6 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
 
   // ── sendMessage — optimistic UI + reply encoded in body ─────────────────
   async function sendMessage(body, type = 'text', mediaUrl = null, extraFields = {}, opts = {}) {
-    console.log('SM_ENTRY', { body, type, mediaUrl, trimmed: body.trim() })
     const trimmed = body.trim()
     if (!trimmed && !mediaUrl && !extraFields.call_status) return
 
@@ -1668,6 +1866,11 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
 
     window.dispatchEvent(new Event('soko:messages-updated'))
 
+    // A seller's first real message about a buyer request counts as an offer
+    if (!isCallEvent && src === 'request' && ctx && request?.user_id === userId) {
+      recordOffer(ctx, user.id)
+    }
+
     if (isCallEvent) {
       // call path previously cleared nothing special
     }
@@ -1727,6 +1930,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
           if (preview.includes('|||')) {
             // eslint-disable-next-line no-control-regex
             preview = preview.replace(/^\x02?\[/, '').split('|||')[0].trim()
+            preview = normalizeOfferQuote(preview)
           }
           if (!preview) {
             preview = mediaUrl
@@ -1856,8 +2060,8 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   }
 
 async function uploadAndSend(file, type, caption = '') {
-  console.log('UAS_START', { type, fileType: file?.type, fileSize: file?.size })
   setUploading(true)
+  setUploadKind(type)
   setUploadProgress(0)
   try {
     const ext = file.name?.split('.').pop() || 'bin'
@@ -1865,11 +2069,10 @@ async function uploadAndSend(file, type, caption = '') {
     const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)
     const path = `chat/${currentUser.id}/${safeName}_${Date.now()}.${ext}`
     const url = await uploadToR2(file, path, pct => setUploadProgress(pct))
-    console.log('UAS_R2_URL', url, typeof url)
-    console.log('UAS_CALLING_SEND', { caption, type, url })
+    setUploading(false)
     await sendMessage(caption, type, url)
   } catch (e) {
-    console.log('CHAT_UPLOAD_FULL_ERROR', e)
+    console.error('CHAT_UPLOAD_FULL_ERROR', e)
     alert('Upload failed: ' + e.message)
   }
   setUploading(false)
@@ -2245,9 +2448,10 @@ async function uploadAndSend(file, type, caption = '') {
       setTypingIndicator(false, target)
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const audioCtx = new AudioContext()
+      audioCtx.resume()
       const analyser = audioCtx.createAnalyser()
       audioCtx.createMediaStreamSource(stream).connect(analyser)
-      analyser.fftSize = 128; analyserRef.current = analyser
+      analyser.fftSize = 1024; analyserRef.current = analyser
       const mr = new MediaRecorder(stream)
       chunksRef.current = []
       mr.ondataavailable = e => chunksRef.current.push(e.data)
@@ -2258,15 +2462,14 @@ async function uploadAndSend(file, type, caption = '') {
           setRecordingIndicator(false, target)
           const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
           const voiceFile = new File([blob], `voice_${Date.now()}.webm`, { type: 'audio/webm' })
-          console.log('CHAT_VOICE_FILE', { type: voiceFile.type, size: voiceFile.size, name: voiceFile.name })
           await uploadAndSend(voiceFile, 'audio', '')
         } catch (e) {
-          console.log('VOICE_RECORD_ERROR', e)
+          console.error('VOICE_RECORD_ERROR', e)
           alert('Voice note failed: ' + e.message)
         }
       }
       mr.start(); mediaRecorderRef.current = mr
-      setRecording(true); setRecordingTime(0)
+      setRecording(true); setRecordingTime(0); setRecPaused(false)
       setRecordingIndicator(true, target)
       timerRef.current = setInterval(() => setRecordingTime(t => t + 1), 1000)
       drawWave(analyser)
@@ -2277,35 +2480,55 @@ async function uploadAndSend(file, type, caption = '') {
   }
 
   function drawWave(analyser) {
-    const dataArray = new Uint8Array(analyser.frequencyBinCount)
-    function frame() {
-      analyser.getByteFrequencyData(dataArray)
-      setWaveHeights(Array(40).fill(0).map((_, i) =>
-        Math.max(2, (dataArray[Math.floor(i * dataArray.length / 40)] / 255) * 36)
-      ))
+    const data = new Uint8Array(analyser.fftSize)
+    let last = 0
+    function frame(now) {
       animFrameRef.current = requestAnimationFrame(frame)
+      if (mediaRecorderRef.current?.state !== 'recording' || now - last < 70) return
+      last = now
+      analyser.getByteTimeDomainData(data)
+      let sum = 0
+      for (const v of data) sum += ((v - 128) / 128) ** 2
+      const level = Math.sqrt(sum / data.length)
+      setWaveHeights(prev => [...prev.slice(1), Math.max(3, Math.min(32, level * 160))])
     }
-    frame()
+    animFrameRef.current = requestAnimationFrame(frame)
+  }
+
+  function togglePauseRecording() {
+    const mr = mediaRecorderRef.current
+    if (!mr) return
+    if (mr.state === 'recording') {
+      mr.pause()
+      clearInterval(timerRef.current)
+      setRecPaused(true)
+    } else if (mr.state === 'paused') {
+      mr.resume()
+      clearInterval(timerRef.current)
+      timerRef.current = setInterval(() => setRecordingTime(t => t + 1), 1000)
+      setRecPaused(false)
+    }
   }
 
   function stopRecording() {
     mediaRecorderRef.current?.stop(); setRecording(false)
     setRecordingIndicator(false, activityTarget())
     clearInterval(timerRef.current); cancelAnimationFrame(animFrameRef.current)
-    setRecordingTime(0); setWaveHeights(Array(40).fill(2))
+    setRecordingTime(0); setWaveHeights(Array(80).fill(3)); setRecPaused(false)
   }
 
   function cancelRecording() {
     if (mediaRecorderRef.current) {
       mediaRecorderRef.current.ondataavailable = null
       mediaRecorderRef.current.onstop = null
+      mediaRecorderRef.current.stream.getTracks().forEach(t => t.stop())
       mediaRecorderRef.current.stop()
     }
     setRecording(false)
     setRecordingIndicator(false, activityTarget())
     clearInterval(timerRef.current)
     cancelAnimationFrame(animFrameRef.current)
-    setRecordingTime(0); setWaveHeights(Array(40).fill(2))
+    setRecordingTime(0); setWaveHeights(Array(80).fill(3)); setRecPaused(false)
   }
 
   // ── Audio playback ───────────────────────────────────────────────────────
@@ -2318,8 +2541,6 @@ async function uploadAndSend(file, type, caption = '') {
       audio.onended = () => setPlayingId(null)
       audio.ontimeupdate = () =>
         setAudioProgress(p => ({ ...p, [id]: audio.duration ? audio.currentTime / audio.duration : 0 }))
-      audio.onloadedmetadata = () =>
-        setAudioDuration(d => ({ ...d, [id]: audio.duration }))
     }
   }, [playingId])
 
@@ -2426,18 +2647,55 @@ async function uploadAndSend(file, type, caption = '') {
     const duration  = audioDuration[id] || 0
     const isPlaying = playingId === id
     const bars = 28
+    const audioEl = (
+      <audio
+        ref={el => {
+          if (el) {
+            audioRefs.current[id] = el
+            el.onloadedmetadata = () => {
+              const save = () => setAudioDuration(d => ({ ...d, [id]: el.duration }))
+              if (el.duration !== Infinity) return save()
+              el.ondurationchange = () => {
+                if (el.duration === Infinity) return
+                el.ondurationchange = null
+                el.currentTime = 0
+                save()
+              }
+              el.currentTime = 1e101
+            }
+          }
+        }}
+        src={url}
+        preload="metadata"
+      />
+    )
+
+    if (!isVoiceNote) {
+      const raw = decodeURIComponent(url.split('?')[0].split('/').pop() || 'Audio')
+      const ext = raw.includes('.') ? raw.split('.').pop().toUpperCase() : 'AUDIO'
+      const name = raw.replace(/\.[^.]+$/, '').replace(/_\d{13}$/, '').replace(/_+/g, ' ').trim() || 'Audio'
+      return (
+        <div className="aud-card">
+          {audioEl}
+          <button type="button" className="aud-tile" onClick={() => toggleAudio(id)} aria-label={isPlaying ? `Pause ${name}` : `Play ${name}`}>
+            {isPlaying ? <Pause size={20} /> : <Music size={20} />}
+            {!isPlaying && <span className="aud-badge"><Play size={9} fill="currentColor" /></span>}
+          </button>
+          <div className="aud-info">
+            <div className="aud-name" title={name}>{name}</div>
+            <div className="aud-meta">{ext}{duration ? ` · ${formatTime(Math.floor(isPlaying ? duration * progress : duration))}` : ''}</div>
+            <div className="aud-line"><span style={{ width: `${progress * 100}%` }} /></div>
+          </div>
+          <a href={url} download target="_blank" rel="noreferrer" className="aud-dl" onClick={e => e.stopPropagation()} aria-label="Download">
+            <Download size={16} />
+          </a>
+        </div>
+      )
+    }
+
     return (
       <div className={`voice-note ${isVoiceNote ? 'is-voice' : 'is-file-audio'}`}>
-        <audio
-          ref={el => {
-            if (el) {
-              audioRefs.current[id] = el
-              el.onloadedmetadata = () => setAudioDuration(d => ({ ...d, [id]: el.duration }))
-            }
-          }}
-          src={url}
-          preload="metadata"
-        />
+        {audioEl}
         <button
           type="button"
           className="voice-play"
@@ -2451,26 +2709,16 @@ async function uploadAndSend(file, type, caption = '') {
           )}
         </button>
         <div className="voice-body">
-          <div className="voice-wave">
-            {Array(bars).fill(0).map((_, i) => {
-              const h = 5 + Math.sin(i * 0.75) * 6 + Math.cos(i * 0.35) * 4
-              const filled = progress * bars > i
-              return (
-                <div
-                  key={i}
-                  className="voice-bar"
-                  style={{
-                    height: `${h}px`,
-                    background: filled
-                      ? (isMine ? (isVoiceNote ? '#7ef0b0' : '#ffd27e') : (isVoiceNote ? '#1a7a4a' : '#c9820a'))
-                      : (isMine ? 'rgba(255,255,255,0.28)' : (isVoiceNote ? '#c5d9cc' : '#e8d2a8')),
-                  }}
-                  onClick={() => {
-                    const a = audioRefs.current[id]
-                    if (a?.duration) a.currentTime = (i / bars) * a.duration
-                  }}
-                />
-              )
+          <div className="voice-wave" onClick={e => {
+            e.stopPropagation()
+            const a = audioRefs.current[id]
+            if (!Number.isFinite(a?.duration)) return
+            const r = e.currentTarget.getBoundingClientRect()
+            a.currentTime = ((e.clientX - r.left) / r.width) * a.duration
+          }}>
+            {Array.from({ length: 34 }, (_, i) => {
+              const seed = String(id).charCodeAt(i % String(id).length)
+              return <span key={i} className={progress * 34 > i ? 'is-played' : ''} style={{ height: 5 + ((seed * (i + 7)) % 19) }} />
             })}
           </div>
           <div className="voice-times">
@@ -2479,7 +2727,7 @@ async function uploadAndSend(file, type, caption = '') {
                 ? formatTime(Math.floor(duration * progress))
                 : duration
                   ? formatTime(Math.floor(duration))
-                  : '0:00'}
+                  : '00:00'}
             </span>
             <span className="voice-type-label">
               {isVoiceNote ? (
@@ -2489,6 +2737,12 @@ async function uploadAndSend(file, type, caption = '') {
               )}
               {audioLabelFromUrl(url)}
             </span>
+            <button type="button" className="voice-speed" onClick={e => {
+              e.stopPropagation()
+              const next = { 1: 1.5, 1.5: 2, 2: 1 }[audioSpeed[id] || 1]
+              if (audioRefs.current[id]) audioRefs.current[id].playbackRate = next
+              setAudioSpeed(s => ({ ...s, [id]: next }))
+            }}>{audioSpeed[id] || 1}×</button>
             {!isVoiceNote && (
             <a
               href={url}
@@ -2506,7 +2760,7 @@ async function uploadAndSend(file, type, caption = '') {
         </div>
       </div>
     )
-  }, [playingId, audioProgress, audioDuration, audioRefs, currentUser, toggleAudio])
+  }, [playingId, audioProgress, audioDuration, audioRefs, currentUser, toggleAudio, audioSpeed])
 
   const renderMedia = useCallback(function renderMedia(msg, caption) {
     if (msg.call_type) {
@@ -2930,6 +3184,28 @@ async function uploadAndSend(file, type, caption = '') {
     }
     return ['Hi! Is this still available?', 'What is your best price?', 'Where can we meet?']
   })()
+  const renderedDateKeys = new Set()
+  const selectedMsgs = selectMode ? messages.filter(m => selectedIds.includes(m.id)) : []
+  const allSelectedMine = selectedMsgs.length > 0 && selectedMsgs.every(m => m.from_user === currentUser?.id)
+  const pinnedDisplay = pinnedMessage
+    ? (messages.find(m => m.id === pinnedMessage.id) || pinnedMessage)
+    : null
+  const pinnedPreview = (() => {
+    if (!pinnedDisplay) return ''
+    if (pinnedDisplay.media_type === 'offer') {
+      const parsed = parseOfferMessage(pinnedDisplay.body)
+      return parsed.ok ? `Price offer · ${formatOfferAmount(parsed.offer)}` : 'Price offer'
+    }
+    const text = decodeReply(pinnedDisplay.body || '').body?.trim()
+    if (text) {
+      const normalized = normalizeOfferQuote(text)
+      return normalized.length > 90 ? `${normalized.slice(0, 90)}…` : normalized
+    }
+    if (pinnedDisplay.media_type === 'image') return 'Photo'
+    if (pinnedDisplay.media_type === 'video') return 'Video'
+    if (pinnedDisplay.media_type === 'audio' || pinnedDisplay.media_type === 'voice') return 'Voice message'
+    return 'Message'
+  })()
 
   // ── Main render ──────────────────────────────────────────────────────────
   return (
@@ -3192,6 +3468,17 @@ async function uploadAndSend(file, type, caption = '') {
         </div>
       )}
 
+      {selectMode && (
+        <div className="chat-select-bar" role="region" aria-label="Select messages">
+          <button type="button" className="chat-select-cancel" onClick={cancelSelect}>Cancel</button>
+          <span className="chat-select-count">{selectedMsgs.length} selected</span>
+          <div className="chat-select-actions">
+            <button type="button" onClick={forwardSelected} disabled={!selectedMsgs.some(canForwardMessage)}>Forward</button>
+            <button type="button" className="is-danger" onClick={() => setSelectDeleteOpen(true)} disabled={!selectedMsgs.length}>Delete</button>
+          </div>
+        </div>
+      )}
+
       {/* ── In-chat search bar ── */}
       {chatSearch !== null && (
         <div className="chat-search-bar">
@@ -3250,6 +3537,14 @@ async function uploadAndSend(file, type, caption = '') {
             </svg>
           )}
         </div>
+      )}
+
+      {CHAT_REPORT_PIN && pinnedDisplay && (
+        <button type="button" className="chat-pin-bar" onClick={scrollToPinnedMessage} aria-label="Pinned message">
+          <Pin size={14} strokeWidth={2.4} />
+          <span className="chat-pin-label">Pinned</span>
+          <span className="chat-pin-text">{pinnedPreview}</span>
+        </button>
       )}
 
       {isRequestChat && chatSource === 'request' && !request && (
@@ -3417,9 +3712,12 @@ async function uploadAndSend(file, type, caption = '') {
 
         {groupedMessages.map((msg, i) => {
           const isMine   = msg.from_user === currentUser?.id
-          const showDate = i === 0 || new Date(msg.created_at).toDateString() !== new Date(groupedMessages[i - 1].created_at).toDateString()
+          const dayKey = new Date(msg.created_at).toDateString()
+          const sameDayAsPrevious = i > 0 && dayKey === new Date(groupedMessages[i - 1].created_at).toDateString()
+          const showDate = !renderedDateKeys.has(dayKey)
+          if (showDate) renderedDateKeys.add(dayKey)
           const nextSame = i < groupedMessages.length - 1 && groupedMessages[i + 1].from_user === msg.from_user
-          const prevSame = i > 0 && groupedMessages[i - 1].from_user === msg.from_user && !showDate
+          const prevSame = sameDayAsPrevious && groupedMessages[i - 1].from_user === msg.from_user
           const isLast   = !nextSame
           const deletedEveryone = isMsgDeletedEveryone(msg)
           const decoded  = decodeReply(msg.body)
@@ -3465,33 +3763,7 @@ async function uploadAndSend(file, type, caption = '') {
                 return `⏱ ${Math.ceil(ms / 86400000)}d`
               })()
             : null
-          // Offer accept-window countdown — shown on the card for both parties.
-          // Live HH:MM:SS "clock" format, driven by the existing single ticker.
           const offerExpiryAt = isOffer && offer && offerExpiresAt(offer)
-          const offerTimeLeft = !offerExpired && offerExpiryAt
-            ? (() => {
-                const ms = new Date(offerExpiryAt).getTime() - Date.now()
-                if (ms <= 0) return null
-                const totalSec = Math.max(1, Math.floor(ms / 1000))
-                const d = Math.floor(totalSec / 86400)
-                const h = Math.floor((totalSec % 86400) / 3600)
-                const m = Math.floor((totalSec % 3600) / 60)
-                const s = totalSec % 60
-                const pad = (n) => String(n).padStart(2, '0')
-                const clock = `${pad(h)}:${pad(m)}:${pad(s)}`
-                return d > 0 ? `${d}d ${clock}` : clock
-              })()
-            : null
-          // Urgency tier for countdown pill styling (purely visual, no logic change)
-          const offerCountdownUrgency = !offerExpired && offerExpiryAt
-            ? (() => {
-                const ms = new Date(offerExpiryAt).getTime() - Date.now()
-                if (ms <= 0) return null
-                if (ms < 3600000)  return 'urgent'   // < 1 hour  → red pulse
-                if (ms < 86400000) return 'warning'  // < 24 hours → amber
-                return null
-              })()
-            : null
 
           let radiusClass = ''
           if (isMine) {
@@ -3510,7 +3782,18 @@ async function uploadAndSend(file, type, caption = '') {
                 </div>
               )}
 
-              <div className={`msg-row ${isMine ? 'is-mine' : 'is-theirs'}${isLast ? ' is-group-end' : ''}${isFailed ? ' is-failed' : ''}`}>
+              <div className={`msg-row ${isMine ? 'is-mine' : 'is-theirs'}${isLast ? ' is-group-end' : ''}${isFailed ? ' is-failed' : ''}${selectMode ? ' is-selecting' : ''}`}>
+                {selectMode && (
+                  <button
+                    type="button"
+                    className={`msg-check${selectedIds.includes(msg.id) ? ' is-on' : ''}`}
+                    onClick={e => { e.stopPropagation(); toggleSelectMsg(msg) }}
+                    aria-label={selectedIds.includes(msg.id) ? 'Deselect message' : 'Select message'}
+                    aria-pressed={selectedIds.includes(msg.id)}
+                  >
+                    {selectedIds.includes(msg.id) && <Check size={13} strokeWidth={3} />}
+                  </button>
+                )}
                 {!isMine && (
                   <button
                     type="button"
@@ -3581,188 +3864,56 @@ async function uploadAndSend(file, type, caption = '') {
                         actionMsg?.id === msg.id ? 'is-selected' : '',
                         radiusClass,
                       ].filter(Boolean).join(' ')}
-                      onPointerDown={e => !deletedEveryone && onBubblePointerDown(e, msg)}
-                      onPointerMove={e => !deletedEveryone && onBubblePointerMove(e, msg)}
-                      onPointerUp={e => !deletedEveryone && onBubblePointerUp(e, msg)}
-                      onPointerCancel={() => onBubblePointerCancel(msg)}
-                      onContextMenu={e => { e.preventDefault(); if (!deletedEveryone) openActions(msg) }}
-                      onClick={() => {
+                      onPointerDown={e => !deletedEveryone && !selectMode && onBubblePointerDown(e, msg)}
+                      onPointerMove={e => !deletedEveryone && !selectMode && onBubblePointerMove(e, msg)}
+                      onPointerUp={e => !deletedEveryone && !selectMode && onBubblePointerUp(e, msg)}
+                      onPointerCancel={() => !selectMode && onBubblePointerCancel(msg)}
+                      onContextMenu={e => { e.preventDefault(); if (!deletedEveryone && !selectMode) openActions(msg) }}
+                      onClick={e => {
+                        if (selectMode) {
+                          if (e.target?.closest?.('button, a, input, audio, video')) return
+                          toggleSelectMsg(msg)
+                          return
+                        }
                         if (isFailed) retryMessage(msg)
                       }}
                       role="button"
                       tabIndex={0}
                       onKeyDown={e => {
                         if ((e.key === 'Enter' || e.key === ' ') && !deletedEveryone) {
-                          e.preventDefault(); openActions(msg)
+                          e.preventDefault()
+                          if (selectMode) toggleSelectMsg(msg)
+                          else openActions(msg)
                         }
                       }}
                     >
                       {swipeHintId === msg.id && !deletedEveryone && (
                         <span className={`swipe-reply-hint ${isMine ? 'is-mine' : ''}`} aria-hidden>
-                          ↩
+                          <Reply size={14} />
                         </span>
                       )}
-                      <div className={`offer-card is-${effStatus}`}>
-                        {offerProduct && (offerProduct.unavailable
-                          ? (
-                            <div className="offer-card-product is-unavailable">
-                              Listing unavailable
-                            </div>
-                          )
-                          : (
-                            <button
-                              type="button"
-                              className="offer-card-product"
-                              onClick={e => { e.stopPropagation(); navigate(`/listing/${offer.listing_id}`) }}
-                            >
-                              {offerProduct.images?.[0] && (
-                                <img className="offer-card-product-thumb" src={offerProduct.images[0]} alt="" loading="lazy" />
-                              )}
-                              <span className="offer-card-product-title">
-                                {offerProduct.title || 'Product'}
-                              </span>
-                              <span className="offer-card-product-arrow" aria-hidden>›</span>
-                            </button>
-                          )
-                        )}
-                        <div className="offer-card-head">
-                          <span className="offer-card-tag">Price offer</span>
-                          <span className={`offer-card-status is-${effStatus}`}>
-                            {offerStatusLabel(effStatus)}
-                          </span>
-                        </div>
-                        <div className="offer-card-amount">
-                          <span className="offer-card-amount-currency">{offer?.currency || 'MWK'}</span>
-                          {Number(offer && offer.amount || 0).toLocaleString()}
-                        </div>
-                        {offer.note && <div className="offer-card-note">{offer.note}</div>}
-                        {flow && flow.total > 1 && (
-                          <div className="offer-stepper" aria-label={`Negotiation offer ${flow.index} of ${flow.total}`}>
-                            {flow.chain.map((oid, i) => (
-                              <span
-                                key={oid}
-                                className={[
-                                  'offer-step',
-                                  i > 0 ? 'has-connector' : '',
-                                  i + 1 < flow.index ? 'is-past' : '',
-                                  i + 1 === flow.index ? 'is-current' : '',
-                                  i + 1 > flow.index ? 'is-future' : '',
-                                ].filter(Boolean).join(' ')}
-                              >
-                                {i + 1}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        {flow && flow.parentIndex > 0 && (
-                          <div className="offer-card-parent">↩ counter to offer {flow.parentIndex}</div>
-                        )}
-                        {flow && flow.hasChild && (
-                          <div className="offer-card-parent is-down">↓ continued by offer {flow.index + 1}</div>
-                        )}
-                        <div className="offer-card-footer">
-                          <span className={`offer-card-statusline is-${effStatus}`}>
-                            {offerStatusText({ ...offer, status: effStatus }, currentUser?.id, isMine)}
-                          </span>
-                          {offerTimeLeft ? (
-                            <span className={`offer-card-countdown${offerCountdownUrgency ? ` is-${offerCountdownUrgency}` : ''}`}>
-                              <span className="offer-card-countdown-ico" aria-hidden>⏱</span>
-                              <span className="offer-card-countdown-label">Expires in</span>
-                              <span className="offer-card-countdown-time">{offerTimeLeft}</span>
-                            </span>
-                          ) : effStatus === OFFER_STATUS.expired && (
-                            <span className="offer-card-countdown is-expired" aria-hidden>
-                              <span className="offer-card-countdown-ico">⏱</span>
-                              Offer expired
-                            </span>
-                          )}
-                        </div>
-                        {isMine && !deletedEveryone && (
-                          <div className="offer-card-actions is-manage">
-                            {!offerExpired && offer.status === OFFER_STATUS.pending && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="offer-btn-edit"
-                                  onClick={() => openEditOffer(msg)}
-                                >
-                                  Edit
-                                </button>
-                                {withdrawConfirmId === msg.id ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      className="offer-btn-withdraw is-confirming"
-                                      onClick={() => withdrawOffer(msg)}
-                                    >
-                                      Confirm withdraw
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="offer-btn-cancel"
-                                      onClick={() => setWithdrawConfirmId(null)}
-                                    >
-                                      Cancel
-                                    </button>
-                                  </>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="offer-btn-withdraw"
-                                    onClick={() => onWithdrawClick(msg)}
-                                  >
-                                    Withdraw
-                                  </button>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        )}
-                        {canRespond && (
-                          <div className="offer-card-actions">
-                            <button
-                              type="button"
-                              className="offer-btn-accept"
-                              onClick={() => respondToOffer(msg, OFFER_STATUS.accepted)}
-                            >
-                              Accept
-                            </button>
-                            {declineConfirmId === msg.id ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="offer-btn-decline is-confirming"
-                                  onClick={() => respondToOffer(msg, OFFER_STATUS.declined)}
-                                >
-                                  Confirm decline
-                                </button>
-                                <button
-                                  type="button"
-                                  className="offer-btn-cancel"
-                                  onClick={() => setDeclineConfirmId(null)}
-                                >
-                                  Cancel
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                className="offer-btn-decline"
-                                onClick={() => setDeclineConfirmId(msg.id)}
-                              >
-                                Decline
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="offer-btn-counter"
-                              onClick={() => openCounterOffer(msg)}
-                            >
-                              Counter offer
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                      <OfferCard
+                        offer={offer}
+                        status={effStatus}
+                        isMine={isMine}
+                        viewerId={currentUser?.id}
+                        product={offerProduct}
+                        expiresAt={offerExpiryAt}
+                        flow={flow}
+                        canRespond={canRespond}
+                        canManage={isMine && !deletedEveryone && !offerExpired && offer.status === OFFER_STATUS.pending}
+                        confirmingDecline={declineConfirmId === msg.id}
+                        confirmingWithdraw={withdrawConfirmId === msg.id}
+                        onOpenListing={() => navigate(`/listing/${offer.listing_id}`)}
+                        onAccept={() => respondToOffer(msg, OFFER_STATUS.accepted)}
+                        onAskDecline={() => setDeclineConfirmId(msg.id)}
+                        onDecline={() => respondToOffer(msg, OFFER_STATUS.declined)}
+                        onCounter={() => openCounterOffer(msg)}
+                        onEdit={() => openEditOffer(msg)}
+                        onAskWithdraw={() => onWithdrawClick(msg)}
+                        onWithdraw={() => withdrawOffer(msg)}
+                        onCancel={() => { setDeclineConfirmId(null); setWithdrawConfirmId(null) }}
+                      />
                       <div className="msg-meta-row">
                         {isEdited && <span className="msg-edited">edited</span>}
                         {expireLabel && <span className="msg-expire">{expireLabel}</span>}
@@ -3785,25 +3936,32 @@ async function uploadAndSend(file, type, caption = '') {
                         actionMsg?.id === msg.id ? 'is-selected' : '',
                         radiusClass,
                       ].filter(Boolean).join(' ')}
-                      onPointerDown={e => !deletedEveryone && onBubblePointerDown(e, msg)}
-                      onPointerMove={e => !deletedEveryone && onBubblePointerMove(e, msg)}
-                      onPointerUp={e => !deletedEveryone && onBubblePointerUp(e, msg)}
-                      onPointerCancel={() => onBubblePointerCancel(msg)}
-                      onContextMenu={e => { e.preventDefault(); if (!deletedEveryone) openActions(msg) }}
-                      onClick={() => {
+                      onPointerDown={e => !deletedEveryone && !selectMode && onBubblePointerDown(e, msg)}
+                      onPointerMove={e => !deletedEveryone && !selectMode && onBubblePointerMove(e, msg)}
+                      onPointerUp={e => !deletedEveryone && !selectMode && onBubblePointerUp(e, msg)}
+                      onPointerCancel={() => !selectMode && onBubblePointerCancel(msg)}
+                      onContextMenu={e => { e.preventDefault(); if (!deletedEveryone && !selectMode) openActions(msg) }}
+                      onClick={e => {
+                        if (selectMode) {
+                          if (e.target?.closest?.('button, a, input, audio, video')) return
+                          toggleSelectMsg(msg)
+                          return
+                        }
                         if (isFailed) retryMessage(msg)
                       }}
                       role="button"
                       tabIndex={0}
                       onKeyDown={e => {
                         if ((e.key === 'Enter' || e.key === ' ') && !deletedEveryone) {
-                          e.preventDefault(); openActions(msg)
+                          e.preventDefault()
+                          if (selectMode) toggleSelectMsg(msg)
+                          else openActions(msg)
                         }
                       }}
                     >
                       {swipeHintId === msg.id && !deletedEveryone && (
                         <span className={`swipe-reply-hint ${isMine ? 'is-mine' : ''}`} aria-hidden>
-                          ↩
+                          <Reply size={14} />
                         </span>
                       )}
                       {deletedEveryone ? (
@@ -3907,20 +4065,29 @@ async function uploadAndSend(file, type, caption = '') {
           <div className="msg-row is-mine is-group-end">
             <div className="msg-stack">
               <div className="msg-bubble is-mine" style={{ padding: '10px 14px', minWidth: 160 }}>
-                <div style={{ fontSize: 11, opacity: 0.8, marginBottom: 6 }}>
-                  Uploading… {uploadProgress > 0 ? `${uploadProgress}%` : ''}
-                </div>
-                <div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.2)', overflow: 'hidden' }}>
-                  <div style={{
-                    height: '100%',
-                    borderRadius: 2,
-                    background: '#fff',
-                    width: `${uploadProgress || 0}%`,
-                    transition: 'width 0.2s ease',
-                    minWidth: uploadProgress > 0 ? 0 : '100%',
-                    animation: uploadProgress === 0 ? 'pulse 1s infinite' : 'none'
-                  }} />
-                </div>
+                {uploadKind === 'audio' ? (
+                  <div className="voice-uploading" role="status">
+                    <span className="voice-ring" style={{ '--p': uploadProgress }} />
+                    <span>Sending voice note… {uploadProgress}%</span>
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 11, opacity: 0.8, marginBottom: 6 }}>
+                      Uploading… {uploadProgress > 0 ? `${uploadProgress}%` : ''}
+                    </div>
+                    <div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.2)', overflow: 'hidden' }}>
+                      <div style={{
+                        height: '100%',
+                        borderRadius: 2,
+                        background: '#fff',
+                        width: `${uploadProgress || 0}%`,
+                        transition: 'width 0.2s ease',
+                        minWidth: uploadProgress > 0 ? 0 : '100%',
+                        animation: uploadProgress === 0 ? 'pulse 1s infinite' : 'none'
+                      }} />
+                    </div>
+                  </>
+                )}
               </div>
             </div>
             <ChatAvatar url={myAvatar} initial={myInitial} size={28} isMine />
@@ -3953,116 +4120,65 @@ async function uploadAndSend(file, type, caption = '') {
         <div className="chat-toast" role="status">{toast}</div>
       )}
 
-      {/* ── Message action sheet ── */}
-      {actionMsg && (
-        <div className="chat-action-scrim" onClick={() => setActionMsg(null)} role="presentation">
-          <div className="chat-action-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-label="Message actions">
+      {/* ── Message actions ── */}
+      {actionMsg && (() => {
+        const decodedBody = decodeReply(actionMsg.body || '').body || ''
+        const hasText = decodedBody.trim().length > 0 || actionMsg.media_type === 'offer'
+        const canEdit = actionMsg.from_user === currentUser?.id
+          && !actionMsg.call_type
+          && actionMsg.media_type !== 'offer'
+          && !(actionMsg.media_url && actionMsg.media_type && actionMsg.media_type !== 'text')
+        return (
+          <MessageActions
+            msg={actionMsg}
+            mode={actionMode}
+            setMode={setActionMode}
+            onClose={() => { setActionMsg(null); setActionMode('main') }}
+            reactions={reactions}
+            currentUser={currentUser}
+            quickReactions={QUICK_REACTIONS}
+            onReact={toggleReaction}
+            onReply={() => { setReplyTo(actionMsg); setActionMsg(null); setTimeout(() => inputRef.current?.focus(), 40) }}
+            onCopy={() => copyMessage(actionMsg)}
+            canForward={canForwardMessage(actionMsg)}
+            onForward={() => openForward(actionMsg)}
+            onOpenMedia={actionMsg.media_url ? () => { setLightbox({ url: actionMsg.media_url, type: actionMsg.media_type === 'video' ? 'video' : 'image', caption: decodeReply(actionMsg.body || '').body }); setActionMsg(null) } : null}
+            onEdit={() => startEditMessage(actionMsg)}
+            onSelect={() => beginSelect(actionMsg)}
+            onPin={CHAT_REPORT_PIN ? () => togglePinMessage(actionMsg) : null}
+            isPinned={CHAT_REPORT_PIN && pinnedMessage?.id === actionMsg.id}
+            onReport={CHAT_REPORT_PIN && actionMsg.from_user !== currentUser?.id ? () => { const target = actionMsg; setActionMsg(null); setActionMode('main'); setReportMsg(target) } : null}
+            onDeleteMe={() => deleteMessageForMe(actionMsg)}
+            onDeleteEveryone={() => deleteMessageForEveryone(actionMsg)}
+            onSetTimer={ms => setMessageDisappear(actionMsg, ms)}
+            onRetry={() => { retryMessage(actionMsg); setActionMsg(null) }}
+            text={decodedBody}
+            hasText={hasText}
+            canEdit={canEdit}
+            showTimer={actionMsg.from_user === currentUser?.id}
+            isMine={actionMsg.from_user === currentUser?.id}
+          />
+        )
+      })()}
+
+      {CHAT_REPORT_PIN && reportMsg && (
+        <MessageReportSheet onClose={() => setReportMsg(null)} onSubmit={submitMessageReport} />
+      )}
+
+      {selectDeleteOpen && (
+        <div className="chat-action-scrim" onClick={() => setSelectDeleteOpen(false)} role="presentation">
+          <div className="chat-action-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-label="Delete selected messages">
             <div className="chat-action-handle" />
-            <div className="chat-rx-row">
-              {QUICK_REACTIONS.map(emoji => {
-                const active = (reactions[actionMsg.id]?.[emoji] || []).includes(currentUser?.id)
-                return (
-                  <button
-                    key={emoji}
-                    type="button"
-                    className={`chat-rx-btn${active ? ' is-active' : ''}`}
-                    onClick={() => toggleReaction(actionMsg, emoji)}
-                  >
-                    {emoji}
-                  </button>
-                )
-              })}
+            <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 6, padding: '0 4px' }}>
+              Delete {selectedMsgs.length} message{selectedMsgs.length === 1 ? '' : 's'}?
             </div>
-            {actionMode === 'main' && (
-              <>
-                <div className="chat-action-list">
-                  <button type="button" onClick={() => { setReplyTo(actionMsg); setActionMsg(null); setTimeout(() => inputRef.current?.focus(), 40) }}>
-                    <span className="chat-action-ico">↩</span> Reply
-                  </button>
-                  <button type="button" onClick={() => copyMessage(actionMsg)}>
-                    <span className="chat-action-ico">📋</span> Copy
-                  </button>
-                  {canForwardMessage(actionMsg) && (
-                    <button type="button" onClick={() => openForward(actionMsg)}>
-                      <span className="chat-action-ico">↪</span> Forward
-                    </button>
-                  )}
-                  {actionMsg.media_url && (
-                    <button type="button" onClick={() => { setLightbox({ url: actionMsg.media_url, type: actionMsg.media_type === 'video' ? 'video' : 'image', caption: decodeReply(actionMsg.body).body }); setActionMsg(null) }}>
-                      <span className="chat-action-ico">🔍</span> Open media
-                    </button>
-                  )}
-                  {actionMsg.from_user === currentUser?.id
-                    && !actionMsg.call_type
-                    && actionMsg.media_type !== 'offer'
-                    && !(actionMsg.media_url && actionMsg.media_type && actionMsg.media_type !== 'text') && (
-                    <button type="button" onClick={() => startEditMessage(actionMsg)}>
-                      <span className="chat-action-ico">✏️</span> Edit message
-                    </button>
-                  )}
-                  {actionMsg.from_user === currentUser?.id && (
-                    <button type="button" onClick={() => setActionMode('timer')}>
-                      <span className="chat-action-ico">⏱</span> Auto-delete timer
-                    </button>
-                  )}
-                  <button type="button" className="is-danger" onClick={() => setActionMode('delete')}>
-                    <span className="chat-action-ico">🗑</span> Delete…
-                  </button>
-                  {actionMsg._status === 'failed' && (
-                    <button type="button" onClick={() => { retryMessage(actionMsg); setActionMsg(null) }}>
-                      <span className="chat-action-ico">↺</span> Retry send
-                    </button>
-                  )}
-                </div>
-                <button type="button" className="chat-action-cancel" onClick={() => { setActionMsg(null); setActionMode('main') }}>Cancel</button>
-              </>
-            )}
-
-            {actionMode === 'delete' && (
-              <>
-                <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 6, padding: '0 4px' }}>Delete message</div>
-                <p style={{ fontSize: 13, color: '#6b7a70', margin: '0 4px 12px', lineHeight: 1.45 }}>
-                  Choose who should no longer see this message.
-                </p>
-                <div className="chat-action-list">
-                  <button type="button" onClick={() => deleteMessageForMe(actionMsg)}>
-                    <span className="chat-action-ico">👁</span> Delete for me
-                  </button>
-                  {actionMsg.from_user === currentUser?.id && (
-                    <button type="button" className="is-danger" onClick={() => deleteMessageForEveryone(actionMsg)}>
-                      <span className="chat-action-ico">🗑</span> Delete for everyone
-                    </button>
-                  )}
-                </div>
-                <button type="button" className="chat-action-cancel" onClick={() => setActionMode('main')}>Back</button>
-              </>
-            )}
-
-            {actionMode === 'timer' && (
-              <>
-                <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 6, padding: '0 4px' }}>Auto-delete</div>
-                <p style={{ fontSize: 13, color: '#6b7a70', margin: '0 4px 12px', lineHeight: 1.45 }}>
-                  This message will disappear for both of you after the time you pick.
-                </p>
-                <div className="chat-action-list">
-                  {[
-                    { label: '1 hour', ms: 3600000 },
-                    { label: '24 hours', ms: 86400000 },
-                    { label: '7 days', ms: 604800000 },
-                    { label: 'Off', ms: null },
-                  ].map(opt => (
-                    <button
-                      key={opt.label}
-                      type="button"
-                      onClick={() => setMessageDisappear(actionMsg, opt.ms)}
-                    >
-                      <span className="chat-action-ico">⏱</span> {opt.label}
-                    </button>
-                  ))}
-                </div>
-                <button type="button" className="chat-action-cancel" onClick={() => setActionMode('main')}>Back</button>
-              </>
-            )}
+            <div className="chat-action-list">
+              <button type="button" onClick={deleteSelectedForMe}>Delete for me</button>
+              {allSelectedMine && (
+                <button type="button" className="is-danger" onClick={deleteSelectedForEveryone}>Delete for everyone</button>
+              )}
+              <button type="button" onClick={() => setSelectDeleteOpen(false)}>Cancel</button>
+            </div>
           </div>
         </div>
       )}
@@ -4332,56 +4448,16 @@ async function uploadAndSend(file, type, caption = '') {
 
       {/* ── Preview modal ── */}
       {preview.length > 0 && (
-        <div className="chat-preview-overlay" onClick={() => !uploading && setPreview([])}>
-          <div className="chat-preview-card" onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <span style={{ fontSize: 16, fontWeight: 800, color: '#0f1410', letterSpacing: '-0.02em' }}>
-                {preview[0]?.type === 'image' ? 'Send photos' : preview[0]?.type === 'video' ? 'Send video' : preview[0]?.type === 'audio' ? 'Send audio' : 'Send files'}
-              </span>
-              <button
-                type="button"
-                className="chat-icon-btn"
-                style={{ width: 34, height: 34 }}
-                onClick={() => setPreview([])}
-                aria-label="Cancel"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="chat-preview-media chat-preview-grid">
-              {preview.map((p, i) => (
-                <div key={i} className="chat-preview-item">
-                  {p.type === 'image' && <img src={p.url} alt="" />}
-                  {p.type === 'video' && <video src={p.url} controls />}
-                  {p.type === 'audio' && <audio src={p.url} controls style={{ width: '100%' }} />}
-                  {p.type === 'file' && <div style={{ padding: 12, textAlign: 'center' }}>📎 {p.file?.name || 'File'}</div>}
-                  <button className="chat-preview-remove" onClick={() => setPreview(ps => ps.filter((_, j) => j !== i))} aria-label="Remove">✕</button>
-                </div>
-              ))}
-            </div>
-            <input
-              placeholder="Add a caption (optional)…"
-              value={preview[0]?.caption || ''}
-              onChange={e => setPreview(ps => ps.map((p, i) => i === 0 ? { ...p, caption: e.target.value } : p))}
-              onKeyDown={e => { if (e.key === 'Enter') uploadQueue(preview) }}
-            />
-            <button
-              type="button"
-              className="chat-preview-send"
-              onClick={() => uploadQueue(preview)}
-              disabled={uploading}
-            >
-              {uploading ? (
-                <div style={{ width: 18, height: 18, border: '2px solid #fff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-              ) : (
-                <>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
-                  Send
-                </>
-              )}
-            </button>
-          </div>
-        </div>
+        <AttachPreview
+          items={preview}
+          uploading={uploading}
+          onClose={() => setPreview([])}
+          onRemove={i => setPreview(ps => ps.filter((_, j) => j !== i))}
+          onCaption={text => setPreview(ps => ps.map((p, i) => i === 0 ? { ...p, caption: text } : p))}
+          onSend={() => uploadQueue(preview)}
+          onReplace={(i, file) => setPreview(ps => ps.map((p, j) => j === i ? { ...p, file, url: URL.createObjectURL(file) } : p))}
+          onAdd={files => setPreview(ps => [...ps, ...files.map(file => ({ file, url: URL.createObjectURL(file), type: 'image', caption: '' }))])}
+        />
       )}
 
       {/* ── Emoji Picker ── */}
@@ -4455,11 +4531,7 @@ async function uploadAndSend(file, type, caption = '') {
               Replying to {replyTo.from_user === currentUser?.id ? 'yourself' : otherName}
             </span>
             <span style={{ fontSize: 12, color: '#637068', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {decodeReply(replyTo.body).body
-                || (replyTo.media_type === 'audio' ? '🎤 Voice note'
-                  : replyTo.media_type === 'image' ? '📷 Photo'
-                  : replyTo.media_type === 'video' ? '🎥 Video'
-                  : '📎 File')}
+              {replyPreviewForMessage(replyTo)}
             </span>
           </div>
           <button type="button" className="chat-icon-btn" style={{ width: 30, height: 30 }} onClick={() => setReplyTo(null)} aria-label="Cancel reply">✕</button>
@@ -4468,29 +4540,22 @@ async function uploadAndSend(file, type, caption = '') {
 
       {/* ── Recording bar ── */}
       {recording && (
-        <div className="chat-recording-bar" style={{ ...S.recordingBar, position: 'relative', bottom: isMobile && showEmoji && lockedKbHeight > 0 ? lockedKbHeight : 0 }}>
-          <button type="button" style={S.cancelRecBtn} onClick={cancelRecording} aria-label="Cancel recording">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c0392b" strokeWidth="2.5" strokeLinecap="round">
-              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+        <div className="chat-recording-bar" style={{ position: 'relative', flexShrink: 0, bottom: isMobile && showEmoji && lockedKbHeight > 0 ? lockedKbHeight : 0 }}>
+          <button type="button" className="rec-btn is-delete" onClick={cancelRecording} aria-label="Delete recording">
+            <Trash2 size={20} />
           </button>
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 2, height: 40, overflow: 'hidden' }}>
-            {waveHeights.map((h, i) => (
-              <div key={i} style={{ width: 3, height: `${h}px`, borderRadius: 2, background: `hsl(${140 + i * 2},60%,${40 + i % 4 * 5}%)`, transition: 'height 0.05s ease' }} />
-            ))}
+          <div className={`rec-pill${recPaused ? ' is-paused' : ''}`}>
+            <span className="rec-dot" aria-hidden="true" />
+            <span className="rec-time">{formatTime(recordingTime)}</span>
+            <div className="rec-wave" role="img" aria-label={recPaused ? 'Recording paused' : 'Recording voice'}>
+              {waveHeights.map((h, i) => <span key={i} style={{ height: h }} />)}
+            </div>
+            <button type="button" className="rec-btn" onClick={togglePauseRecording} aria-label={recPaused ? 'Resume recording' : 'Pause recording'}>
+              {recPaused ? <Mic size={20} /> : <Pause size={20} />}
+            </button>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <div style={{ width: 9, height: 9, borderRadius: '50%', background: '#e74c3c', animation: 'pulse 1s infinite' }} />
-            <span style={{ fontSize: 14, fontWeight: 700, color: '#1a7a4a', minWidth: 38 }}>{formatTime(recordingTime)}</span>
-          </div>
-          <button
-            type="button"
-            className="chat-send-btn"
-            style={{ width: 42, height: 42 }}
-            onClick={stopRecording}
-            aria-label="Send voice note"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M2 21l21-9L2 3v7l15 2-15 2z" /></svg>
+          <button type="button" className="rec-btn rec-send" onClick={stopRecording} aria-label="Send voice note">
+            <SendHorizontal size={20} />
           </button>
         </div>
       )}
@@ -4504,29 +4569,21 @@ async function uploadAndSend(file, type, caption = '') {
       {!recording && !showDmGate && (
         <HideDuringCall>
         <>
-        {/* Default disappearing timer for new messages */}
-        <div className="chat-disappear-bar" style={{ flexShrink: 0, overflowX: 'auto', whiteSpace: 'nowrap', position: 'relative', bottom: isMobile && showEmoji && lockedKbHeight > 0 ? lockedKbHeight : 0 }}>
-          <span className="chat-disappear-label">New msgs auto-delete:</span>
-          {[
-            { label: 'Off', ms: null },
-            { label: '1h', ms: 3600000 },
-            { label: '24h', ms: 86400000 },
-            { label: '7d', ms: 604800000 },
-          ].map(opt => (
-            <button
-              key={opt.label}
-              type="button"
-              className={`chat-disappear-chip${defaultDisappear === opt.ms ? ' is-on' : ''}`}
-              onClick={() => setDefaultDisappear(opt.ms)}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
         <div className="chat-input-bar" style={{ ...S.inputBar, position: 'relative', bottom: isMobile && showEmoji && lockedKbHeight > 0 ? lockedKbHeight : 0, willChange: isMobile && showEmoji ? 'transform' : 'auto' }}>
           {showAttach && (
             <div className="attach-menu" onClick={e => e.stopPropagation()}>
               <div className="attach-menu-title">Share</div>
+              <button
+                type="button"
+                className="attach-option"
+                onClick={e => { e.stopPropagation(); setCounterParent(null); setEditOfferMsg(null); setShowOffer(true); setShowAttach(false); setShowEmoji(false) }}
+              >
+                <span className="am-icon tone-doc"><HandCoins size={18} strokeWidth={2.1} /></span>
+                <span className="attach-option-text">
+                  <span className="attach-option-label">Price offer</span>
+                  <span className="attach-option-sub">Offer an amount in MWK</span>
+                </span>
+              </button>
               {ATTACH_OPTIONS.map(opt => {
                 const Icon = opt.Icon
                 return (
@@ -4549,34 +4606,42 @@ async function uploadAndSend(file, type, caption = '') {
                   </button>
                 )
               })}
+              <div className="chat-disappear-bar">
+                <span className="chat-disappear-label">New msgs auto-delete:</span>
+                {[
+                  { label: 'Off', ms: null },
+                  { label: '1h', ms: 3600000 },
+                  { label: '24h', ms: 86400000 },
+                  { label: '7d', ms: 604800000 },
+                ].map(opt => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    className={`chat-disappear-chip${defaultDisappear === opt.ms ? ' is-on' : ''}`}
+                    onClick={() => setDefaultDisappear(opt.ms)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
           <button
             type="button"
-            className={`chat-attach-btn${showAttach ? ' is-on' : ''}`}
+            className={`chat-attach-btn${showAttach ? ' is-on' : ''}${defaultDisappear ? ' has-timer' : ''}`}
             onClick={e => { e.stopPropagation(); setShowAttach(v => !v); setShowEmoji(false) }}
             title="Attach"
             aria-label="Attach file"
           >
-            <Paperclip size={20} strokeWidth={2} />
+            <Plus size={22} strokeWidth={2} />
           </button>
 
-          <button
-            type="button"
-            className={`chat-offer-btn${showOffer ? ' is-on' : ''}`}
-            onClick={e => { e.stopPropagation(); setCounterParent(null); setEditOfferMsg(null); setShowOffer(v => !v); setShowAttach(false); setShowEmoji(false) }}
-            title="Make a price offer"
-            aria-label="Make a price offer"
-          >
-            <CircleDollarSign size={20} strokeWidth={2} />
-          </button>
-
-          <div className="chat-composer">
+          <div className={`chat-composer${newMsg ? ' has-text' : ''}`}>
             <textarea
               ref={inputRef}
               readOnly={showEmoji}
-              placeholder={isServiceChat ? `Message about ${service?.name || 'service'}…` : 'Message…'}
+              placeholder="Message…"
               value={newMsg}
               onFocus={(e) => {
                 if (showEmoji) {
@@ -4596,6 +4661,15 @@ async function uploadAndSend(file, type, caption = '') {
               onKeyDown={handleKey}
               rows={1}
             />
+            <button
+              type="button"
+              className="chat-photo-btn"
+              onClick={e => { e.stopPropagation(); setShowAttach(false); setShowEmoji(false); pickFile('image/*', 'image') }}
+              title="Send photos"
+              aria-label="Send photos"
+            >
+              <ImageIcon size={22} strokeWidth={1.8} />
+            </button>
             <button
               type="button"
               className={`chat-emoji-btn${showEmoji ? ' is-on' : ''}`}
@@ -4618,23 +4692,18 @@ async function uploadAndSend(file, type, caption = '') {
               title="Emoji"
               aria-label="Emoji"
             >
-              <SmilePlus size={20} strokeWidth={2} />
+              <Smile size={22} strokeWidth={1.8} />
             </button>
           </div>
 
           {newMsg.trim()
             ? (
               <button type="button" className="chat-send-btn" onClick={() => sendMessage(newMsg)} aria-label="Send">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M2 21l21-9L2 3v7l15 2-15 2z" /></svg>
+                <SendHorizontal size={20} strokeWidth={2} />
               </button>
             ) : (
               <button type="button" className="chat-mic-btn" onClick={startRecording} title="Voice note" aria-label="Record voice note">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <rect x="9" y="2" width="6" height="12" rx="3" />
-                  <path d="M5 10a7 7 0 0014 0" />
-                  <line x1="12" y1="19" x2="12" y2="22" />
-                  <line x1="8" y1="22" x2="16" y2="22" />
-                </svg>
+                <Mic size={20} strokeWidth={2} />
               </button>
             )}
         </div>

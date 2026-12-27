@@ -1,0 +1,66 @@
+diff --git a/src/components/LookingFor/LookingForRequestCard.jsx b/src/components/LookingFor/LookingForRequestCard.jsx
+index 9cf4eb2..8087973 100644
+--- a/src/components/LookingFor/LookingForRequestCard.jsx
++++ b/src/components/LookingFor/LookingForRequestCard.jsx
+@@ -1,7 +1,7 @@
+ /**
+  * Shared Looking For request card — used on Looking For page + Home section.
+  */
+-import { Car, Smartphone, Shirt, House, Sprout, Wrench, LayoutGrid, Ellipsis, BadgeCheck } from 'lucide-react'
++import { Car, Smartphone, Shirt, House, Sprout, Wrench, LayoutGrid, Ellipsis, BadgeCheck, Bookmark } from 'lucide-react'
+ import { Icon } from './Icons'
+ import { URGENCY_OPTIONS, CAT_EMOJI } from '../../constants/lookingFor'
+ import { timeAgo, fmtMWK } from '../../utils/lookingFor'
+@@ -124,6 +124,12 @@ export const LOOKING_FOR_CARD_CSS = `
+     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+     flex-shrink: 0;
+   }
++  .lf-card-save {
++    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
++    width: 44px; height: 44px; padding: 0; border-radius: 12px;
++    border: 1px solid ${C.border}; background: #fff; color: ${C.textSub}; cursor: pointer;
++  }
++  .lf-card-save[aria-pressed="true"] { border-color: #bbf7d0; background: ${C.greenL}; color: ${C.green}; }
+   .lf-card-btn.is-done {
+     background: ${C.border}; color: ${C.textSub};
+   }
+@@ -233,6 +239,8 @@ export default function LookingForRequestCard({
+       tabIndex={0}
+       onClick={() => onViewDetails?.(req) }
+       onKeyDown={(e) => {
++        // Let the buttons inside the card handle their own key presses
++        if (e.target !== e.currentTarget) return
+         if (e.key === 'Enter' || e.key === ' ') {
+           e.preventDefault()
+           onViewDetails?.(req)
+@@ -294,6 +302,17 @@ export default function LookingForRequestCard({
+               </span>
+             )}
+           </div>
++          {onSave && !isOwn && (
++            <button
++              type="button"
++              className="lf-card-save"
++              aria-label={saved ? 'Remove from saved' : 'Save request'}
++              aria-pressed={saved}
++              onClick={(e) => { e.stopPropagation(); onSave(req.id) }}
++            >
++              <Bookmark size={19} fill={saved ? 'currentColor' : 'none'} />
++            </button>
++          )}
+           {homeVariant ? (
+             isOwn ? null : (
+               <button
+diff --git a/src/pages/LookingFor/LookingFor.jsx b/src/pages/LookingFor/LookingFor.jsx
+index 80b8558..45c2da7 100644
+--- a/src/pages/LookingFor/LookingFor.jsx
++++ b/src/pages/LookingFor/LookingFor.jsx
+@@ -240,6 +240,8 @@ export default function LookingFor() {
+                 req={req}
+                 user={user}
+                 homeVariant
++                saved={saved.has(req.id)}
++                onSave={toggleSave}
+                 onViewDetails={(r) => setOpenId(r.id)}
+                 onOffer={offer}
+               />
