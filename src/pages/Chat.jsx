@@ -1898,6 +1898,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
         setMessages(prev => prev.map(m => (
           m.id === tempId ? { ...m, _status: 'failed' } : m
         )))
+        if (!pendingGroupIdRef.current) redrawThread()
         showToast(blockedOnInsert ? "You can't contact this user" : 'Failed to send')
       } else {
         alert(blockedOnInsert ? "You can't contact this user" : 'Failed to send: ' + error.message)
