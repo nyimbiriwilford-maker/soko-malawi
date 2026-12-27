@@ -26,6 +26,7 @@ import {
   SendHorizontal,
   Pause,
   Trash2,
+  Play,
 } from 'lucide-react'
 import {
   buildOfferPayload,
@@ -43,6 +44,7 @@ import { supabase } from '../lib/supabase'
 import { recordOffer } from '../lib/makeOffer'
 import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
 import ForwardSheet from '../components/ForwardSheet'
+import AttachPreview from '../components/AttachPreview'
 import {
   stripForwardMark,
   canForwardMessage,
@@ -2461,28 +2463,55 @@ async function uploadAndSend(file, type, caption = '') {
     const duration  = audioDuration[id] || 0
     const isPlaying = playingId === id
     const bars = 28
+    const audioEl = (
+      <audio
+        ref={el => {
+          if (el) {
+            audioRefs.current[id] = el
+            el.onloadedmetadata = () => {
+              const save = () => setAudioDuration(d => ({ ...d, [id]: el.duration }))
+              if (el.duration !== Infinity) return save()
+              el.ondurationchange = () => {
+                if (el.duration === Infinity) return
+                el.ondurationchange = null
+                el.currentTime = 0
+                save()
+              }
+              el.currentTime = 1e101
+            }
+          }
+        }}
+        src={url}
+        preload="metadata"
+      />
+    )
+
+    if (!isVoiceNote) {
+      const raw = decodeURIComponent(url.split('?')[0].split('/').pop() || 'Audio')
+      const ext = raw.includes('.') ? raw.split('.').pop().toUpperCase() : 'AUDIO'
+      const name = raw.replace(/\.[^.]+$/, '').replace(/_\d{13}$/, '').replace(/_+/g, ' ').trim() || 'Audio'
+      return (
+        <div className="aud-card">
+          {audioEl}
+          <button type="button" className="aud-tile" onClick={() => toggleAudio(id)} aria-label={isPlaying ? `Pause ${name}` : `Play ${name}`}>
+            {isPlaying ? <Pause size={20} /> : <Music size={20} />}
+            {!isPlaying && <span className="aud-badge"><Play size={9} fill="currentColor" /></span>}
+          </button>
+          <div className="aud-info">
+            <div className="aud-name" title={name}>{name}</div>
+            <div className="aud-meta">{ext}{duration ? ` · ${formatTime(Math.floor(isPlaying ? duration * progress : duration))}` : ''}</div>
+            <div className="aud-line"><span style={{ width: `${progress * 100}%` }} /></div>
+          </div>
+          <a href={url} download target="_blank" rel="noreferrer" className="aud-dl" onClick={e => e.stopPropagation()} aria-label="Download">
+            <Download size={16} />
+          </a>
+        </div>
+      )
+    }
+
     return (
       <div className={`voice-note ${isVoiceNote ? 'is-voice' : 'is-file-audio'}`}>
-        <audio
-          ref={el => {
-            if (el) {
-              audioRefs.current[id] = el
-              el.onloadedmetadata = () => {
-                const save = () => setAudioDuration(d => ({ ...d, [id]: el.duration }))
-                if (el.duration !== Infinity) return save()
-                el.ondurationchange = () => {
-                  if (el.duration === Infinity) return
-                  el.ondurationchange = null
-                  el.currentTime = 0
-                  save()
-                }
-                el.currentTime = 1e101
-              }
-            }
-          }}
-          src={url}
-          preload="metadata"
-        />
+        {audioEl}
         <button
           type="button"
           className="voice-play"
@@ -2514,7 +2543,7 @@ async function uploadAndSend(file, type, caption = '') {
                 ? formatTime(Math.floor(duration * progress))
                 : duration
                   ? formatTime(Math.floor(duration))
-                  : '0:00'}
+                  : '00:00'}
             </span>
             <span className="voice-type-label">
               {isVoiceNote ? (
@@ -4386,56 +4415,14 @@ async function uploadAndSend(file, type, caption = '') {
 
       {/* ── Preview modal ── */}
       {preview.length > 0 && (
-        <div className="chat-preview-overlay" onClick={() => !uploading && setPreview([])}>
-          <div className="chat-preview-card" onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <span style={{ fontSize: 16, fontWeight: 800, color: '#0f1410', letterSpacing: '-0.02em' }}>
-                {preview[0]?.type === 'image' ? 'Send photos' : preview[0]?.type === 'video' ? 'Send video' : preview[0]?.type === 'audio' ? 'Send audio' : 'Send files'}
-              </span>
-              <button
-                type="button"
-                className="chat-icon-btn"
-                style={{ width: 34, height: 34 }}
-                onClick={() => setPreview([])}
-                aria-label="Cancel"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="chat-preview-media chat-preview-grid">
-              {preview.map((p, i) => (
-                <div key={i} className="chat-preview-item">
-                  {p.type === 'image' && <img src={p.url} alt="" />}
-                  {p.type === 'video' && <video src={p.url} controls />}
-                  {p.type === 'audio' && <audio src={p.url} controls style={{ width: '100%' }} />}
-                  {p.type === 'file' && <div style={{ padding: 12, textAlign: 'center' }}>📎 {p.file?.name || 'File'}</div>}
-                  <button className="chat-preview-remove" onClick={() => setPreview(ps => ps.filter((_, j) => j !== i))} aria-label="Remove">✕</button>
-                </div>
-              ))}
-            </div>
-            <input
-              placeholder="Add a caption (optional)…"
-              value={preview[0]?.caption || ''}
-              onChange={e => setPreview(ps => ps.map((p, i) => i === 0 ? { ...p, caption: e.target.value } : p))}
-              onKeyDown={e => { if (e.key === 'Enter') uploadQueue(preview) }}
-            />
-            <button
-              type="button"
-              className="chat-preview-send"
-              onClick={() => uploadQueue(preview)}
-              disabled={uploading}
-            >
-              {uploading ? (
-                <div style={{ width: 18, height: 18, border: '2px solid #fff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-              ) : (
-                <>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
-                  Send
-                </>
-              )}
-            </button>
-          </div>
-        </div>
+        <AttachPreview
+          items={preview}
+          uploading={uploading}
+          onClose={() => setPreview([])}
+          onRemove={i => setPreview(ps => ps.filter((_, j) => j !== i))}
+          onCaption={text => setPreview(ps => ps.map((p, i) => i === 0 ? { ...p, caption: text } : p))}
+          onSend={() => uploadQueue(preview)}
+        />
       )}
 
       {/* ── Emoji Picker ── */}

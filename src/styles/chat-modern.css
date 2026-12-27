@@ -147,3 +147,14 @@
 .chat-thread .voice-speed { border: 0; border-radius: 10px; padding: 2px 8px; font-size: 11px; font-weight: 700; background: rgba(127,140,132,.18); color: inherit; cursor: pointer; }
 .chat-thread .voice-uploading { display: flex; align-items: center; gap: 10px; font-size: 12px; }
 .chat-thread .voice-ring { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: conic-gradient(#fff calc(var(--p) * 1%), rgba(255,255,255,.3) 0); -webkit-mask: radial-gradient(circle, transparent 11px, #000 12px); mask: radial-gradient(circle, transparent 11px, #000 12px); }
+
+.chat-thread .aud-card { display: flex; align-items: center; gap: 10px; width: min(280px, 68vw); max-width: 100%; box-sizing: border-box; padding: 10px; border-radius: 14px; background: #fff; border: 1px solid var(--chat-line); color: #0f1410; }
+.chat-thread .aud-tile { position: relative; width: 46px; height: 46px; flex-shrink: 0; border: 0; border-radius: 12px; background: #fff1dc; color: #b86e00; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.chat-thread .aud-badge { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; background: #b86e00; color: #fff; display: flex; align-items: center; justify-content: center; }
+.chat-thread .aud-info { flex: 1; min-width: 0; }
+.chat-thread .aud-name { font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-thread .aud-meta { font-size: 11px; color: #6b7a70; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.chat-thread .aud-line { height: 3px; margin-top: 6px; border-radius: 2px; background: #eceff0; overflow: hidden; }
+.chat-thread .aud-line span { display: block; height: 100%; background: #b86e00; }
+.chat-thread .aud-dl { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #6b7a70; }
+.chat-thread .aud-dl:hover { background: #eef2f0; }
