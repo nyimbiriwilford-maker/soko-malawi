@@ -1,36 +1,29 @@
-CREATE OR REPLACE FUNCTION public.is_blocked_between(a uuid, b uuid)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-  SELECT CASE
-    WHEN auth.uid() IS NULL
-      OR a IS NULL
-      OR b IS NULL
-      OR (auth.uid() <> a AND auth.uid() <> b)
-    THEN true
-    ELSE EXISTS (
-      SELECT 1
-      FROM public.user_blocks AS blocks
-      WHERE (blocks.blocker_id = a AND blocks.blocked_id = b)
-         OR (blocks.blocker_id = b AND blocks.blocked_id = a)
-    )
-  END;
+begin;
+create or replace function public.is_blocked_between(a uuid, b uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select auth.uid() in (a, b) and exists (
+    select 1 from public.user_blocks
+    where (blocker_id = a and blocked_id = b)
+       or (blocker_id = b and blocked_id = a));
 $$;
+revoke all on function public.is_blocked_between(uuid, uuid) from public, anon;
+grant execute on function public.is_blocked_between(uuid, uuid) to authenticated;
 
-REVOKE ALL ON FUNCTION public.is_blocked_between(uuid, uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.is_blocked_between(uuid, uuid) TO authenticated;
+drop policy if exists messages_block_guard on public.messages;
+drop policy if exists messages_reject_blocked_pairs on public.messages;
+create policy messages_block_guard on public.messages
+  as restrictive for insert to authenticated
+  with check (not public.is_blocked_between(from_user, to_user));
 
-DROP POLICY IF EXISTS "messages_reject_blocked_pairs" ON public.messages;
-CREATE POLICY "messages_reject_blocked_pairs" ON public.messages
-  AS RESTRICTIVE
-  FOR INSERT TO authenticated
-  WITH CHECK (NOT public.is_blocked_between(from_user, to_user));
+drop policy if exists call_offers_block_guard on public.call_offers;
+drop policy if exists call_offers_reject_blocked_pairs on public.call_offers;
+create policy call_offers_block_guard on public.call_offers
+  as restrictive for insert to authenticated
+  with check (not public.is_blocked_between(caller_id, callee_id));
 
-DROP POLICY IF EXISTS "call_offers_reject_blocked_pairs" ON public.call_offers;
-CREATE POLICY "call_offers_reject_blocked_pairs" ON public.call_offers
-  AS RESTRICTIVE
-  FOR INSERT TO authenticated
-  WITH CHECK (NOT public.is_blocked_between(caller_id, callee_id));
+drop policy if exists user_blocks_admin_select on public.user_blocks;
+drop policy if exists user_blocks_select_own on public.user_blocks;
+create policy user_blocks_select_own on public.user_blocks
+  for select to authenticated
+  using (blocker_id = auth.uid() or public.is_admin());
+commit;

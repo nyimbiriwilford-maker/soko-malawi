@@ -1787,17 +1787,6 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { navigate('/login'); return }
 
-    try {
-      if (await isBlockedBetween(user.id, userId)) {
-        showToast("You can't contact this user")
-        return
-      }
-    } catch (error) {
-      console.error('[chat] could not verify contact permission:', error)
-      showToast('Could not check whether you can contact this user')
-      return
-    }
-
     // Receiver must accept first DM before sending replies
     const gateActive = chatSourceRef.current === 'direct'
       && !dmAccepted
