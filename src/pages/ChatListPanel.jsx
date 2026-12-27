@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { MoreVertical, Package, Search, Store, Wrench } from 'lucide-react'
 import { watchUserOnline } from '../hooks/usePresence'
 import { supabase } from '../lib/supabase'
+import BlockedUsersPanel from '../components/BlockedUsersPanel'
 import ChatListMenu from '../components/ChatListMenu'
 import {
   sourceFromMessage,
@@ -12,6 +13,7 @@ import {
   buildChatPath,
   loadDeletedChatKeys,
   markChatDeleted,
+  unmarkChatDeleted,
 } from '../utils/chatSources'
 import SafeAvatar from '../components/SafeAvatar'
 import { parseOfferMessage, formatOfferAmount, normalizeOfferQuote } from '../utils/offerMessage'
@@ -151,6 +153,7 @@ export default function ChatListPanel() {
   const [rowBusy, setRowBusy] = useState(false)
   const [deleteChat, setDeleteChat] = useState(null)
   const [listMenuOpen, setListMenuOpen] = useState(false)
+  const [activeScreen, setActiveScreen] = useState('list')
   const [markingAllRead, setMarkingAllRead] = useState(false)
   const menuButtonRef = useRef(null)
   const longPressRef = useRef(null)
@@ -420,6 +423,15 @@ export default function ChatListPanel() {
     }
   }
 
+  async function restoreHiddenChats(otherId) {
+    if (!currentUser?.id) throw new Error('No authenticated user while restoring chats')
+    chats
+      .filter(chat => chat.otherId === otherId)
+      .forEach(chat => unmarkChatDeleted(currentUser.id, chat.key))
+    setDeletedKeys(loadDeletedChatKeys(currentUser.id))
+    await loadChats()
+  }
+
   // Filtering + search
   const filtered = useMemo(() => {
     let list = chats.filter(c => !deletedKeys.has(c.key))
@@ -644,6 +656,16 @@ export default function ChatListPanel() {
           ? 'No selling chats'
           : 'No chats yet'
 
+  if (activeScreen === 'blocked-users') {
+    return (
+      <BlockedUsersPanel
+        currentUser={currentUser}
+        onBack={() => setActiveScreen('list')}
+        onUnblocked={restoreHiddenChats}
+      />
+    )
+  }
+
   return (
     <div className="chat-list-panel" style={S.panel}>
       <style>{`
@@ -700,6 +722,10 @@ export default function ChatListPanel() {
           busy={markingAllRead}
           onClose={() => setListMenuOpen(false)}
           onMarkAllRead={markAllChatsRead}
+          onBlockedUsers={() => {
+            setListMenuOpen(false)
+            setActiveScreen('blocked-users')
+          }}
           onSafetyCentre={() => {
             setListMenuOpen(false)
             navigate('/safety')
