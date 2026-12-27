@@ -78,6 +78,7 @@ import ChatCallHost, { HideDuringCall } from '../components/ChatCallHost'
 import CallMessageBubble from '../components/CallMessageBubble'
 import { maybePromptDealReady } from '../utils/dealNotificationFlow'
 import { notifyMissedCall, notifyCallDeclined } from '../utils/callNotifications'
+import { isBlockedBetween } from '../lib/userBlocks'
 import {
   notifyOfferNew,
   notifyOfferCounter,
@@ -1783,6 +1784,9 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     const trimmed = body.trim()
     if (!trimmed && !mediaUrl && !extraFields.call_status) return
 
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) { navigate('/login'); return }
+
     // Receiver must accept first DM before sending replies
     const gateActive = chatSourceRef.current === 'direct'
       && !dmAccepted
@@ -1792,9 +1796,6 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       showToast('Continue the chat first')
       return
     }
-
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { navigate('/login'); return }
 
     const replySnapshot = opts.replyTo !== undefined ? opts.replyTo : replyTo
     const encodedBody = encodeReply(trimmed, replySnapshot)
@@ -1868,13 +1869,21 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     }
 
     if (error) {
+      let blockedOnInsert = false
+      if (error.code === '42501') {
+        try {
+          blockedOnInsert = await isBlockedBetween(user.id, userId)
+        } catch (blockCheckError) {
+          console.error('[chat] could not check rejected message:', blockCheckError)
+        }
+      }
       if (!isCallEvent) {
         setMessages(prev => prev.map(m => (
           m.id === tempId ? { ...m, _status: 'failed' } : m
         )))
-        showToast('Failed to send')
+        showToast(blockedOnInsert ? "You can't contact this user" : 'Failed to send')
       } else {
-        alert('Failed to send: ' + error.message)
+        alert(blockedOnInsert ? "You can't contact this user" : 'Failed to send: ' + error.message)
       }
       return
     }
@@ -2993,6 +3002,7 @@ async function uploadAndSend(file, type, caption = '') {
     otherAvatar,
     otherInitial,
     onCallMessage: (fields) => sendMessage('', 'text', null, fields),
+    onCallBlocked: (message) => showToast(message),
   }
 
   // Unified source caption for the in-chat header strip

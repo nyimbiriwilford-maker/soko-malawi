@@ -6,6 +6,7 @@ import { buildReceiverChatId } from '../utils/callNotifications'
 import { useCallDataBudget } from './useCallDataBudget'
 import { setCallBudgetPref, getCallBudgetPref } from '../lib/callBudgetPrefs'
 import { stopLowDataCap } from '../lib/callBitrateCap'
+import { isBlockedBetween } from '../lib/userBlocks'
 
 // TEMP - dev-only test hook, remove when budget UI ships
 if (import.meta.env.DEV) {
@@ -76,7 +77,14 @@ function sameCallId(a, b) {
   return String(a) === String(b)
 }
 
-export function useWebRTC({ userId, currentUser, onCallMessage, listingId, isServiceChat }) {
+export function useWebRTC({
+  userId,
+  currentUser,
+  onCallMessage,
+  onCallBlocked,
+  listingId,
+  isServiceChat,
+}) {
   const {
     sendSignal: ctxSendSignal,
     setActiveCall,
@@ -286,6 +294,19 @@ export function useWebRTC({ userId, currentUser, onCallMessage, listingId, isSer
       return
     }
 
+    let blocked
+    try {
+      blocked = await isBlockedBetween(cu.id, target)
+    } catch (error) {
+      console.error('[call] could not verify contact permission:', error)
+      onCallBlocked?.('Could not check whether you can contact this user')
+      return
+    }
+    if (blocked) {
+      onCallBlocked?.("You can't contact this user")
+      return
+    }
+
     claimCallStack?.('chat')
     updateCallType(type)
     callStateRef.current = 'calling'
@@ -343,6 +364,36 @@ export function useWebRTC({ userId, currentUser, onCallMessage, listingId, isSer
       cu.email ||
       cu.id
 
+    // Receiver must open chat with *caller* (us), not with themselves
+    const listingPart =
+      listingId && listingId !== 'undefined' ? listingId : null
+    const chatId = buildReceiverChatId(cu.id, listingPart)
+
+    const { error: offerError } = await supabase.from('call_offers').insert({
+      call_id: callId,
+      caller_id: cu.id,
+      callee_id: target,
+      offer_json: JSON.stringify(pc.localDescription.toJSON()),
+    })
+    if (offerError) {
+      let blockedOnInsert = false
+      if (offerError.code === '42501') {
+        try {
+          blockedOnInsert = await isBlockedBetween(cu.id, target)
+        } catch (error) {
+          console.error('[call] could not check rejected call offer:', error)
+        }
+      }
+      if (blockedOnInsert) {
+        onCallBlocked?.("You can't contact this user")
+      } else {
+        console.error('[call_offers] insert error:', offerError)
+        onCallBlocked?.('Could not start the call')
+      }
+      endCallLocally()
+      return
+    }
+
     playRingback()
 
     // Auto-cancel after 30s if unanswered
@@ -362,37 +413,45 @@ export function useWebRTC({ userId, currentUser, onCallMessage, listingId, isSer
       }
     }, 30000)
 
-    // Receiver must open chat with *caller* (us), not with themselves
-    const listingPart =
-      listingId && listingId !== 'undefined' ? listingId : null
-    const chatId = buildReceiverChatId(cu.id, listingPart)
+    let pushError
+    try {
+      const result = await supabase.functions.invoke('send-call-push', {
+        body: {
+          targetUserId: target,
+          callerName: fromName,
+          callerAvatar: cu.user_metadata?.avatar_url || null,
+          callType: type,
+          callId,
+          chatId,
+        },
+      })
+      pushError = result.error
+    } catch (error) {
+      pushError = error
+    }
+    if (pushError) {
+      console.error('[push] invoke error:', pushError)
+      try {
+        if (await isBlockedBetween(cu.id, target)) {
+          onCallBlocked?.("You can't contact this user")
+          endCallLocally()
+          return
+        }
+      } catch (error) {
+        console.error('[call] could not verify permission after push rejection:', error)
+        onCallBlocked?.('Could not check whether you can contact this user')
+        endCallLocally()
+        return
+      }
+    }
 
-    supabase.functions.invoke('send-call-push', {
-      body: {
-        targetUserId: target,
-        callerName: fromName,
-        callerAvatar: cu.user_metadata?.avatar_url || null,
-        callType: type,
-        callId,
-        fromUser: cu.id,
-        chatId,
-      },
-    }).catch((e) => console.log('[push] invoke error:', e))
+    if (callStateRef.current === 'idle') return
 
     // Ack that remote is ringing (caller UI can show "Ringing…")
     callStateRef.current = 'ringing'
     setCallState('ringing')
 
-    // Persist the offer so a missed ring broadcast can be recovered
-    supabase.from('call_offers').insert({
-      call_id: callId,
-      caller_id: cu.id,
-      callee_id: target,
-      offer_json: JSON.stringify(pc.localDescription.toJSON()),
-    }).then(({ error }) => {
-      if (error) console.error('[call_offers] insert error:', error)
-    })
-
+    // The offer row must pass RLS before either notification or ring is sent.
     await ctxSendSignal(target, 'ring', {
       offer: pc.localDescription.toJSON(),
       callType: type,
@@ -602,7 +661,7 @@ export function useWebRTC({ userId, currentUser, onCallMessage, listingId, isSer
   }
 
   function setupCallListener() {
-    const unregister = registerCallListener((payload) => {
+    const unregister = registerCallListener(async (payload) => {
       const { _event } = payload
       const myCallId = callIdRef.current
 
@@ -612,6 +671,17 @@ export function useWebRTC({ userId, currentUser, onCallMessage, listingId, isSer
         if (from && userIdRef.current && from !== userIdRef.current) {
           // Different peer — let GlobalCallListener handle
           return false
+        }
+        const myId = currentUserRef.current?.id
+        if (!from || !myId) {
+          console.error('[call] cannot verify incoming caller block')
+          return true
+        }
+        try {
+          if (await isBlockedBetween(myId, from)) return true
+        } catch (error) {
+          console.error('[call] could not check incoming caller block:', error)
+          return true
         }
         // Prefer GlobalCallListener for UI; do not swallow ring
         return false
@@ -977,9 +1047,6 @@ export function useWebRTC({ userId, currentUser, onCallMessage, listingId, isSer
         return
       }
 
-      sessionStorage.removeItem('__pendingCall')
-      sessionStorage.removeItem('__pendingCallId')
-
       const myId = currentUserRef.current?.id
       if (!myId) {
         console.error('[restorePendingCall] currentUser not ready')
@@ -987,6 +1054,21 @@ export function useWebRTC({ userId, currentUser, onCallMessage, listingId, isSer
         sessionStorage.setItem('__pendingCall', raw)
         return
       }
+      try {
+        if (await isBlockedBetween(myId, pending.fromUser)) {
+          sessionStorage.removeItem('__pendingCall')
+          sessionStorage.removeItem('__pendingCallId')
+          return
+        }
+      } catch (error) {
+        console.error('[restorePendingCall] could not check caller block:', error)
+        sessionStorage.removeItem('__pendingCall')
+        sessionStorage.removeItem('__pendingCallId')
+        return
+      }
+
+      sessionStorage.removeItem('__pendingCall')
+      sessionStorage.removeItem('__pendingCallId')
 
       callerIdRef.current = pending.fromUser
       incomingOfferRef.current = pending.offer
