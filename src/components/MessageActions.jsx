@@ -11,6 +11,10 @@ import {
   RotateCcw,
   Eye,
   ChevronLeft,
+  CheckSquare,
+  Flag,
+  Pin,
+  PinOff,
 } from 'lucide-react'
 
 const DANGER = { color: '#e5484d' }
@@ -30,6 +34,10 @@ export default function MessageActions({
   onForward,
   onOpenMedia,
   onEdit,
+  onSelect,
+  onReport,
+  onPin,
+  isPinned,
   onDeleteMe,
   onDeleteEveryone,
   onSetTimer,
@@ -215,6 +223,22 @@ export default function MessageActions({
               {msg._status === 'failed' && onRetry && (
                 <button type="button" className="ma-row" onClick={onRetry}>
                   <RotateCcw size={16} /><span>Retry send</span>
+                </button>
+              )}
+              {onPin && (
+                <button type="button" className="ma-row" onClick={onPin}>
+                  {isPinned ? <PinOff size={16} /> : <Pin size={16} />}
+                  <span>{isPinned ? 'Unpin message' : 'Pin message'}</span>
+                </button>
+              )}
+              {onReport && (
+                <button type="button" className="ma-row" onClick={onReport}>
+                  <Flag size={16} /><span>Report message</span>
+                </button>
+              )}
+              {onSelect && (
+                <button type="button" className="ma-row" onClick={onSelect}>
+                  <CheckSquare size={16} /><span>Select</span>
                 </button>
               )}
               <div className="ma-divider" />

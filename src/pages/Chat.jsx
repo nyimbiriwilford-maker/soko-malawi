@@ -27,6 +27,9 @@ import {
   Pause,
   Trash2,
   Play,
+  Reply,
+  Check,
+  Pin,
 } from 'lucide-react'
 import {
   buildOfferPayload,
@@ -46,6 +49,7 @@ import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
 import ForwardSheet from '../components/ForwardSheet'
 import AttachPreview from '../components/AttachPreview'
 import MessageActions from '../components/MessageActions'
+import MessageReportSheet from '../components/MessageReportSheet'
 import {
   stripForwardMark,
   canForwardMessage,
@@ -173,6 +177,12 @@ function ChatAvatar({ url, initial, size = 28, isMine = false, spacer = false })
 }
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '🔥', '😮', '🙏']
+const CHAT_REPORT_PIN = false
+
+function pinConversationKey(myId, otherId, source, contextId) {
+  const pair = [myId, otherId].filter(Boolean).sort().join(':')
+  return `${pair}:${source || 'direct'}:${contextId || ''}`
+}
 
 function haptic(ms = 12) {
   try { navigator.vibrate?.(ms) } catch { /* ignore */ }
@@ -310,11 +320,16 @@ const [swipeHintId, setSwipeHintId]     = useState(null)
 const [dmAccepted, setDmAccepted]       = useState(false)
 const [dmBusy, setDmBusy]               = useState(false)
 const [showReportSheet, setShowReportSheet] = useState(false)
+const [reportMsg, setReportMsg] = useState(null)
+const [pinnedMessage, setPinnedMessage] = useState(null)
 const [reportReason, setReportReason]   = useState('spam')
 const [reportDetails, setReportDetails] = useState('')
 const [showChatMenu, setShowChatMenu]   = useState(false)
 const [menuMode, setMenuMode]           = useState('main') // main | report | delete
 const [actionMode, setActionMode]       = useState('main') // main | delete | timer | edit
+const [selectMode, setSelectMode]       = useState(false)
+const [selectedIds, setSelectedIds]     = useState([])
+const [selectDeleteOpen, setSelectDeleteOpen] = useState(false)
 const [editingMsg, setEditingMsg]       = useState(null)
 const [editDraft, setEditDraft]         = useState('')
 const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or null
@@ -471,7 +486,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   const longPressRef       = useRef(null)
   const thumbPressTimer    = useRef(null)
   const longPressFiredRef  = useRef(false)
-  const swipeRef           = useRef({ id: null, x: 0, dx: 0, active: false })
+  const swipeRef           = useRef({ id: null, x: 0, y: 0, dx: 0, dy: 0, active: false, touch: false, horizontal: false })
   const lastTapRef         = useRef({ id: null, t: 0 })
   const toastTimerRef      = useRef(null)
   const reactionsKeyRef    = useRef('')
@@ -718,6 +733,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     setRequest(null)
     setIsServiceChat(false)
     isServiceChatRef.current = false
+    setPinnedMessage(null)
 
     if (contextId) {
       // Explicit source from URL/state first; otherwise detect by probing tables
@@ -735,6 +751,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     if (source === 'request' || location.state?.isRequest) setIsRequestChat(true)
 
     await loadMessages(user.id, source, contextId)
+    await loadPinnedMessage(user.id, source, contextId)
 
     let readQuery = supabase.from('messages').update({ read: true })
       .eq('to_user', user.id)
@@ -968,12 +985,12 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   }
 
   function openForward(msg) {
-    if (!canForwardMessage(msg)) {
-      showToast('This message can’t be forwarded')
-      return
-    }
+    openForwardMany([msg])
+  }
+
+  function openForwardMany(msgs) {
     // Image groups forward as the individual images they hold
-    const items = msg._isGroup && Array.isArray(msg._imageGroup) ? msg._imageGroup : [msg]
+    const items = (msgs || []).flatMap(msg => msg?._isGroup && Array.isArray(msg._imageGroup) ? msg._imageGroup : [msg])
     const forwardable = items.filter(canForwardMessage)
     if (!forwardable.length) {
       showToast('This message can’t be forwarded')
@@ -983,6 +1000,138 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     setImageActionMsg(null)
     setActionMode('main')
     setForwardMsgs(forwardable)
+  }
+
+  function toggleSelectMsg(msg) {
+    if (!msg?.id) return
+    haptic(8)
+    setSelectedIds(ids => ids.includes(msg.id) ? ids.filter(id => id !== msg.id) : [...ids, msg.id])
+  }
+
+  function beginSelect(msg) {
+    setSelectMode(true)
+    setSelectedIds(msg?.id ? [msg.id] : [])
+    setActionMsg(null)
+    setActionMode('main')
+    setSelectDeleteOpen(false)
+  }
+
+  function cancelSelect() {
+    setSelectMode(false)
+    setSelectedIds([])
+    setSelectDeleteOpen(false)
+  }
+
+  function forwardSelected() {
+    const msgs = messages.filter(m => selectedIds.includes(m.id))
+    if (!msgs.length) return
+    openForwardMany(msgs)
+    cancelSelect()
+  }
+
+  async function deleteSelectedForMe() {
+    const msgs = messages.filter(m => selectedIds.includes(m.id))
+    setSelectDeleteOpen(false)
+    cancelSelect()
+    for (const msg of msgs) await deleteMessageForMe(msg)
+  }
+
+  async function deleteSelectedForEveryone() {
+    const msgs = messages.filter(m => selectedIds.includes(m.id))
+    if (!msgs.length || !msgs.every(m => m.from_user === currentUserRef.current?.id)) return
+    setSelectDeleteOpen(false)
+    cancelSelect()
+    for (const msg of msgs) await deleteMessageForEveryone(msg)
+  }
+
+  async function submitMessageReport(reason, note) {
+    const msg = reportMsg
+    const myId = currentUserRef.current?.id
+    if (!msg?.id || !myId) return
+    const { error } = await supabase.from('message_reports').insert({
+      message_id: msg.id,
+      reporter_id: myId,
+      reason,
+      note: note || null,
+    })
+    if (error) {
+      console.warn('[Chat] report message:', error.message)
+      showToast('Could not send report')
+      return
+    }
+    showToast('Report sent')
+    setReportMsg(null)
+  }
+
+  async function loadPinnedMessage(myId, source, ctxId) {
+    if (!CHAT_REPORT_PIN || !myId || !userId) return
+    const key = pinConversationKey(myId, userId, source, ctxId)
+    try {
+      const { data, error } = await supabase
+        .from('chat_pins')
+        .select('message_id')
+        .eq('conversation_key', key)
+        .maybeSingle()
+      if (error || !data?.message_id) {
+        setPinnedMessage(null)
+        return
+      }
+      const { data: row, error: rowError } = await supabase
+        .from('messages')
+        .select('*')
+        .eq('id', data.message_id)
+        .maybeSingle()
+      setPinnedMessage(rowError ? null : (row || null))
+    } catch {
+      setPinnedMessage(null)
+    }
+  }
+
+  async function togglePinMessage(msg) {
+    const myId = currentUserRef.current?.id
+    if (!CHAT_REPORT_PIN || !msg?.id || !myId || String(msg.id).startsWith('temp_')) return
+    setActionMsg(null)
+    setActionMode('main')
+    const source = chatSourceRef.current || chatSource || 'direct'
+    const key = pinConversationKey(myId, userId, source, contextId)
+    const previous = pinnedMessage
+    if (previous?.id === msg.id) {
+      setPinnedMessage(null)
+      const { error } = await supabase.from('chat_pins').delete().eq('conversation_key', key)
+      if (error) {
+        console.warn('[Chat] unpin message:', error.message)
+        setPinnedMessage(previous)
+        showToast('Could not unpin message')
+      } else {
+        showToast('Unpinned')
+      }
+      return
+    }
+    setPinnedMessage(msg)
+    const { error } = await supabase.from('chat_pins').upsert({
+      conversation_key: key,
+      message_id: msg.id,
+      pinned_by: myId,
+      pinned_at: new Date().toISOString(),
+    }, { onConflict: 'conversation_key' })
+    if (error) {
+      console.warn('[Chat] pin message:', error.message)
+      setPinnedMessage(previous)
+      showToast('Could not pin message')
+    } else {
+      showToast('Pinned')
+    }
+  }
+
+  function scrollToPinnedMessage() {
+    if (!pinnedMessage) return
+    const el = document.getElementById(`msg-${pinnedMessage.id}`)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      highlightMsg(el)
+    } else {
+      showToast('Pinned message is not loaded')
+    }
   }
 
   function onForwarded({ failed, rowsByTarget, targets }) {
@@ -1233,14 +1382,16 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   function onBubblePointerDown(e, msg) {
     if (e.button != null && e.button !== 0) return
     // Don't hijack interactive media controls
-    if (e.target?.closest?.('a, video, audio, .media-image-wrap, .voice-play, .media-file, .msg-rx-chip')) return
+    if (e.target?.closest?.('a, button, video, audio, input, .media-image-wrap, .media-file, .msg-rx-chip, .voice-wave, .aud-card')) return
     const startX = e.clientX ?? e.touches?.[0]?.clientX ?? 0
-    swipeRef.current = { id: msg.id, x: startX, dx: 0, active: true }
+    const startY = e.clientY ?? e.touches?.[0]?.clientY ?? 0
+    const isTouch = e.pointerType === 'touch'
+    swipeRef.current = { id: msg.id, x: startX, y: startY, dx: 0, dy: 0, active: true, touch: isTouch, horizontal: false }
     longPressFiredRef.current = false
     clearTimeout(longPressRef.current)
     longPressRef.current = setTimeout(() => {
       if (!swipeRef.current.active) return
-      if (Math.abs(swipeRef.current.dx) > 12) return
+      if (Math.abs(swipeRef.current.dx) > 12 || Math.abs(swipeRef.current.dy) > 12) return
       longPressFiredRef.current = true
       openActions(msg)
       swipeRef.current.active = false
@@ -1250,36 +1401,53 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   function onBubblePointerMove(e, msg) {
     if (!swipeRef.current.active || swipeRef.current.id !== msg.id) return
     const x = e.clientX ?? e.touches?.[0]?.clientX ?? swipeRef.current.x
+    const y = e.clientY ?? e.touches?.[0]?.clientY ?? swipeRef.current.y
     const dx = x - swipeRef.current.x
+    const dy = y - swipeRef.current.y
     swipeRef.current.dx = dx
-    // Cancel long-press once user is clearly swiping
-    if (Math.abs(dx) > 12) clearTimeout(longPressRef.current)
+    swipeRef.current.dy = dy
+    // Cancel long-press once the pointer clearly moves
+    if (Math.abs(dx) > 12 || Math.abs(dy) > 12) clearTimeout(longPressRef.current)
     const el = document.getElementById(`msg-bubble-${msg.id}`)
+    if (!swipeRef.current.touch) {
+      // Mouse/pen: swipe is touch-only; preserve vertical scroll and long-press.
+      if (el && Math.abs(dy) > 12) {
+        swipeRef.current.active = false
+        el.style.transition = 'transform 0.18s ease'
+        el.style.transform = 'translateX(0)'
+        setSwipeHintId(null)
+      }
+      return
+    }
+    if (!swipeRef.current.horizontal) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+        swipeRef.current.active = false
+        setSwipeHintId(null)
+        return
+      }
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) swipeRef.current.horizontal = true
+      else return
+    }
     if (el) {
-      // Swipe toward center of screen to reply
-      const isMine = msg.from_user === currentUserRef.current?.id
-      const clamped = Math.max(-72, Math.min(72, dx))
-      // Mine: swipe left; theirs: swipe right
-      const useful = isMine ? Math.min(0, clamped) : Math.max(0, clamped)
+      const useful = Math.max(0, Math.min(80, dx))
       el.style.transform = `translateX(${useful}px)`
       el.style.transition = 'none'
-      setSwipeHintId(Math.abs(useful) > 36 ? msg.id : null)
+      setSwipeHintId(useful > 20 ? msg.id : null)
     }
   }
 
   function onBubblePointerUp(e, msg) {
     clearTimeout(longPressRef.current)
-    const { dx, active } = swipeRef.current
+    const { dx, dy, active, touch, horizontal } = swipeRef.current
     swipeRef.current.active = false
+    swipeRef.current.horizontal = false
     const el = document.getElementById(`msg-bubble-${msg.id}`)
     if (el) {
       el.style.transition = 'transform 0.18s ease'
       el.style.transform = 'translateX(0)'
     }
-    const isMine = msg.from_user === currentUserRef.current?.id
-    const threshold = 48
-    const swipedReply = isMine ? dx < -threshold : dx > threshold
-    if (active && swipedReply) {
+    const swipedReply = touch && active && horizontal && dx >= 60
+    if (swipedReply) {
       haptic(10)
       setReplyTo(msg)
       setTimeout(() => inputRef.current?.focus(), 50)
@@ -1288,7 +1456,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     }
     setSwipeHintId(null)
     // Double-tap reaction if not a swipe / long-press
-    if (active && !longPressFiredRef.current && Math.abs(dx) < 10) {
+    if (active && !longPressFiredRef.current && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
       handleBubbleDoubleTap(msg)
     }
     longPressFiredRef.current = false
@@ -3010,6 +3178,21 @@ async function uploadAndSend(file, type, caption = '') {
     return ['Hi! Is this still available?', 'What is your best price?', 'Where can we meet?']
   })()
   const renderedDateKeys = new Set()
+  const selectedMsgs = selectMode ? messages.filter(m => selectedIds.includes(m.id)) : []
+  const allSelectedMine = selectedMsgs.length > 0 && selectedMsgs.every(m => m.from_user === currentUser?.id)
+  const pinnedDisplay = pinnedMessage
+    ? (messages.find(m => m.id === pinnedMessage.id) || pinnedMessage)
+    : null
+  const pinnedPreview = (() => {
+    if (!pinnedDisplay) return ''
+    const text = decodeReply(pinnedDisplay.body || '').body?.trim()
+    if (text) return text.length > 90 ? `${text.slice(0, 90)}…` : text
+    if (pinnedDisplay.media_type === 'image') return 'Photo'
+    if (pinnedDisplay.media_type === 'video') return 'Video'
+    if (pinnedDisplay.media_type === 'audio' || pinnedDisplay.media_type === 'voice') return 'Voice message'
+    if (pinnedDisplay.media_type === 'offer') return 'Price offer'
+    return 'Message'
+  })()
 
   // ── Main render ──────────────────────────────────────────────────────────
   return (
@@ -3272,6 +3455,17 @@ async function uploadAndSend(file, type, caption = '') {
         </div>
       )}
 
+      {selectMode && (
+        <div className="chat-select-bar" role="region" aria-label="Select messages">
+          <button type="button" className="chat-select-cancel" onClick={cancelSelect}>Cancel</button>
+          <span className="chat-select-count">{selectedMsgs.length} selected</span>
+          <div className="chat-select-actions">
+            <button type="button" onClick={forwardSelected} disabled={!selectedMsgs.some(canForwardMessage)}>Forward</button>
+            <button type="button" className="is-danger" onClick={() => setSelectDeleteOpen(true)} disabled={!selectedMsgs.length}>Delete</button>
+          </div>
+        </div>
+      )}
+
       {/* ── In-chat search bar ── */}
       {chatSearch !== null && (
         <div className="chat-search-bar">
@@ -3330,6 +3524,14 @@ async function uploadAndSend(file, type, caption = '') {
             </svg>
           )}
         </div>
+      )}
+
+      {CHAT_REPORT_PIN && pinnedDisplay && (
+        <button type="button" className="chat-pin-bar" onClick={scrollToPinnedMessage} aria-label="Pinned message">
+          <Pin size={14} strokeWidth={2.4} />
+          <span className="chat-pin-label">Pinned</span>
+          <span className="chat-pin-text">{pinnedPreview}</span>
+        </button>
       )}
 
       {isRequestChat && chatSource === 'request' && !request && (
@@ -3593,7 +3795,18 @@ async function uploadAndSend(file, type, caption = '') {
                 </div>
               )}
 
-              <div className={`msg-row ${isMine ? 'is-mine' : 'is-theirs'}${isLast ? ' is-group-end' : ''}${isFailed ? ' is-failed' : ''}`}>
+              <div className={`msg-row ${isMine ? 'is-mine' : 'is-theirs'}${isLast ? ' is-group-end' : ''}${isFailed ? ' is-failed' : ''}${selectMode ? ' is-selecting' : ''}`}>
+                {selectMode && (
+                  <button
+                    type="button"
+                    className={`msg-check${selectedIds.includes(msg.id) ? ' is-on' : ''}`}
+                    onClick={e => { e.stopPropagation(); toggleSelectMsg(msg) }}
+                    aria-label={selectedIds.includes(msg.id) ? 'Deselect message' : 'Select message'}
+                    aria-pressed={selectedIds.includes(msg.id)}
+                  >
+                    {selectedIds.includes(msg.id) && <Check size={13} strokeWidth={3} />}
+                  </button>
+                )}
                 {!isMine && (
                   <button
                     type="button"
@@ -3664,25 +3877,32 @@ async function uploadAndSend(file, type, caption = '') {
                         actionMsg?.id === msg.id ? 'is-selected' : '',
                         radiusClass,
                       ].filter(Boolean).join(' ')}
-                      onPointerDown={e => !deletedEveryone && onBubblePointerDown(e, msg)}
-                      onPointerMove={e => !deletedEveryone && onBubblePointerMove(e, msg)}
-                      onPointerUp={e => !deletedEveryone && onBubblePointerUp(e, msg)}
-                      onPointerCancel={() => onBubblePointerCancel(msg)}
-                      onContextMenu={e => { e.preventDefault(); if (!deletedEveryone) openActions(msg) }}
-                      onClick={() => {
+                      onPointerDown={e => !deletedEveryone && !selectMode && onBubblePointerDown(e, msg)}
+                      onPointerMove={e => !deletedEveryone && !selectMode && onBubblePointerMove(e, msg)}
+                      onPointerUp={e => !deletedEveryone && !selectMode && onBubblePointerUp(e, msg)}
+                      onPointerCancel={() => !selectMode && onBubblePointerCancel(msg)}
+                      onContextMenu={e => { e.preventDefault(); if (!deletedEveryone && !selectMode) openActions(msg) }}
+                      onClick={e => {
+                        if (selectMode) {
+                          if (e.target?.closest?.('button, a, input, audio, video')) return
+                          toggleSelectMsg(msg)
+                          return
+                        }
                         if (isFailed) retryMessage(msg)
                       }}
                       role="button"
                       tabIndex={0}
                       onKeyDown={e => {
                         if ((e.key === 'Enter' || e.key === ' ') && !deletedEveryone) {
-                          e.preventDefault(); openActions(msg)
+                          e.preventDefault()
+                          if (selectMode) toggleSelectMsg(msg)
+                          else openActions(msg)
                         }
                       }}
                     >
                       {swipeHintId === msg.id && !deletedEveryone && (
                         <span className={`swipe-reply-hint ${isMine ? 'is-mine' : ''}`} aria-hidden>
-                          ↩
+                          <Reply size={14} />
                         </span>
                       )}
                       <div className={`offer-card is-${effStatus}`}>
@@ -3868,25 +4088,32 @@ async function uploadAndSend(file, type, caption = '') {
                         actionMsg?.id === msg.id ? 'is-selected' : '',
                         radiusClass,
                       ].filter(Boolean).join(' ')}
-                      onPointerDown={e => !deletedEveryone && onBubblePointerDown(e, msg)}
-                      onPointerMove={e => !deletedEveryone && onBubblePointerMove(e, msg)}
-                      onPointerUp={e => !deletedEveryone && onBubblePointerUp(e, msg)}
-                      onPointerCancel={() => onBubblePointerCancel(msg)}
-                      onContextMenu={e => { e.preventDefault(); if (!deletedEveryone) openActions(msg) }}
-                      onClick={() => {
+                      onPointerDown={e => !deletedEveryone && !selectMode && onBubblePointerDown(e, msg)}
+                      onPointerMove={e => !deletedEveryone && !selectMode && onBubblePointerMove(e, msg)}
+                      onPointerUp={e => !deletedEveryone && !selectMode && onBubblePointerUp(e, msg)}
+                      onPointerCancel={() => !selectMode && onBubblePointerCancel(msg)}
+                      onContextMenu={e => { e.preventDefault(); if (!deletedEveryone && !selectMode) openActions(msg) }}
+                      onClick={e => {
+                        if (selectMode) {
+                          if (e.target?.closest?.('button, a, input, audio, video')) return
+                          toggleSelectMsg(msg)
+                          return
+                        }
                         if (isFailed) retryMessage(msg)
                       }}
                       role="button"
                       tabIndex={0}
                       onKeyDown={e => {
                         if ((e.key === 'Enter' || e.key === ' ') && !deletedEveryone) {
-                          e.preventDefault(); openActions(msg)
+                          e.preventDefault()
+                          if (selectMode) toggleSelectMsg(msg)
+                          else openActions(msg)
                         }
                       }}
                     >
                       {swipeHintId === msg.id && !deletedEveryone && (
                         <span className={`swipe-reply-hint ${isMine ? 'is-mine' : ''}`} aria-hidden>
-                          ↩
+                          <Reply size={14} />
                         </span>
                       )}
                       {deletedEveryone ? (
@@ -4069,6 +4296,10 @@ async function uploadAndSend(file, type, caption = '') {
             onForward={() => openForward(actionMsg)}
             onOpenMedia={actionMsg.media_url ? () => { setLightbox({ url: actionMsg.media_url, type: actionMsg.media_type === 'video' ? 'video' : 'image', caption: decodeReply(actionMsg.body || '').body }); setActionMsg(null) } : null}
             onEdit={() => startEditMessage(actionMsg)}
+            onSelect={() => beginSelect(actionMsg)}
+            onPin={CHAT_REPORT_PIN ? () => togglePinMessage(actionMsg) : null}
+            isPinned={CHAT_REPORT_PIN && pinnedMessage?.id === actionMsg.id}
+            onReport={CHAT_REPORT_PIN && actionMsg.from_user !== currentUser?.id ? () => { const target = actionMsg; setActionMsg(null); setActionMode('main'); setReportMsg(target) } : null}
             onDeleteMe={() => deleteMessageForMe(actionMsg)}
             onDeleteEveryone={() => deleteMessageForEveryone(actionMsg)}
             onSetTimer={ms => setMessageDisappear(actionMsg, ms)}
@@ -4081,6 +4312,28 @@ async function uploadAndSend(file, type, caption = '') {
           />
         )
       })()}
+
+      {CHAT_REPORT_PIN && reportMsg && (
+        <MessageReportSheet onClose={() => setReportMsg(null)} onSubmit={submitMessageReport} />
+      )}
+
+      {selectDeleteOpen && (
+        <div className="chat-action-scrim" onClick={() => setSelectDeleteOpen(false)} role="presentation">
+          <div className="chat-action-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-label="Delete selected messages">
+            <div className="chat-action-handle" />
+            <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 6, padding: '0 4px' }}>
+              Delete {selectedMsgs.length} message{selectedMsgs.length === 1 ? '' : 's'}?
+            </div>
+            <div className="chat-action-list">
+              <button type="button" onClick={deleteSelectedForMe}>Delete for me</button>
+              {allSelectedMine && (
+                <button type="button" className="is-danger" onClick={deleteSelectedForEveryone}>Delete for everyone</button>
+              )}
+              <button type="button" onClick={() => setSelectDeleteOpen(false)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Per-image action sheet ── */}
       {imageActionMsg && (

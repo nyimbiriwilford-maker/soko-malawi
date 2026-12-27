@@ -158,3 +158,24 @@
 .chat-thread .aud-line span { display: block; height: 100%; background: #b86e00; }
 .chat-thread .aud-dl { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #6b7a70; }
 .chat-thread .aud-dl:hover { background: #eef2f0; }
+
+/* Swipe-to-reply icon (touch) */
+.chat-thread .swipe-reply-hint.is-mine { left: -28px; right: auto; }
+
+/* Multi-select messages */
+.chat-thread .chat-select-bar { display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding: 8px 12px; background: #fff; border-bottom: 1px solid var(--chat-line); }
+.chat-thread .chat-select-cancel { border: 0; background: transparent; color: #17734a; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; padding: 4px 2px; }
+.chat-thread .chat-select-count { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; color: #0f1410; }
+.chat-thread .chat-select-actions { display: flex; align-items: center; gap: 6px; }
+.chat-thread .chat-select-actions button { border: 0; border-radius: 10px; padding: 7px 12px; background: #e7f4ec; color: #17734a; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.chat-thread .chat-select-actions button:disabled { opacity: .45; cursor: default; }
+.chat-thread .chat-select-actions button.is-danger { background: #fdeeee; color: #e5484d; }
+.chat-thread .msg-check { width: 22px; height: 22px; flex-shrink: 0; align-self: center; border: 1.5px solid #b9c6bf; border-radius: 50%; background: #fff; color: #fff; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.chat-thread .msg-check.is-on { background: #17734a; border-color: #17734a; }
+.chat-thread .msg-row.is-selecting .msg-bubble { cursor: pointer; }
+.chat-thread .msg-row.is-selecting .msg-reply-btn { display: none; }
+
+/* Pinned message bar */
+.chat-thread .chat-pin-bar { display: flex; align-items: center; gap: 7px; flex-shrink: 0; width: 100%; border: 0; border-bottom: 1px solid var(--chat-line); padding: 7px 14px; background: #f5faf7; color: #17734a; font: inherit; text-align: left; cursor: pointer; }
+.chat-thread .chat-pin-label { flex-shrink: 0; font-size: 11px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+.chat-thread .chat-pin-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 550; color: #36453b; }
