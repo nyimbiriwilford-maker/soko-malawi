@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { X, SendHorizontal, Play, Pause, FileText, Music } from 'lucide-react'
+import { X, SendHorizontal, Play, Pause, FileText, Music, Pencil, Plus } from 'lucide-react'
+import ImageEditor from './ImageEditor'
 
 const size = b => !b ? '' : b < 1048576 ? `${Math.ceil(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`
 const clock = s => Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00'
@@ -36,13 +37,20 @@ function AudioCard({ item }) {
   )
 }
 
-export default function AttachPreview({ items, uploading, onClose, onRemove, onCaption, onSend }) {
+export default function AttachPreview({ items, uploading, onClose, onRemove, onCaption, onSend, onReplace, onAdd }) {
+  const [editing, setEditing] = useState(null)
   const type = items[0]?.type
   const title = type === 'image' ? (items.length > 1 ? `Send ${items.length} photos` : 'Send photo')
     : type === 'video' ? 'Send video' : type === 'audio' ? 'Send audio' : 'Send file'
 
   return (
     <div className="pv-overlay" onClick={() => !uploading && onClose()}>
+      {editing !== null && items[editing] && (
+        <div onClick={e => e.stopPropagation()}>
+          <ImageEditor file={items[editing].file} onCancel={() => setEditing(null)}
+            onSave={file => { onReplace(editing, file); setEditing(null) }} />
+        </div>
+      )}
       <style>{CSS}</style>
       <div className="pv-card" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
         <div className="pv-head">
@@ -54,7 +62,11 @@ export default function AttachPreview({ items, uploading, onClose, onRemove, onC
           {items.map((p, i) => (
             <div key={p.url} className="pv-item">
               {p.type === 'image' && <img src={p.url} alt="" />}
+              {p.type === 'image' && !uploading && (
+                <button type="button" className="pv-edit" onClick={() => setEditing(i)} aria-label="Edit photo"><Pencil size={14} /> Edit</button>
+              )}
               {p.type === 'video' && <video src={p.url} controls playsInline />}
+              {p.type === 'video' && <div className="pv-meta pv-vmeta"><span>{p.file?.name}</span><span>{size(p.file?.size)}</span></div>}
               {p.type === 'audio' && <AudioCard item={p} />}
               {p.type === 'file' && (
                 <div className="pv-doc">
@@ -72,6 +84,12 @@ export default function AttachPreview({ items, uploading, onClose, onRemove, onC
           ))}
         </div>
 
+        {type === 'image' && !uploading && (
+          <label className="pv-add">
+            <Plus size={16} /> Add photos
+            <input type="file" accept="image/*" multiple hidden onChange={e => { onAdd(Array.from(e.target.files)); e.target.value = '' }} />
+          </label>
+        )}
         <div className="pv-foot">
           <input className="pv-caption" placeholder="Add a caption…" value={items[0]?.caption || ''}
             onChange={e => onCaption(e.target.value)}
@@ -110,6 +128,11 @@ const CSS = `
 .pv-send{width:46px;height:46px;flex-shrink:0;border:0;border-radius:50%;background:#17734a;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .pv-send:disabled{opacity:.6}
 .pv-spin{width:18px;height:18px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:pvSpin .8s linear infinite}
+.pv-edit{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:5px;border:0;border-radius:16px;padding:6px 12px;background:rgba(0,0,0,.65);color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.pv-add{align-self:flex-start;display:flex;align-items:center;gap:6px;margin:0 16px 8px;padding:7px 14px;border-radius:16px;background:#e7f4ec;color:#17734a;font-size:12.5px;font-weight:700;cursor:pointer}
+.pv-vmeta{gap:12px;margin-top:8px}
+.pv-vmeta span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-item video{background:#000}
 @keyframes pvUp{from{transform:translateY(16px);opacity:0}}
 @keyframes pvSpin{to{transform:rotate(360deg)}}
 @media(max-width:600px){.pv-overlay{align-items:flex-end;padding:0}.pv-card{max-width:none;border-radius:20px 20px 0 0}}

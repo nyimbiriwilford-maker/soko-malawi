@@ -4422,6 +4422,8 @@ async function uploadAndSend(file, type, caption = '') {
           onRemove={i => setPreview(ps => ps.filter((_, j) => j !== i))}
           onCaption={text => setPreview(ps => ps.map((p, i) => i === 0 ? { ...p, caption: text } : p))}
           onSend={() => uploadQueue(preview)}
+          onReplace={(i, file) => setPreview(ps => ps.map((p, j) => j === i ? { ...p, file, url: URL.createObjectURL(file) } : p))}
+          onAdd={files => setPreview(ps => [...ps, ...files.map(file => ({ file, url: URL.createObjectURL(file), type: 'image', caption: '' }))])}
         />
       )}
 

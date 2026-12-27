@@ -194,7 +194,6 @@ export function CallProvider({ children }) {
         prev.otherAvatar === payload.otherAvatar &&
         prev.otherInitial === payload.otherInitial &&
         prev.currentUser?.id === payload.currentUser?.id &&
-        prev.onCallMessage === payload.onCallMessage &&
         prev.isServiceChatRef === payload.isServiceChatRef
       ) {
         // Keep latest refs even when identity is "same"
