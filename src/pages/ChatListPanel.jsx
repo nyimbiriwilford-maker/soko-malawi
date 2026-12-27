@@ -510,27 +510,30 @@ export default function ChatListPanel() {
         onMouseUp={cancelLongPress}
         onMouseLeave={cancelLongPress}
       >
-        <div style={{ position: 'relative', flexShrink: 0 }}>
-          <ConversationAvatar chat={chat} />
-          {isOnline && <span role="img" aria-label="Online" style={S.onlineAvatarDot} />}
-        </div>
+        <ConversationAvatar chat={chat} />
         <div style={S.chatInfo}>
           <div style={S.chatTop}>
             <span style={S.chatName}>{chat.displayName}</span>
             <span style={S.chatMeta}>
               <span style={S.chatTime}>{timeLabel(activityAt)}</span>
+              {isOnline && (
+                <span style={S.onlineStatus}>
+                  <span style={S.onlineStatusDot} />
+                  Online
+                </span>
+              )}
             </span>
           </div>
           {chat.item?.title && (
             <div
-              style={S.itemTitle}
+              style={{ ...S.itemTitle, ...(isOnline ? S.onlineTextReserve : {}) }}
               title={chat.item.title}
             >
               {chat.item.title}
             </div>
           )}
           <div style={S.chatBottom}>
-            <div style={S.lastMsg}>
+            <div style={{ ...S.lastMsg, ...(isOnline ? S.onlineTextReserve : {}) }}>
               {renderLastMsg(chat)}
             </div>
             {chat.unread > 0 && (
@@ -1074,17 +1077,29 @@ const S = {
     fontSize: 11,
     color: '#8a958d',
   },
-  onlineAvatarDot: {
+  onlineStatus: {
     position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 12,
-    height: 12,
+    top: 'calc(100% + 4px)',
+    right: 0,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 4,
+    color: '#16a34a',
+    fontSize: 11,
+    fontWeight: 600,
+    lineHeight: 1,
+    whiteSpace: 'nowrap',
+    zIndex: 1,
+  },
+  onlineStatusDot: {
+    width: 6,
+    height: 6,
+    flex: '0 0 6px',
     borderRadius: '50%',
     background: '#22c55e',
-    border: '2px solid #fff',
-    boxSizing: 'border-box',
-    zIndex: 2,
+  },
+  onlineTextReserve: {
+    paddingRight: 46,
   },
   chatBottom: {
     display: 'flex',
