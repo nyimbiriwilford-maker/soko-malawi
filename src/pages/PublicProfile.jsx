@@ -236,7 +236,7 @@ export default function PublicProfile() {
 
   const derived = useMemo(() => {
     if (!profile) return null
-    const status = getOnlineStatus(profile.last_seen)
+    const status = getOnlineStatus(profile.show_online === true ? profile.last_seen : null)
     const isOwnProfile = currentUserId === profile?.id
     const shopPath = shop?.slug
       ? `/shop/${shop.slug}`

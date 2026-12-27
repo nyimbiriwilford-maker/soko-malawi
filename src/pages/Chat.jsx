@@ -734,7 +734,11 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     setOtherUser(other || { id: userId, name: otherProf?.full_name || 'User' })
 
     // Load last_seen from profile on mount
-    if (otherProf?.last_seen) setOtherLastSeen(new Date(otherProf.last_seen))
+    if (otherProf?.show_online === true && otherProf.last_seen) {
+      setOtherLastSeen(new Date(otherProf.last_seen))
+    } else {
+      setOtherLastSeen(null)
+    }
 
     // ── Resolve chat source (listing / service / shop / request / direct) ──
     let source = resolveChatSource({
@@ -1531,7 +1535,16 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
           if (otherTypingRef.current || otherRecordingRef.current) return
           setOtherOnline(false)
           if (onlineAt) setOtherLastSeen(onlineAt)
-          supabase.from('profiles').select('last_seen').eq('id', userId).maybeSingle().then(({ data }) => {
+          supabase.from('profiles').select('last_seen,show_online').eq('id', userId).maybeSingle().then(({ data, error }) => {
+            if (error) {
+              console.error('[chat] could not load last-seen visibility:', error)
+              setOtherLastSeen(null)
+              return
+            }
+            if (data?.show_online !== true) {
+              setOtherLastSeen(null)
+              return
+            }
             if (data?.last_seen) {
               const d = new Date(data.last_seen)
               setOtherLastSeen(prev => (!prev || d > prev ? d : prev))
@@ -1589,6 +1602,10 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
         }
       },
       (lastSeenDate) => {
+        if (lastSeenDate === null) {
+          setOtherLastSeen(null)
+          return
+        }
         if (lastSeenDate) {
           setOtherLastSeen(prev => {
             if (!prev) return lastSeenDate

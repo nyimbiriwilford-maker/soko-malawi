@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Archive, Ban, CheckCheck, ListChecks, ShieldCheck } from 'lucide-react'
+import { Archive, Ban, CheckCheck, ListChecks, Settings, ShieldCheck } from 'lucide-react'
 
 const ICON_PROPS = { size: 18, strokeWidth: 1.75 }
 
@@ -12,6 +12,7 @@ export default function ChatListMenu({
   onSelectChats,
   onArchivedChats,
   onBlockedUsers,
+  onChatSettings,
   onSafetyCentre,
 }) {
   const [position, setPosition] = useState({ top: 64, right: 16 })
@@ -130,6 +131,16 @@ export default function ChatListMenu({
             >
               <Ban {...ICON_PROPS} />
               <span>Blocked users</span>
+            </button>
+            <div className="clm-divider" role="separator" />
+            <button
+              type="button"
+              className="clm-row"
+              role="menuitem"
+              onClick={onChatSettings}
+            >
+              <Settings {...ICON_PROPS} />
+              <span>Chat settings</span>
             </button>
             <div className="clm-divider" role="separator" />
             <button

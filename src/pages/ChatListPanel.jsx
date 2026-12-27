@@ -12,7 +12,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react'
-import { watchUserOnline } from '../hooks/usePresence'
+import { setShowOnlineForUser, watchUserOnline } from '../hooks/usePresence'
 import { supabase } from '../lib/supabase'
 import {
   isChatHiddenByState,
@@ -23,6 +23,7 @@ import {
 } from '../lib/chatStates'
 import ArchivedChatsPanel from '../components/ArchivedChatsPanel'
 import BlockedUsersPanel from '../components/BlockedUsersPanel'
+import ChatSettingsPanel from '../components/ChatSettingsPanel'
 import ChatListMenu from '../components/ChatListMenu'
 import {
   sourceFromMessage,
@@ -952,6 +953,16 @@ export default function ChatListPanel() {
     )
   }
 
+  if (activeScreen === 'chat-settings') {
+    return (
+      <ChatSettingsPanel
+        currentUser={currentUser}
+        onBack={() => setActiveScreen('list')}
+        onOnlineChanged={setShowOnlineForUser}
+      />
+    )
+  }
+
   return (
     <div className="chat-list-panel" style={S.panel}>
       <style>{`
@@ -1075,6 +1086,10 @@ export default function ChatListPanel() {
           onBlockedUsers={() => {
             setListMenuOpen(false)
             setActiveScreen('blocked-users')
+          }}
+          onChatSettings={() => {
+            setListMenuOpen(false)
+            setActiveScreen('chat-settings')
           }}
           onSafetyCentre={() => {
             setListMenuOpen(false)

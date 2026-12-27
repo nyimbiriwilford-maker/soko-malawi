@@ -12,6 +12,8 @@ const ACTIVITY_STICKY_MS = 6_000
 export let globalChannel = null
 let refCount = 0
 let myPresenceUserId = null
+let showOnlineEnabled = false
+let preferenceRevision = 0
 
 // otherUserId → Set of callback entries
 const listeners = new Map()
@@ -89,15 +91,34 @@ function scheduleOffline(uid, leftAt) {
   // Keep the running timer, so new syncs cannot postpone offline
   if (offlineGraceTimers.has(uid)) return
 
-  const timer = setTimeout(() => {
+  const timer = setTimeout(async () => {
     offlineGraceTimers.delete(uid)
     if (isStickyOnline(uid) || stillPresent(uid)) return
+
+    let profile = null
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('show_online,last_seen')
+        .eq('id', uid)
+        .maybeSingle()
+      if (error) throw error
+      profile = data
+    } catch (error) {
+      console.error('[presence] could not verify online visibility:', error)
+    }
+
+    if (isStickyOnline(uid) || stillPresent(uid)) return
     confirmedLeaves.delete(uid)
+    const canShowOnline = profile?.show_online === true
+    const lastSeen = canShowOnline
+      ? (profile.last_seen ? new Date(profile.last_seen) : leftAt || null)
+      : null
     forEachListener(uid, (cb) => {
-      cb.onOnline?.(false, leftAt || undefined)
+      cb.onOnline?.(false, lastSeen || undefined)
       cb.onTyping?.(false, null)
       cb.onRecording?.(false, null)
-      if (leftAt) cb.onLastSeen?.(leftAt)
+      cb.onLastSeen?.(lastSeen)
     })
   }, OFFLINE_GRACE_MS)
   offlineGraceTimers.set(uid, timer)
@@ -141,7 +162,7 @@ let trackTimer = null
 
 function trackMe() {
   const uid = myPresenceUserId
-  if (!globalChannel || !uid) return
+  if (!showOnlineEnabled || !globalChannel || !uid) return
   const away = !!document.hidden && !iAmRecording
   if (String(away) === lastTrackSig) return
   const now = Date.now()
@@ -160,7 +181,7 @@ function trackMe() {
 
 function broadcastActivity(event, active) {
   const uid = myPresenceUserId
-  if (!globalChannel || !uid) return
+  if (!showOnlineEnabled || !globalChannel || !uid) return
   const flag = event === 'typing' ? 'typing' : 'recording'
   try {
     const _bcast = globalChannel.send({
@@ -179,13 +200,17 @@ function broadcastActivity(event, active) {
 }
 
 async function touchLastSeen(userId) {
-  if (!userId) return
+  if (!userId || !showOnlineEnabled) return
   try {
-    await supabase
+    const { error } = await supabase
       .from('profiles')
       .update({ last_seen: new Date().toISOString() })
       .eq('id', userId)
-  } catch { /* ignore */ }
+      .eq('show_online', true)
+    if (error) throw error
+  } catch (error) {
+    console.error('[presence] could not update last seen:', error)
+  }
 }
 
 function buildChannel(userId) {
@@ -275,6 +300,7 @@ function buildChannel(userId) {
       }, 10_000)
     }
     if (status === 'SUBSCRIBED') {
+      if (!showOnlineEnabled || ch !== globalChannel) return
       iAmTyping = false
       iAmRecording = false
       activityTarget = { peerId: null, contextId: null, source: null }
@@ -303,6 +329,11 @@ function setActivityTarget(target = {}) {
  * don't see the typer as offline on every keystroke.
  */
 export function setTypingIndicator(isTyping, target) {
+  if (!showOnlineEnabled) {
+    iAmTyping = false
+    activityTarget = { peerId: null, contextId: null, source: null }
+    return
+  }
   const wasTyping = iAmTyping
   const prevTarget = { ...activityTarget }
 
@@ -333,6 +364,11 @@ export function setTypingIndicator(isTyping, target) {
 }
 
 export function setRecordingIndicator(isRecording, target) {
+  if (!showOnlineEnabled) {
+    iAmRecording = false
+    activityTarget = { peerId: null, contextId: null, source: null }
+    return
+  }
   const wasRecording = iAmRecording
   const prevTarget = { ...activityTarget }
 
@@ -356,6 +392,36 @@ export function setRecordingIndicator(isRecording, target) {
   if (wasRecording !== iAmRecording || targetChanged || !isRecording) {
     trackMe()
   }
+}
+
+export async function setShowOnlineForUser(userId, enabled) {
+  if (!userId || typeof enabled !== 'boolean') {
+    throw new Error('Cannot change online visibility without a user and boolean value')
+  }
+  if (myPresenceUserId && myPresenceUserId !== userId) {
+    throw new Error('Cannot change online visibility for a different active user')
+  }
+
+  preferenceRevision++
+  myPresenceUserId = userId
+  showOnlineEnabled = enabled
+  if (enabled) {
+    if (refCount > 0 && !globalChannel) globalChannel = buildChannel(userId)
+    else if (globalChannel) {
+      trackMe()
+      touchLastSeen(userId)
+    }
+    return
+  }
+
+  iAmTyping = false
+  iAmRecording = false
+  activityTarget = { peerId: null, contextId: null, source: null }
+  lastTrackSig = ''
+  clearTimeout(trackTimer)
+  const closing = globalChannel
+  globalChannel = null
+  if (closing) await supabase.removeChannel(closing)
 }
 
 /**
@@ -392,25 +458,22 @@ export function useGlobalPresence(userId) {
   useEffect(() => {
     if (!userId) return
 
+    let cancelled = false
+    const currentPreferenceRevision = preferenceRevision
     refCount++
+    if (myPresenceUserId !== userId) showOnlineEnabled = false
     myPresenceUserId = userId
 
-    if (!globalChannel) {
-      globalChannel = buildChannel(userId)
-    } else {
-      trackMe()
-      touchLastSeen(userId)
-    }
-
     const checker = setInterval(() => {
-      if (globalChannel) notifyListeners(globalChannel.presenceState())
+      if (showOnlineEnabled && globalChannel) notifyListeners(globalChannel.presenceState())
     }, 3_000)
 
     const heartbeat = setInterval(() => {
-      if (!document.hidden) touchLastSeen(userId)
+      if (showOnlineEnabled && !document.hidden) touchLastSeen(userId)
     }, HEARTBEAT_MS)
 
     function onVisibility() {
+      if (!showOnlineEnabled) return
       if (document.hidden) {
         if (!iAmRecording) {
           iAmTyping = false
@@ -431,6 +494,7 @@ export function useGlobalPresence(userId) {
     document.addEventListener('visibilitychange', onVisibility)
 
     function onUnload() {
+      if (!showOnlineEnabled) return
       try {
         iAmTyping = false
         iAmRecording = false
@@ -439,25 +503,66 @@ export function useGlobalPresence(userId) {
           last_seen: new Date().toISOString(),
         })
         navigator.sendBeacon?.(
-          `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}`,
+          `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}&show_online=eq.true`,
           new Blob([body], { type: 'application/json' }),
         )
       } catch { /* ignore */ }
     }
     window.addEventListener('pagehide', onUnload)
 
+    async function loadOnlinePreference() {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('show_online')
+        .eq('id', userId)
+        .maybeSingle()
+      if (cancelled || currentPreferenceRevision !== preferenceRevision) return
+      if (error) {
+        console.error('[presence] could not load online visibility; presence disabled:', error)
+        return
+      }
+      if (typeof data?.show_online !== 'boolean') {
+        console.error('[presence] online visibility is unavailable; presence disabled')
+        return
+      }
+      if (!data.show_online) {
+        const { error: clearError } = await supabase
+          .from('profiles')
+          .update({ last_seen: null })
+          .eq('id', userId)
+          .eq('show_online', false)
+        if (clearError) {
+          console.error('[presence] could not clear hidden last seen:', clearError)
+        }
+        return
+      }
+
+      showOnlineEnabled = true
+      if (!globalChannel) {
+        globalChannel = buildChannel(userId)
+      } else {
+        trackMe()
+        touchLastSeen(userId)
+      }
+    }
+
+    loadOnlinePreference().catch(error => {
+      console.error('[presence] could not initialize presence:', error)
+    })
+
     return () => {
+      cancelled = true
       clearInterval(heartbeat)
       clearInterval(checker)
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', onUnload)
-      touchLastSeen(userId)
+      if (showOnlineEnabled) touchLastSeen(userId)
       refCount--
       if (refCount <= 0) {
-        try {
+        if (showOnlineEnabled) {
           broadcastActivity('typing', false)
           broadcastActivity('recording', false)
-        } catch { /* ignore */ }
+        }
         offlineGraceTimers.forEach(t => clearTimeout(t))
         offlineGraceTimers.clear()
         confirmedLeaves.clear()
@@ -467,6 +572,7 @@ export function useGlobalPresence(userId) {
         globalChannel = null
         if (closing) supabase.removeChannel(closing)
         myPresenceUserId = null
+        showOnlineEnabled = false
         iAmTyping = false
         iAmRecording = false
         activityTarget = { peerId: null, contextId: null, source: null }
@@ -480,7 +586,23 @@ export function useGlobalPresence(userId) {
 export function watchUserOnline(otherUserId, onOnline, onTyping, onRecording, onLastSeen) {
   if (!otherUserId) return () => {}
 
-  const entry = { onOnline, onTyping, onRecording, onLastSeen }
+  let canShowOnline = null
+  let visibilityRequest = null
+  const entry = {
+    onOnline: (online, onlineAt) => {
+      if (online && canShowOnline !== true) loadVisibility()
+      onOnline?.(canShowOnline === true && online, canShowOnline === true ? onlineAt : null)
+    },
+    onTyping: (typing, meta) => {
+      if (typing && canShowOnline !== true) loadVisibility()
+      onTyping?.(canShowOnline === true && typing, canShowOnline === true ? meta : null)
+    },
+    onRecording: (recording, meta) => {
+      if (recording && canShowOnline !== true) loadVisibility()
+      onRecording?.(canShowOnline === true && recording, canShowOnline === true ? meta : null)
+    },
+    onLastSeen: date => onLastSeen?.(canShowOnline === true ? date : null),
+  }
   let set = listeners.get(otherUserId)
   if (!set) {
     set = new Set()
@@ -488,26 +610,47 @@ export function watchUserOnline(otherUserId, onOnline, onTyping, onRecording, on
   }
   set.add(entry)
 
-  if (globalChannel) {
-    const state = globalChannel.presenceState()
-    const p = presenceMeta(state, otherUserId)
-    const onlineAt = p?.online_at ? new Date(p.online_at) : null
-    try { onOnline?.(!!(p && !p.away), onlineAt) } catch { /* ignore */ }
-    if (onlineAt) {
-      try { onLastSeen?.(onlineAt) } catch { /* ignore */ }
-    }
+  function loadVisibility() {
+    if (visibilityRequest) return visibilityRequest
+    visibilityRequest = supabase
+      .from('profiles')
+      .select('last_seen,show_online')
+      .eq('id', otherUserId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (error) throw error
+        canShowOnline = data?.show_online === true
+        if (!canShowOnline) {
+          entry.onOnline(false, null)
+          entry.onTyping(false, null)
+          entry.onRecording(false, null)
+          entry.onLastSeen(null)
+          return
+        }
+
+        const state = globalChannel?.presenceState() || {}
+        const presence = presenceMeta(state, otherUserId)
+        const onlineAt = presence?.online_at ? new Date(presence.online_at) : null
+        entry.onOnline(!!(presence && !presence.away), onlineAt)
+        if (onlineAt) {
+          entry.onLastSeen(onlineAt)
+        } else if (data?.last_seen) {
+          entry.onLastSeen(new Date(data.last_seen))
+        }
+      })
+      .catch(error => {
+        console.error('[presence] could not load user online visibility:', error)
+        canShowOnline = false
+        entry.onOnline(false, null)
+        entry.onTyping(false, null)
+        entry.onRecording(false, null)
+        entry.onLastSeen(null)
+      })
+      .finally(() => { visibilityRequest = null })
+    return visibilityRequest
   }
 
-  supabase
-    .from('profiles')
-    .select('last_seen')
-    .eq('id', otherUserId)
-    .maybeSingle()
-    .then(({ data }) => {
-      if (data?.last_seen) {
-        try { onLastSeen?.(new Date(data.last_seen)) } catch { /* ignore */ }
-      }
-    })
+  loadVisibility()
 
   return () => {
     const s = listeners.get(otherUserId)
