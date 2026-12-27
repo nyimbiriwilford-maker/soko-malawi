@@ -36,6 +36,7 @@ export default function MessageActions({
   onEdit,
   onSelect,
   onReport,
+  isReported,
   onPin,
   isPinned,
   onDeleteMe,
@@ -232,8 +233,8 @@ export default function MessageActions({
                 </button>
               )}
               {onReport && (
-                <button type="button" className="ma-row" onClick={onReport}>
-                  <Flag size={16} /><span>Report message</span>
+                <button type="button" className="ma-row" onClick={onReport} disabled={isReported} style={isReported ? { opacity: 0.5, cursor: 'default' } : undefined}>
+                  <Flag size={16} /><span>{isReported ? 'Already reported' : 'Report message'}</span>
                 </button>
               )}
               {onSelect && (

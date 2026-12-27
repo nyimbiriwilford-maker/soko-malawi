@@ -82,6 +82,23 @@ export default function Admin() {
   const [bannerAnalytics, setBannerAnalytics] = useState([])
   const [bannerAnalyticsLoading, setBannerAnalyticsLoading] = useState(false)
   const [anomalyCount, setAnomalyCount] = useState(0)
+  const [openMsgReports, setOpenMsgReports] = useState(0)
+
+  const loadMsgReportCount = useCallback(async () => {
+    if (!adminUserId) return
+    const { count, error } = await supabase
+      .from('message_reports')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'open')
+    if (!error) setOpenMsgReports(count || 0)
+  }, [adminUserId])
+
+  // Keep the badge current while the admin panel is open
+  useEffect(() => {
+    loadMsgReportCount()
+    const timer = setInterval(loadMsgReportCount, 30000)
+    return () => clearInterval(timer)
+  }, [loadMsgReportCount, tab])
 
   useEffect(() => { init() }, [])
 
@@ -1029,9 +1046,9 @@ async function loadUsers() {
     {shopReports.filter(r => r.status === 'pending').length}
   </span>
 )}
-{t === 'Safety' && (openUserReportCount + userBlocks.length) > 0 && (
+{t === 'Safety' && (openUserReportCount + openMsgReports) > 0 && (
   <span style={{ ...S.navPill, background: '#dc2626' }}>
-    {openUserReportCount + userBlocks.length}
+    {openUserReportCount + openMsgReports}
   </span>
 )}
               </button>
@@ -1825,7 +1842,7 @@ async function loadUsers() {
       {[
         { key: 'reports', label: `User reports (${userReports.length})` },
         { key: 'blocks', label: `Blocks (${userBlocks.length})` },
-        { key: 'messages', label: 'Message reports' },
+        { key: 'messages', label: openMsgReports > 0 ? `🔴 Message reports (${openMsgReports} new)` : 'Message reports' },
       ].map(s => (
         <button
           key={s.key}
@@ -1864,7 +1881,7 @@ async function loadUsers() {
       </button>
     </div>
 
-    {safetySubTab === 'messages' && <MessageReports />}
+    {safetySubTab === 'messages' && <MessageReports onChange={loadMsgReportCount} />}
 
     {safetySubTab === 'reports' && (
       <div style={S.tableCard}>

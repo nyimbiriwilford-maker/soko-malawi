@@ -333,6 +333,7 @@ const [dmAccepted, setDmAccepted]       = useState(false)
 const [dmBusy, setDmBusy]               = useState(false)
 const [showReportSheet, setShowReportSheet] = useState(false)
 const [reportMsg, setReportMsg] = useState(null)
+const [reportedIds, setReportedIds] = useState(() => new Set())
 const [pinnedMessage, setPinnedMessage] = useState(null)
 const [reportReason, setReportReason]   = useState('spam')
 const [reportDetails, setReportDetails] = useState('')
@@ -1057,6 +1058,18 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     for (const msg of msgs) await deleteMessageForEveryone(msg)
   }
 
+  // Check whether I already reported the message whose menu is open
+  useEffect(() => {
+    const id = actionMsg?.id
+    const myId = currentUser?.id
+    if (!CHAT_REPORT_PIN || !id || !myId || String(id).startsWith('temp_')) return
+    supabase.from('message_reports').select('id')
+      .eq('message_id', id).eq('reporter_id', myId).limit(1)
+      .then(({ data }) => {
+        if (data?.length) setReportedIds(s => new Set(s).add(id))
+      })
+  }, [actionMsg?.id, currentUser?.id])
+
   async function submitMessageReport(reason, note) {
     const msg = reportMsg
     const myId = currentUserRef.current?.id
@@ -1070,8 +1083,13 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     if (error) {
       console.warn('[Chat] report message:', error.message)
       showToast(error.code === '23505' ? 'You already reported this message' : 'Could not send report')
+      if (error.code === '23505') {
+        setReportedIds(s => new Set(s).add(msg.id))
+        setReportMsg(null)
+      }
       return
     }
+    setReportedIds(s => new Set(s).add(msg.id))
     showToast('Report sent')
     setReportMsg(null)
   }
@@ -4019,6 +4037,7 @@ async function uploadAndSend(file, type, caption = '') {
             onSelect={() => beginSelect(actionMsg)}
             onPin={CHAT_REPORT_PIN ? () => togglePinMessage(actionMsg) : null}
             isPinned={CHAT_REPORT_PIN && pinnedMessage?.id === actionMsg.id}
+            isReported={reportedIds.has(actionMsg.id)}
             onReport={CHAT_REPORT_PIN && actionMsg.from_user !== currentUser?.id ? () => { const target = actionMsg; setActionMsg(null); setActionMode('main'); setReportMsg(target) } : null}
             onDeleteMe={() => deleteMessageForMe(actionMsg)}
             onDeleteEveryone={() => deleteMessageForEveryone(actionMsg)}
