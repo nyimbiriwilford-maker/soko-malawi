@@ -199,6 +199,7 @@ export function CallProvider({ children }) {
         // Keep latest refs even when identity is "same"
         prev.currentUser = payload.currentUser
         prev.onCallMessage = payload.onCallMessage
+        prev.onCallBlocked = payload.onCallBlocked
         prev.isServiceChatRef = payload.isServiceChatRef
         return prev
       }
@@ -233,7 +234,9 @@ export function CallProvider({ children }) {
     const channel = supabase
       .channel(`call_inbox_${user.id}`, { config: { broadcast: { self: false } } })
       .on('broadcast', { event: 'call_signal' }, ({ payload }) => {
-        handleIncomingSignal(payload)
+        handleIncomingSignal(payload).catch((error) => {
+          console.error('[call inbox] signal handler failed:', error)
+        })
       })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
@@ -253,10 +256,15 @@ export function CallProvider({ children }) {
     channelRef.current = channel
   }
 
-  function handleIncomingSignal(payload) {
+  async function handleIncomingSignal(payload) {
     for (const listener of listenersRef.current) {
-      const handled = listener(payload)
-      if (handled) return
+      try {
+        const handled = await listener(payload)
+        if (handled) return
+      } catch (error) {
+        console.error('[call inbox] listener failed:', error)
+        if (payload._event === 'ring') return
+      }
     }
     if (payload._event === 'ring') setIncomingCall(payload)
   }

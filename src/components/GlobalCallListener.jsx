@@ -6,6 +6,7 @@ import { ICE_SERVERS } from '../lib/webrtc'
 import { chatPathFromCallIds } from '../utils/callNotifications'
 import { useCallDataBudget } from '../hooks/useCallDataBudget'
 import { startLowDataCap, stopLowDataCap } from '../lib/callBitrateCap'
+import { isBlockedBetween } from '../lib/userBlocks'
 import {
   CallShell,
   CallAvatar,
@@ -98,6 +99,35 @@ export default function GlobalCallListener() {
   const [callError, setCallError] = useState(null)
   const [switching, setSwitching] = useState(false)
   const [notice, setNotice] = useState(null)
+
+  async function ignoreBlockedCaller(callerId, source) {
+    if (!callerId) {
+      console.error(`[GlobalCallListener] missing caller id in ${source}`)
+      return true
+    }
+
+    let myUserId = myUserIdRef.current
+    if (!myUserId) {
+      try {
+        const { data: { user }, error } = await supabase.auth.getUser()
+        if (error) throw error
+        myUserId = user?.id || null
+        myUserIdRef.current = myUserId
+      } catch (error) {
+        console.error(`[GlobalCallListener] could not identify receiver in ${source}:`, error)
+        return true
+      }
+    }
+    if (!myUserId) return true
+
+    try {
+      return await isBlockedBetween(myUserId, callerId)
+    } catch (error) {
+      console.error(`[GlobalCallListener] could not check caller block in ${source}:`, error)
+      return true
+    }
+  }
+
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (user) myUserIdRef.current = user.id
@@ -106,8 +136,13 @@ export default function GlobalCallListener() {
 
   // Listen for push notification incoming call (when app is open)
   useEffect(() => {
-    function handleSwIncoming(e) {
+    async function handleSwIncoming(e) {
       const { callId, fromUser, chatId, callType, callerName } = e.detail
+
+      if (await ignoreBlockedCaller(fromUser, 'service worker push')) {
+        stopRingtone()
+        return
+      }
 
       // Already connected, or the user has committed to answering this call —
       // never re-ring or re-surface the incoming UI for a duplicate SW event.
@@ -137,14 +172,19 @@ export default function GlobalCallListener() {
       armOfferRecovery({ callId, fromUser, callType, chatId, callerName })
     }
 
-    window.addEventListener('sw-incoming-call', handleSwIncoming)
-    return () => window.removeEventListener('sw-incoming-call', handleSwIncoming)
+    const listener = (event) => {
+      handleSwIncoming(event).catch((error) => {
+        console.error('[GlobalCallListener] service-worker call handler failed:', error)
+      })
+    }
+    window.addEventListener('sw-incoming-call', listener)
+    return () => window.removeEventListener('sw-incoming-call', listener)
   }, [])
 
 
   // Listen for realtime ring signal
   useEffect(() => {
-    const unregister = registerCallListener((payload) => {
+    const unregister = registerCallListener(async (payload) => {
       // Caller cancelled before receiver answered
       if (payload._event === 'cancel' || payload._event === 'hangup' || payload._event === 'decline') {
         const isRinging   = callStateRef.current === 'idle' && incomingRef.current
@@ -198,6 +238,24 @@ export default function GlobalCallListener() {
       }
 
       if (payload._event !== 'ring') return false
+
+      if (await ignoreBlockedCaller(payload.fromUser, 'realtime ring')) {
+        if (String(swPendingRef.current?.callId) === String(payload.callId)) {
+          stopRing()
+          stopRingtone()
+          clearTimeout(offerRecoveryTimerRef.current)
+          clearTimeout(offerGiveUpTimerRef.current)
+          swPendingRef.current = null
+          answerWhenReadyRef.current = false
+          answerCommittedRef.current = false
+          setConnecting(false)
+          sessionStorage.removeItem('__globalCallActive')
+          sessionStorage.removeItem('__pendingCall')
+          sessionStorage.removeItem('__pendingCallId')
+          releaseCallStack?.('global')
+        }
+        return true
+      }
 
       // ── Answered/active call is the single source of truth ──
       // Once the user has committed to answer (or the call is connected), a ring
@@ -347,26 +405,29 @@ export default function GlobalCallListener() {
       claimCallStack?.('global')
       sessionStorage.removeItem('__pendingCall')
       sessionStorage.removeItem('__pendingCallId')
-      if (myUserIdRef.current) {
-        subscribeToIceCandidatesEarly(pending.callId, myUserIdRef.current)
-      } else {
-        supabase.auth.getUser().then(({ data: { user } }) => {
-          if (user) {
-            myUserIdRef.current = user.id
-            subscribeToIceCandidatesEarly(pending.callId, user.id)
-          }
-        })
-      }
     } catch {
       sessionStorage.removeItem('__globalCallActive')
       return
     }
-    // Defer UI state so the sync claim above wins the race with the chat stack.
-    setTimeout(() => {
-      incomingRef.current = restored
-      setIncoming(restored)
-      setIncomingCall?.(restored)
-    }, 0)
+    // Claim synchronously above; verify block status before restoring the incoming UI.
+    ignoreBlockedCaller(restored.fromUser, 'pending-call restore').then((blocked) => {
+      if (blocked) {
+        sessionStorage.removeItem('__globalCallActive')
+        releaseCallStack?.('global')
+        return
+      }
+      const myUserId = myUserIdRef.current
+      if (myUserId) subscribeToIceCandidatesEarly(restored.callId, myUserId)
+      setTimeout(() => {
+        incomingRef.current = restored
+        setIncoming(restored)
+        setIncomingCall?.(restored)
+      }, 0)
+    }).catch((error) => {
+      console.error('[GlobalCallListener] could not restore pending call:', error)
+      sessionStorage.removeItem('__globalCallActive')
+      releaseCallStack?.('global')
+    })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -964,6 +1025,24 @@ async function handleSwitchCamera() {
         callerName: swPendingRef.current?.callerName || incomingRef.current?.callerName || callInfo.callerName,
         callId,
         offer,
+      }
+      if (await ignoreBlockedCaller(src.fromUser, 'offer recovery')) {
+        stopRing()
+        stopRingtone()
+        swPendingRef.current = null
+        answerWhenReadyRef.current = false
+        answerCommittedRef.current = false
+        setConnecting(false)
+        if (String(incomingRef.current?.callId) === String(callId)) {
+          incomingRef.current = null
+          setIncoming(null)
+          dismissIncoming()
+        }
+        sessionStorage.removeItem('__globalCallActive')
+        sessionStorage.removeItem('__pendingCall')
+        sessionStorage.removeItem('__pendingCallId')
+        releaseCallStack?.('global')
+        return
       }
       const autoAnswer = answerWhenReadyRef.current
       swPendingRef.current = null

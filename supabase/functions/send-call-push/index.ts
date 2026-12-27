@@ -19,24 +19,87 @@ serve(async req => {
   }
 
   try {
-    const { targetUserId, callerName, callerAvatar, callType, callId, fromUser, chatId } = await req.json()
+    const authHeader = req.headers.get('Authorization') || ''
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+    if (!token) {
+      return new Response(JSON.stringify({ error: 'Not authenticated' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
 
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    )
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+      return new Response(JSON.stringify({ error: 'Server not configured' }), {
+        status: 500,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
 
-    const { data: subs } = await supabase
+    const authClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    const { data: userData, error: authError } = await authClient.auth.getUser(token)
+    const user = userData?.user
+    if (authError || !user) {
+      return new Response(JSON.stringify({ error: 'Not authenticated' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const { targetUserId, callerName, callerAvatar, callType, callId, chatId } = await req.json()
+    if (
+      typeof targetUserId !== 'string'
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetUserId)
+      || targetUserId === user.id
+    ) {
+      return new Response(JSON.stringify({ error: 'Invalid call recipient' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const serviceClient = createClient(supabaseUrl, serviceRoleKey)
+    const { data: block, error: blockError } = await serviceClient
+      .from('user_blocks')
+      .select('id')
+      .or(
+        `and(blocker_id.eq.${user.id},blocked_id.eq.${targetUserId}),` +
+        `and(blocker_id.eq.${targetUserId},blocked_id.eq.${user.id})`
+      )
+      .limit(1)
+      .maybeSingle()
+    if (blockError) throw blockError
+    if (block) {
+      return new Response(JSON.stringify({ error: "You can't contact this user" }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const { data: subs, error: subscriptionsError } = await serviceClient
       .from('push_subscriptions')
       .select('*')
       .eq('user_id', targetUserId)
+    if (subscriptionsError) throw subscriptionsError
 
     if (!subs?.length) {
       return new Response('no subscription', { status: 200, headers: corsHeaders })
     }
 
     // chatId included so the notification tap opens the correct chat
-    const payload = JSON.stringify({ callerName, callerAvatar, callType, callId, fromUser, chatId })
+    const payload = JSON.stringify({
+      callerName,
+      callerAvatar,
+      callType,
+      callId,
+      fromUser: user.id,
+      chatId,
+    })
 
     await Promise.all(subs.map(sub =>
       webpush.sendNotification(
@@ -49,7 +112,7 @@ serve(async req => {
 
   } catch (error) {
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: error instanceof Error ? error.message : String(error) }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   }

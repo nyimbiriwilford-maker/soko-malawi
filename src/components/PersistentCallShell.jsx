@@ -40,6 +40,7 @@ export default function PersistentCallShell() {
   const listingId = chat?.listingId
   const isServiceChatRef = chat?.isServiceChatRef || { current: false }
   const onCallMessage = chat?.onCallMessage
+  const onCallBlocked = chat?.onCallBlocked
 
   const {
     callState,
@@ -71,6 +72,7 @@ export default function PersistentCallShell() {
     listingId,
     isServiceChat: isServiceChatRef,
     onCallMessage,
+    onCallBlocked,
   })
 
   // Live data-usage meter for the in-call overlay (chat stack)

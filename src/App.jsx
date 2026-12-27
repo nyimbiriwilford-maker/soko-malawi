@@ -47,6 +47,7 @@ import { NetworkProvider } from './context/NetworkContext'
 import SokoBot from './components/SokoBot'
 import { useGlobalPresence } from './hooks/usePresence'
 import { registerPushNotifications, listenForServiceWorkerMessages } from './lib/pushNotifications'
+import { isBlockedBetween } from './lib/userBlocks'
 
 // ── Branded page loader ────────────────────────────────────
 function PageLoader() {
@@ -354,7 +355,13 @@ const [installPrompt, setInstallPrompt] = useState(null)
     if (!session?.user) return
     registerPushNotifications(session.user.id, supabase)
     listenForServiceWorkerMessages({
-      onIncomingCall: ({ callId, fromUser, chatId, callType, callerName }) => {
+      onIncomingCall: async ({ callId, fromUser, chatId, callType, callerName }) => {
+        try {
+          if (await isBlockedBetween(session.user.id, fromUser)) return
+        } catch (error) {
+          console.error('[push] could not check incoming caller block:', error)
+          return
+        }
         console.log('[app] INCOMING_CALL from SW — playing ringtone')
         // Deduplicate — SW sometimes fires multiple times for same call
         const dedupKey = `${fromUser}`
@@ -367,7 +374,17 @@ const [installPrompt, setInstallPrompt] = useState(null)
           detail: { callId, fromUser, chatId, callType, callerName }
         }))
       },
-      onAnswer: (fromUser, callId, chatId) => {
+      onAnswer: async (fromUser, callId, chatId) => {
+        try {
+          if (await isBlockedBetween(session.user.id, fromUser)) {
+            stopRingtone()
+            return
+          }
+        } catch (error) {
+          stopRingtone()
+          console.error('[push] could not check answered caller block:', error)
+          return
+        }
         stopRingtone()
         // If GlobalCallListener is already answering this call in-app, don't
         // steal it with a hard navigation (which would wipe its in-memory

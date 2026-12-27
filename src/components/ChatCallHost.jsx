@@ -465,6 +465,7 @@ export default function ChatCallHost({
   otherAvatar,
   otherInitial,
   onCallMessage,
+  onCallBlocked,
   children,
 }) {
   const { bindChatCall, unbindChatCall, expandCall, callUiMode, activeCall } = useCall() || {}
@@ -481,6 +482,7 @@ export default function ChatCallHost({
       otherAvatar,
       otherInitial,
       onCallMessage,
+      onCallBlocked,
     })
     return () => {
       unbindChatCall?.({ keepIfInCall: true })
@@ -507,8 +509,9 @@ export default function ChatCallHost({
       otherAvatar,
       otherInitial,
       onCallMessage,
+      onCallBlocked,
     })
-  }, [onCallMessage, currentUser, isServiceChatRef]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [onCallMessage, onCallBlocked, currentUser, isServiceChatRef]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Returning to chat during mini call — optional soft expand prompt only via header
   useEffect(() => {
