@@ -35,6 +35,7 @@ import {
   buildOfferPayload,
   parseOfferMessage,
   formatOfferAmount,
+  normalizeOfferQuote,
   OFFER_STATUS,
   isOfferExpired,
   OFFER_EXPIRY_OPTIONS,
@@ -106,10 +107,21 @@ const ATTACH_OPTIONS = [
 // ── Reply storage: stored in message body as a prefix so no extra DB columns needed
 // Format: "↩[reply_preview|||reply_to_id]actual_body"
 // We encode/decode this client-side only.
+function replyPreviewForMessage(msg) {
+  if (!msg) return ''
+  if (msg.media_type === 'offer') {
+    const parsed = parseOfferMessage(msg.body)
+    return parsed.ok ? `Price offer · ${formatOfferAmount(parsed.offer)}` : 'Price offer'
+  }
+  const rawBody = decodeReply(msg.body).body
+  return rawBody
+    ? normalizeOfferQuote(rawBody)
+    : (msg.media_type === 'audio' ? '🎤 Voice note' : msg.media_type === 'image' ? '📷 Photo' : msg.media_type === 'video' ? '🎥 Video' : '📎 File')
+}
+
 function encodeReply(body, replyTo) {
   if (!replyTo) return body
-  const rawBody = decodeReply(replyTo.body).body
-  const preview = (rawBody || (replyTo.media_type === 'audio' ? '🎤 Voice note' : replyTo.media_type === 'image' ? '📷 Photo' : '📎 File')).slice(0, 80)
+  const preview = replyPreviewForMessage(replyTo).slice(0, 80)
   return `\x02[${preview}|||${replyTo.id}]\x03${body}`
 }
 
@@ -121,10 +133,10 @@ function decodeReply(body) {
   // New format: \x02[preview|||id]\x03body
   // eslint-disable-next-line no-control-regex
   const match = body.match(/^\x02\[(.+?)\|\|\|([^\]]+)\]\x03(.*)$/s)
-  if (match) return { body: match[3], replyPreview: match[1], replyToId: match[2] }
+  if (match) return { body: match[3], replyPreview: normalizeOfferQuote(match[1]), replyToId: match[2] }
   // Fallback for old corrupted messages: preview|||uuid]body
   const fallback = body.match(/^(.+?)\|\|\|([a-f0-9-]{36})\](.*)$/s)
-  if (fallback) return { body: fallback[3], replyPreview: fallback[1], replyToId: fallback[2] }
+  if (fallback) return { body: fallback[3], replyPreview: normalizeOfferQuote(fallback[1]), replyToId: fallback[2] }
 
   // Status-viewer replies: [[status_reply:uuid]]\nuser text\n\n— replied on your status...
   const statusMatch = String(body).match(/^\[\[status_reply:([a-f0-9-]+)\]\]\s*([\s\S]*)$/i)
@@ -1918,6 +1930,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
           if (preview.includes('|||')) {
             // eslint-disable-next-line no-control-regex
             preview = preview.replace(/^\x02?\[/, '').split('|||')[0].trim()
+            preview = normalizeOfferQuote(preview)
           }
           if (!preview) {
             preview = mediaUrl
@@ -3179,12 +3192,18 @@ async function uploadAndSend(file, type, caption = '') {
     : null
   const pinnedPreview = (() => {
     if (!pinnedDisplay) return ''
+    if (pinnedDisplay.media_type === 'offer') {
+      const parsed = parseOfferMessage(pinnedDisplay.body)
+      return parsed.ok ? `Price offer · ${formatOfferAmount(parsed.offer)}` : 'Price offer'
+    }
     const text = decodeReply(pinnedDisplay.body || '').body?.trim()
-    if (text) return text.length > 90 ? `${text.slice(0, 90)}…` : text
+    if (text) {
+      const normalized = normalizeOfferQuote(text)
+      return normalized.length > 90 ? `${normalized.slice(0, 90)}…` : normalized
+    }
     if (pinnedDisplay.media_type === 'image') return 'Photo'
     if (pinnedDisplay.media_type === 'video') return 'Video'
     if (pinnedDisplay.media_type === 'audio' || pinnedDisplay.media_type === 'voice') return 'Voice message'
-    if (pinnedDisplay.media_type === 'offer') return 'Price offer'
     return 'Message'
   })()
 
@@ -4512,11 +4531,7 @@ async function uploadAndSend(file, type, caption = '') {
               Replying to {replyTo.from_user === currentUser?.id ? 'yourself' : otherName}
             </span>
             <span style={{ fontSize: 12, color: '#637068', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {decodeReply(replyTo.body).body
-                || (replyTo.media_type === 'audio' ? '🎤 Voice note'
-                  : replyTo.media_type === 'image' ? '📷 Photo'
-                  : replyTo.media_type === 'video' ? '🎥 Video'
-                  : '📎 File')}
+              {replyPreviewForMessage(replyTo)}
             </span>
           </div>
           <button type="button" className="chat-icon-btn" style={{ width: 30, height: 30 }} onClick={() => setReplyTo(null)} aria-label="Cancel reply">✕</button>

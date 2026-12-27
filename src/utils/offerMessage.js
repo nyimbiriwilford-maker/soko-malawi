@@ -192,6 +192,21 @@ export function formatOfferAmount(offer) {
 }
 
 /**
+ * Normalize a stored reply quote. Legacy replies could save a truncated offer
+ * JSON prefix; turn it into the same human label shown for new replies.
+ */
+export function normalizeOfferQuote(text) {
+  if (typeof text !== 'string') return text
+  const trimmed = text.trimStart()
+  if (!trimmed.startsWith('{"type":"offer"')) return text
+  const amountMatch = trimmed.match(/"amount"\s*:\s*(-?\d+(?:\.\d+)?)/)
+  const amount = amountMatch ? Number(amountMatch[1]) : NaN
+  if (!Number.isFinite(amount)) return 'Price offer'
+  const currencyMatch = trimmed.match(/"currency"\s*:\s*"([^"]+)"/)
+  return `Price offer · ${formatOfferAmount({ amount, currency: currencyMatch?.[1] })}`
+}
+
+/**
  * Human-readable status line shown on the offer card.
  * `viewerId` is the current user id; `isMine` whether the current user *sent* the
  * offer. The spec examples ("Seller accepted/declined your offer") map to the buyer's

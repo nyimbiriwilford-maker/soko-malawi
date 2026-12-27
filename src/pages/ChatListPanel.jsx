@@ -13,7 +13,7 @@ import {
   markChatDeleted,
 } from '../utils/chatSources'
 import SafeAvatar from '../components/SafeAvatar'
-import { parseOfferMessage, formatOfferAmount } from '../utils/offerMessage'
+import { parseOfferMessage, formatOfferAmount, normalizeOfferQuote } from '../utils/offerMessage'
 import { stripForwardMark } from '../utils/forwardMessage'
 
 // Some reply-to-image sends appear to save the body as a bare message id
@@ -26,9 +26,9 @@ function decodeReply(body) {
   const fwd = stripForwardMark(body)
   if (fwd.isForwarded) return { ...decodeReply(fwd.body), isForwarded: true }
   const match = body.match(/^\x02\[(.+?)\|\|\|([^\]]+)\]\x03(.*)$/s)
-  if (match) return { body: match[3], replyPreview: match[1], replyToId: match[2] }
+  if (match) return { body: match[3], replyPreview: normalizeOfferQuote(match[1]), replyToId: match[2] }
   const fallback = body.match(/^(.+?)\|\|\|([a-f0-9-]{36})\](.*)$/s)
-  if (fallback) return { body: fallback[3], replyPreview: fallback[1], replyToId: fallback[2] }
+  if (fallback) return { body: fallback[3], replyPreview: normalizeOfferQuote(fallback[1]), replyToId: fallback[2] }
   const statusMatch = String(body).match(/^\[\[status_reply:([a-f0-9-]+)\]\]\s*([\s\S]*)$/i)
   if (statusMatch) {
     const rest = statusMatch[2] || ''
@@ -432,7 +432,7 @@ export default function ChatListPanel() {
 
     if (msg.media_type === 'offer') {
       const parsed = parseOfferMessage(msg.body)
-      return prefix + (parsed.ok ? `Price offer: ${formatOfferAmount(parsed.offer)}` : 'Price offer')
+      return prefix + (parsed.ok ? `Price offer · ${formatOfferAmount(parsed.offer)}` : 'Price offer')
     }
 
     if (msg.call_type) {

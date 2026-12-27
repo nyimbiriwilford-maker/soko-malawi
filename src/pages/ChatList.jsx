@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import ChatSidebar from '../components/ChatSidebar'
-import { parseOfferMessage, formatOfferAmount } from '../utils/offerMessage'
+import { parseOfferMessage, formatOfferAmount, normalizeOfferQuote } from '../utils/offerMessage'
 import { stripForwardMark } from '../utils/forwardMessage'
 
 // Some reply-to-image sends appear to save the body as a bare message id
@@ -17,9 +17,9 @@ function decodeReply(body) {
   const fwd = stripForwardMark(body)
   if (fwd.isForwarded) return { ...decodeReply(fwd.body), isForwarded: true }
   const match = body.match(/^\x02\[(.+?)\|\|\|([^\]]+)\]\x03(.*)$/s)
-  if (match) return { body: match[3], replyPreview: match[1], replyToId: match[2] }
+  if (match) return { body: match[3], replyPreview: normalizeOfferQuote(match[1]), replyToId: match[2] }
   const fallback = body.match(/^(.+?)\|\|\|([a-f0-9-]{36})\](.*)$/s)
-  if (fallback) return { body: fallback[3], replyPreview: fallback[1], replyToId: fallback[2] }
+  if (fallback) return { body: fallback[3], replyPreview: normalizeOfferQuote(fallback[1]), replyToId: fallback[2] }
   // Status-viewer replies: show caption + user reply in chat list
   const statusMatch = String(body).match(/^\[\[status_reply:([a-f0-9-]+)\]\]\s*([\s\S]*)$/i)
   if (statusMatch) {
@@ -387,7 +387,7 @@ export default function ChatList() {
     if (msg.media_type === 'audio') return prefix + '🎤 Voice note'
     if (msg.media_type === 'offer') {
       const parsed = parseOfferMessage(msg.body)
-      return prefix + (parsed.ok ? `💰 ${formatOfferAmount(parsed.offer)}` : '💰 Price offer')
+      return prefix + (parsed.ok ? `Price offer · ${formatOfferAmount(parsed.offer)}` : 'Price offer')
     }
 
     // ── Clean body text ────────────────────────────────────
