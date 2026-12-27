@@ -49,6 +49,7 @@ import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
 import ForwardSheet from '../components/ForwardSheet'
 import AttachPreview from '../components/AttachPreview'
 import MessageActions from '../components/MessageActions'
+import ChatOptions from '../components/ChatOptions'
 import MessageReportSheet from '../components/MessageReportSheet'
 import {
   stripForwardMark,
@@ -336,7 +337,7 @@ const [pinnedMessage, setPinnedMessage] = useState(null)
 const [reportReason, setReportReason]   = useState('spam')
 const [reportDetails, setReportDetails] = useState('')
 const [showChatMenu, setShowChatMenu]   = useState(false)
-const [menuMode, setMenuMode]           = useState('main') // main | report | delete
+const [menuMode, setMenuMode]           = useState('main') // main | report | block | delete
 const [actionMode, setActionMode]       = useState('main') // main | delete | timer | edit
 const [selectMode, setSelectMode]       = useState(false)
 const [selectedIds, setSelectedIds]     = useState([])
@@ -348,6 +349,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   const isServiceChatRef   = useRef(false)
   const chatContextRef     = useRef({ source: chatSource, contextId })
   const currentUserRef     = useRef(null)
+  const chatOptionsBtnRef  = useRef(null)
 
   // Phase 3 — Negotiation chains. Builds a per-thread index of offers keyed by
   // offer_id (falling back to message id for legacy payloads), wires parent→child
@@ -1067,7 +1069,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     })
     if (error) {
       console.warn('[Chat] report message:', error.message)
-      showToast('Could not send report')
+      showToast(error.code === '23505' ? 'You already reported this message' : 'Could not send report')
       return
     }
     showToast('Report sent')
@@ -3300,6 +3302,7 @@ async function uploadAndSend(file, type, caption = '') {
             </svg>
           </button>
           <button
+            ref={chatOptionsBtnRef}
             type="button"
             className="chat-icon-btn"
             title="More options"
@@ -3315,157 +3318,26 @@ async function uploadAndSend(file, type, caption = '') {
         </div>
       </div>
 
-      {/* ── Chat options: block / report / delete ── */}
       {showChatMenu && (
-        <div
-          className="chat-action-scrim"
-          onClick={() => { if (!dmBusy) { setShowChatMenu(false); setMenuMode('main') } }}
-          role="presentation"
-        >
-          <div
-            className="chat-action-sheet"
-            onClick={e => e.stopPropagation()}
-            role="dialog"
-            aria-label="Chat options"
-          >
-            <div className="chat-action-handle" />
-
-            {menuMode === 'main' && (
-              <>
-                <div style={{ fontSize: 15, fontWeight: 800, color: '#0f1410', marginBottom: 4, padding: '0 4px' }}>
-                  Chat options
-                </div>
-                <p style={{ fontSize: 12.5, color: '#6b7a70', margin: '0 4px 12px' }}>
-                  With <strong>{otherName}</strong>
-                </p>
-                <div className="chat-action-list">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowChatMenu(false)
-                      navigate(`/profile/${userId}`)
-                    }}
-                  >
-                    <span className="chat-action-ico">👤</span> View profile
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuMode('report')
-                      setReportReason('spam')
-                      setReportDetails('')
-                    }}
-                  >
-                    <span className="chat-action-ico">🚩</span> Report user
-                  </button>
-                  <button
-                    type="button"
-                    className="is-danger"
-                    onClick={() => blockUserFromChat('Blocked from chat menu')}
-                    disabled={dmBusy}
-                  >
-                    <span className="chat-action-ico">🚫</span> Block user
-                  </button>
-                  <button
-                    type="button"
-                    className="is-danger"
-                    onClick={() => setMenuMode('delete')}
-                  >
-                    <span className="chat-action-ico">🗑</span> Delete chat
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  className="chat-action-cancel"
-                  disabled={dmBusy}
-                  onClick={() => { setShowChatMenu(false); setMenuMode('main') }}
-                >
-                  Cancel
-                </button>
-              </>
-            )}
-
-            {menuMode === 'report' && (
-              <>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#0f1410', marginBottom: 6, padding: '0 4px' }}>
-                  Report {otherName}
-                </div>
-                <p style={{ fontSize: 13, color: '#6b7a70', margin: '0 4px 12px', lineHeight: 1.45 }}>
-                  Tell us why you’re reporting this person. Our team will review it.
-                </p>
-                <div className="dm-report-reasons">
-                  {[
-                    { id: 'spam', label: 'Spam or scam' },
-                    { id: 'harassment', label: 'Harassment' },
-                    { id: 'inappropriate', label: 'Inappropriate content' },
-                    { id: 'impersonation', label: 'Fake profile' },
-                    { id: 'other', label: 'Other' },
-                  ].map(r => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      className={`dm-reason-chip${reportReason === r.id ? ' is-on' : ''}`}
-                      onClick={() => setReportReason(r.id)}
-                    >
-                      {r.label}
-                    </button>
-                  ))}
-                </div>
-                <textarea
-                  className="dm-report-details"
-                  placeholder="Optional details…"
-                  value={reportDetails}
-                  onChange={e => setReportDetails(e.target.value)}
-                  rows={3}
-                />
-                <button
-                  type="button"
-                  className="dm-btn dm-btn-report-submit"
-                  disabled={dmBusy || !reportReason}
-                  onClick={() => submitUserReport(true)}
-                >
-                  {dmBusy ? 'Submitting…' : 'Submit report'}
-                </button>
-                <button
-                  type="button"
-                  className="chat-action-cancel"
-                  disabled={dmBusy}
-                  onClick={() => setMenuMode('main')}
-                >
-                  Back
-                </button>
-              </>
-            )}
-
-            {menuMode === 'delete' && (
-              <>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#0f1410', marginBottom: 6, padding: '0 4px' }}>
-                  Delete this chat?
-                </div>
-                <p style={{ fontSize: 13, color: '#6b7a70', margin: '0 4px 16px', lineHeight: 1.5 }}>
-                  This removes the conversation from your chat list. You can still get new messages from this person later.
-                </p>
-                <button
-                  type="button"
-                  className="dm-btn dm-btn-block"
-                  style={{ width: '100%', marginBottom: 8 }}
-                  disabled={dmBusy}
-                  onClick={deleteConversation}
-                >
-                  {dmBusy ? 'Deleting…' : 'Yes, delete chat'}
-                </button>
-                <button
-                  type="button"
-                  className="chat-action-cancel"
-                  disabled={dmBusy}
-                  onClick={() => setMenuMode('main')}
-                >
-                  Cancel
-                </button>
-              </>
-            )}
-          </div>
-        </div>
+        <ChatOptions
+          anchorRef={chatOptionsBtnRef}
+          otherName={otherName}
+          otherAvatar={otherAvatar}
+          otherInitial={otherInitial}
+          busy={dmBusy}
+          mode={menuMode}
+          setMode={setMenuMode}
+          onClose={() => { if (!dmBusy) { setShowChatMenu(false); setMenuMode('main') } }}
+          onViewProfile={() => { setShowChatMenu(false); navigate(`/profile/${userId}`) }}
+          onStartReport={() => { setMenuMode('report'); setReportReason('spam'); setReportDetails('') }}
+          reportReason={reportReason}
+          setReportReason={setReportReason}
+          reportDetails={reportDetails}
+          setReportDetails={setReportDetails}
+          onSubmitReport={() => submitUserReport(true)}
+          onBlock={() => blockUserFromChat('Blocked from chat menu')}
+          onDelete={deleteConversation}
+        />
       )}
 
       {selectMode && (
