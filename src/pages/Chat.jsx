@@ -1882,6 +1882,8 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
         const withoutTemp = prev.filter(m => m.id !== tempId && m.id !== inserted.id)
         return [...withoutTemp, { ...inserted, _status: undefined }]
       })
+      // Show the saved message now. An album upload redraws once when it finishes
+      if (!pendingGroupIdRef.current) redrawThread()
     }
 
     window.dispatchEvent(new Event('soko:messages-updated'))
@@ -1994,6 +1996,15 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     })
   }
 
+  // Redraw the thread from the latest messages, never from an older copy
+  function redrawThread() {
+    setMessages(latest => {
+      const visible = latest.filter(m => !(m.deleted_at && m.media_type === 'image' && !m.media_url))
+      setGroupedMessages(imageGroupingService.groupMessages(visible))
+      return latest
+    })
+  }
+
   async function uploadSingleImage(item, index, pendingId) {
     const file = item.file
     const ext = file.name?.split('.').pop() || 'bin'
@@ -2060,7 +2071,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       // Remove pending group regardless of outcome — realtime echoes will fill in successful ones
       setGroupedMessages(prev => prev.filter(m => m.id !== pendingId))
       pendingGroupIdRef.current = null
-      setGroupedMessages(imageGroupingService.groupMessages(messages))
+      redrawThread()
       setUploading(false)
       setPreview([])
       setUploadProgress(0)
