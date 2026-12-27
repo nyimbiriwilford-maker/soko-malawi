@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 
 const GLOBAL_CHANNEL = 'app_presence_global'
 const ONLINE_WINDOW_MS = 120_000
-const HEARTBEAT_MS = 6_000
+const HEARTBEAT_MS = 30_000
 // Don't flip offline on a single leave/sync — re-track (typing) causes brief leave/join
 const OFFLINE_GRACE_MS = 3_000
 // After a typing/recording broadcast, keep them online at least this long
@@ -27,16 +27,8 @@ let activityTarget = { peerId: null, contextId: null, source: null }
 // Last presence payload signature we tracked (skip redundant track() to avoid leave/join)
 let lastTrackSig = ''
 
-const firstSeen = new Map()
-
 function presenceMeta(state, uid) {
-  const now = Date.now()
-  // A live connection renews its entry every heartbeat. Ignore leftover old entries.
-  const list = (state?.[uid] || []).filter((p) => {
-    const ref = p?.presence_ref || p?.online_at
-    if (!firstSeen.has(ref)) firstSeen.set(ref, now)
-    return now - firstSeen.get(ref) < 14_000
-  })
+  const list = state?.[uid] || []
   if (!list.length) return null
   // One user key can hold multiple connections; an away tab must not hide an active one.
   const online = list.filter(p => p && !p.away)
@@ -45,15 +37,6 @@ function presenceMeta(state, uid) {
   const active = [...candidates].reverse().find(p => p?.typing === true || p?.recording === true)
   if (active) return active
   return candidates[candidates.length - 1] || candidates[0]
-}
-
-function activityMetaFromPresence(p) {
-  if (!p) return null
-  return {
-    peerId: p.peer_id || null,
-    contextId: p.context_id != null && p.context_id !== '' ? String(p.context_id) : null,
-    source: p.source || null,
-  }
 }
 
 function forEachListener(uid, fn) {
@@ -125,13 +108,9 @@ function notifyListeners(state) {
     const p = presenceMeta(state, uid)
     if (p && !p.away) {
       const onlineAt = p.online_at ? new Date(p.online_at) : new Date()
-      const meta = activityMetaFromPresence(p)
       clearOfflineGrace(uid)
       set.forEach((cb) => {
         try { cb.onOnline?.(true, onlineAt) } catch { /* ignore */ }
-        // Presence typing is secondary to broadcast — only apply if present
-        try { cb.onTyping?.(!!p.typing, meta) } catch { /* ignore */ }
-        try { cb.onRecording?.(!!p.recording, meta) } catch { /* ignore */ }
         try { cb.onLastSeen?.(onlineAt) } catch { /* ignore */ }
       })
     } else if (p && p.away) {
@@ -148,7 +127,6 @@ function notifyListeners(state) {
       set.forEach((cb) => {
         try { cb.onOnline?.(false, onlineAt) } catch { /* ignore */ }
         try { cb.onTyping?.(false, null) } catch { /* ignore */ }
-        try { cb.onRecording?.(!!p.recording, activityMetaFromPresence(p)) } catch { /* ignore */ }
         try { cb.onLastSeen?.(onlineAt) } catch { /* ignore */ }
       })
     } else {
@@ -158,35 +136,25 @@ function notifyListeners(state) {
   })
 }
 
-function trackMe(extra = {}, { force = false } = {}) {
+let trackTimes = []
+let trackTimer = null
+
+function trackMe() {
   const uid = myPresenceUserId
   if (!globalChannel || !uid) return
-  const active = iAmTyping || iAmRecording
-  const payload = {
-    user_id: uid,
-    typing: iAmTyping,
-    recording: iAmRecording,
-    peer_id: active ? activityTarget.peerId : null,
-    context_id: active ? (activityTarget.contextId || null) : null,
-    source: active ? (activityTarget.source || null) : null,
-    // Never mark away while actively typing/recording
-    away: active ? false : (!!document.hidden && !iAmRecording),
-    online_at: new Date().toISOString(),
-    ...extra,
+  const away = !!document.hidden && !iAmRecording
+  if (String(away) === lastTrackSig) return
+  const now = Date.now()
+  trackTimes = trackTimes.filter(t => now - t < 31_000)
+  clearTimeout(trackTimer)
+  if (trackTimes.length >= 4) {
+    trackTimer = setTimeout(trackMe, trackTimes[0] + 31_000 - now)
+    return
   }
-  // Skip identical presence tracks — each track() causes leave+join flicker on peers
-  const sig = JSON.stringify({
-    typing: payload.typing,
-    recording: payload.recording,
-    peer_id: payload.peer_id,
-    context_id: payload.context_id,
-    source: payload.source,
-    away: payload.away,
-  })
-  if (!force && sig === lastTrackSig) return
-  lastTrackSig = sig
+  trackTimes.push(now)
+  lastTrackSig = String(away)
   try {
-    globalChannel.track(payload)
+    globalChannel.track({ user_id: uid, away, online_at: new Date().toISOString() })
   } catch { /* ignore */ }
 }
 
@@ -297,12 +265,21 @@ function buildChannel(userId) {
   })
 
   ch.subscribe(async (status) => {
+    if ((status === 'CLOSED' || status === 'CHANNEL_ERROR') && ch === globalChannel) {
+      setTimeout(() => {
+        if (ch !== globalChannel || ch.state === 'joined') return
+        globalChannel = null
+        supabase.removeChannel(ch).finally(() => {
+          if (refCount > 0 && !globalChannel) globalChannel = buildChannel(userId)
+        })
+      }, 10_000)
+    }
     if (status === 'SUBSCRIBED') {
       iAmTyping = false
       iAmRecording = false
       activityTarget = { peerId: null, contextId: null, source: null }
       lastTrackSig = ''
-      trackMe({}, { force: true })
+      trackMe()
       await touchLastSeen(userId)
       notifyListeners(ch.presenceState())
     }
@@ -351,7 +328,7 @@ export function setTypingIndicator(isTyping, target) {
   )
   // Re-track only on edge (start/stop) or peer scope change — avoids offline flicker
   if (wasTyping !== iAmTyping || targetChanged || !isTyping) {
-    trackMe({ away: false })
+    trackMe()
   }
 }
 
@@ -377,7 +354,7 @@ export function setRecordingIndicator(isRecording, target) {
     || prevTarget.source !== activityTarget.source
   )
   if (wasRecording !== iAmRecording || targetChanged || !isRecording) {
-    trackMe({ away: false })
+    trackMe()
   }
 }
 
@@ -421,20 +398,16 @@ export function useGlobalPresence(userId) {
     if (!globalChannel) {
       globalChannel = buildChannel(userId)
     } else {
-      trackMe({ away: false }, { force: true })
+      trackMe()
       touchLastSeen(userId)
     }
 
-    let beats = 0
     const checker = setInterval(() => {
       if (globalChannel) notifyListeners(globalChannel.presenceState())
     }, 3_000)
 
     const heartbeat = setInterval(() => {
-      // Heartbeat must force track so online_at stays fresh for peers
-      lastTrackSig = ''
-      trackMe({}, { force: true })
-      if (++beats % 4 === 0) touchLastSeen(userId)
+      if (!document.hidden) touchLastSeen(userId)
     }, HEARTBEAT_MS)
 
     function onVisibility() {
@@ -447,11 +420,11 @@ export function useGlobalPresence(userId) {
           }
         }
         lastTrackSig = ''
-        trackMe({ away: !iAmRecording }, { force: true })
+        trackMe()
         touchLastSeen(userId)
       } else {
         lastTrackSig = ''
-        trackMe({ away: false }, { force: true })
+        trackMe()
         touchLastSeen(userId)
       }
     }
@@ -489,8 +462,10 @@ export function useGlobalPresence(userId) {
         offlineGraceTimers.clear()
         confirmedLeaves.clear()
         stickyOnlineUntil.clear()
-        if (globalChannel) supabase.removeChannel(globalChannel)
+        clearTimeout(trackTimer)
+        const closing = globalChannel
         globalChannel = null
+        if (closing) supabase.removeChannel(closing)
         myPresenceUserId = null
         iAmTyping = false
         iAmRecording = false
@@ -517,10 +492,7 @@ export function watchUserOnline(otherUserId, onOnline, onTyping, onRecording, on
     const state = globalChannel.presenceState()
     const p = presenceMeta(state, otherUserId)
     const onlineAt = p?.online_at ? new Date(p.online_at) : null
-    const meta = activityMetaFromPresence(p)
     try { onOnline?.(!!(p && !p.away), onlineAt) } catch { /* ignore */ }
-    try { onTyping?.(!!(p && p.typing === true), meta) } catch { /* ignore */ }
-    try { onRecording?.(!!(p && p.recording === true), meta) } catch { /* ignore */ }
     if (onlineAt) {
       try { onLastSeen?.(onlineAt) } catch { /* ignore */ }
     }

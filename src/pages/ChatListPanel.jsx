@@ -516,26 +516,19 @@ export default function ChatListPanel() {
             <span style={S.chatName}>{chat.displayName}</span>
             <span style={S.chatMeta}>
               <span style={S.chatTime}>{timeLabel(activityAt)}</span>
-              {isOnline && (
-                <span style={S.onlineStatus}>
-                  <span style={S.onlineStatusDot} />
-                  Online
-                </span>
-              )}
             </span>
           </div>
           {chat.item?.title && (
-            <div
-              style={{ ...S.itemTitle, ...(isOnline ? S.onlineTextReserve : {}) }}
-              title={chat.item.title}
-            >
-              {chat.item.title}
+            <div style={S.itemRow}>
+              <div style={S.itemTitle} title={chat.item.title}>{chat.item.title}</div>
+              {isOnline && <span style={S.onlineStatus}>Online</span>}
             </div>
           )}
           <div style={S.chatBottom}>
-            <div style={{ ...S.lastMsg, ...(isOnline ? S.onlineTextReserve : {}) }}>
+            <div style={S.lastMsg}>
               {renderLastMsg(chat)}
             </div>
+            {isOnline && !chat.item?.title && <span style={S.onlineStatus}>Online</span>}
             {chat.unread > 0 && (
               <span style={S.unreadBadge}>{chat.unread > 9 ? '9+' : chat.unread}</span>
             )}
@@ -1077,29 +1070,19 @@ const S = {
     fontSize: 11,
     color: '#8a958d',
   },
-  onlineStatus: {
-    position: 'absolute',
-    top: 'calc(100% + 4px)',
-    right: 0,
+  itemRow: {
     display: 'flex',
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  onlineStatus: {
+    flexShrink: 0,
+    marginLeft: 'auto',
     color: '#16a34a',
-    fontSize: 11,
-    fontWeight: 600,
-    lineHeight: 1,
-    whiteSpace: 'nowrap',
-    zIndex: 1,
-  },
-  onlineStatusDot: {
-    width: 6,
-    height: 6,
-    flex: '0 0 6px',
-    borderRadius: '50%',
-    background: '#22c55e',
-  },
-  onlineTextReserve: {
-    paddingRight: 46,
+    fontSize: 12,
+    fontWeight: 500,
+    lineHeight: '14px',
   },
   chatBottom: {
     display: 'flex',
