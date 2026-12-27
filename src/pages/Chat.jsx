@@ -64,6 +64,8 @@ import {
 // ─────────────────────────────────────────────────────────────────────────────
 import imageGroupingService from '../lib/imageGroupingService'
 import { uploadToR2 } from '../lib/r2'
+import MediaGate from '../components/MediaGate'
+import { describeMedia, downloadMedia, formatSize, mediaState, restoreMedia, useMediaVersion } from '../lib/mediaStore'
 import { formatTime } from '../hooks/useWebRTC'
 import {
   watchUserOnline,
@@ -870,8 +872,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
         const msg = payload.new
         if (!isRelevantMessage(msg, myId, source, ctxId)) return
         const isIncoming = msg.from_user !== myId
-        const hasMedia   = !!msg.media_url && (msg.media_type === 'image' || msg.media_type === 'video')
-        const pendingMsg = isIncoming && hasMedia ? { ...msg, _pendingLoad: true } : msg
+        const pendingMsg = msg
         setMessages(prev => {
           const withoutTemp = prev.filter(m => {
             if (String(m.id).startsWith('temp_') && m.from_user === msg.from_user && m.media_type === msg.media_type) return false
@@ -1854,6 +1855,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     if (error && /chat_source|shop_id|request_id|column/i.test(error.message || '')) {
       const legacy = { ...msgData }
       delete legacy.chat_source
+      delete legacy.media_meta
       delete legacy.shop_id
       delete legacy.request_id
       // Keep listing_id / service_id which already exist
@@ -2012,6 +2014,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)
     const path = `chat/${currentUser.id}/${safeName}_${Date.now()}_${index}.${ext}`
 
+    const meta = await describeMedia(file, 'image')
     const url = await uploadToR2(file, path, pct => {
       // Also update the pending group bubble's per-image progress
       setGroupedMessages(prev => prev.map(m => {
@@ -2021,9 +2024,9 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
         )
         return { ...m, _imageGroup: newGroup }
       }))
-    })
+    }, { onSize: size => { meta.size = size } })
 
-    await sendMessage(item.caption || '', 'image', url)
+    await sendMessage(item.caption || '', 'image', url, { media_meta: meta })
     // Mark this image as done in the pending group
     setGroupedMessages(prev => prev.map(m => {
       if (m.id !== pendingId) return m
@@ -2099,9 +2102,10 @@ async function uploadAndSend(file, type, caption = '') {
     const rawName = (file.name || type).replace(/\.[^/.]+$/, '')
     const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)
     const path = `chat/${currentUser.id}/${safeName}_${Date.now()}.${ext}`
-    const url = await uploadToR2(file, path, pct => setUploadProgress(pct))
+    const meta = await describeMedia(file, type)
+    const url = await uploadToR2(file, path, pct => setUploadProgress(pct), { onSize: size => { meta.size = size } })
     setUploading(false)
-    await sendMessage(caption, type, url)
+    await sendMessage(caption, type, url, { media_meta: meta })
   } catch (e) {
     console.error('CHAT_UPLOAD_FULL_ERROR', e)
     alert('Upload failed: ' + e.message)
@@ -2696,8 +2700,8 @@ async function uploadAndSend(file, type, caption = '') {
             }
           }
         }}
-        src={url}
-        preload="metadata"
+        src={msg._src || url}
+        preload={isVoiceNote ? 'auto' : 'metadata'}
       />
     )
 
@@ -2797,7 +2801,7 @@ async function uploadAndSend(file, type, caption = '') {
   const stepLightbox = useCallback(step => {
     setLightbox(lb => {
       const next = lb?.items?.[lb.index + step]
-      return next ? { ...lb, url: next.media_url, index: lb.index + step } : lb
+      return next ? { ...lb, url: mediaState(next.media_url)?.src || next.media_url, index: lb.index + step } : lb
     })
   }, [])
   const swipeX = useRef(null)
@@ -2811,6 +2815,18 @@ async function uploadAndSend(file, type, caption = '') {
     return () => window.removeEventListener('keydown', onKey)
   }, [stepLightbox])
 
+  // Received media stays undownloaded until tapped. Voice notes and my own media load normally
+  const mediaVersion = useMediaVersion()
+  const srcFor = useCallback(m => (
+    m.from_user === currentUser?.id ? m.media_url : mediaState(m.media_url)?.src || null
+  ), [currentUser?.id, mediaVersion])
+
+  useEffect(() => {
+    messages.forEach(m => {
+      if (m.media_url && m.from_user !== currentUser?.id) restoreMedia(m.media_url)
+    })
+  }, [messages, currentUser?.id])
+
   const renderMedia = useCallback(function renderMedia(msg, caption) {
     if (msg.call_type) {
       return (
@@ -2820,55 +2836,11 @@ async function uploadAndSend(file, type, caption = '') {
         />
       )
     }
-    if (msg._pendingLoad) {
-      const isVideo = msg.media_type === 'video'
-      return (
-        <div
-          className="chat-media-placeholder"
-          onClick={e => {
-            e.stopPropagation()
-            const idsToClear = msg._isGroup
-              ? new Set((msg._imageGroup || []).map(m => m.id))
-              : new Set([msg.id])
-            setMessages(prev =>
-              prev.map(m => (idsToClear.has(m.id) ? { ...m, _pendingLoad: false } : m))
-            )
-            setGroupedMessages(prev =>
-              prev.map(m => {
-                if (idsToClear.has(m.id)) return { ...m, _pendingLoad: false }
-                if (m._isGroup && m._imageGroup?.some(g => idsToClear.has(g.id))) {
-                  return {
-                    ...m,
-                    _pendingLoad: false,
-                    _imageGroup: m._imageGroup.map(g =>
-                      idsToClear.has(g.id) ? { ...g, _pendingLoad: false } : g
-                    ),
-                  }
-                }
-                return m
-              })
-            )
-          }}
-        >
-          <img
-            src={msg.media_url}
-            className="chat-media-placeholder-blur"
-            draggable={false}
-            alt=""
-          />
-          <div className="chat-media-placeholder-inner">
-            <div className="chat-media-placeholder-btn">
-              <Download size={26} strokeWidth={2} />
-            </div>
-            <span className="chat-media-placeholder-label">
-              Tap to load {isVideo ? 'video' : 'photo'}
-            </span>
-          </div>
-        </div>
-      )
-    }
     const { media_type: type, media_url: url } = msg
     if (!url) return null
+    const src = srcFor(msg)
+    const isVoice = type === 'audio' && /^voice_/i.test(url.split('/').pop())
+    if (!msg._isGroup && !src && !isVoice) return <MediaGate msg={msg} />
     if (type === 'image') {
       if (msg._isGroup) {
         const imgs = msg._imageGroup
@@ -2884,11 +2856,24 @@ async function uploadAndSend(file, type, caption = '') {
           return 'layout-grid'
         }
 
+        const ready = imgs.filter(srcFor)
+        const waiting = imgs.filter(m => !srcFor(m))
+        const waitingSize = waiting.reduce((n, m) => n + (m.media_meta?.size || 0), 0)
+
         return (
+          <>
           <div className={`chat-img-group ${getLayout(visible.length)}`}>
             {visible.map((img, idx) => {
               const isLast = idx === visible.length - 1
               const showOverflow = isLast && overflow > 0
+              if (!srcFor(img)) {
+                return (
+                  <div key={img.id} className="chat-img-thumb">
+                    <MediaGate msg={img} tile />
+                    {showOverflow && <div className="chat-img-overflow mg-more">+{overflow}</div>}
+                  </div>
+                )
+              }
               return (
                 <div
                   key={img.id}
@@ -2896,7 +2881,7 @@ async function uploadAndSend(file, type, caption = '') {
                   onClick={e => {
                     if (img._uploading) return
                     e.stopPropagation()
-                    setLightbox({ url: img.media_url, type: 'image', caption: '', items: imgs, index: idx })
+                    setLightbox({ url: img.media_url, type: 'image', caption: '', items: ready, index: ready.indexOf(img) })
                   }}
                   onPointerDown={e => {
                     if (img._uploading) return
@@ -2915,7 +2900,7 @@ async function uploadAndSend(file, type, caption = '') {
                     setImageActionMsg(img)
                   }}
                 >
-                  <img src={img.media_url} alt="" loading="lazy" draggable={false} />
+                  <img src={srcFor(img)} alt="" loading="lazy" draggable={false} />
                   {img._uploading && (
                     <div className="chat-img-upload-progress">
                       <div
@@ -2934,6 +2919,12 @@ async function uploadAndSend(file, type, caption = '') {
               )
             })}
           </div>
+          {waiting.length > 1 && (
+            <button type="button" className="mg-all" onClick={e => { e.stopPropagation(); waiting.forEach(m => downloadMedia(m.media_url)) }}>
+              Download {waiting.length} photos{waitingSize ? ` · ${formatSize(waitingSize)}` : ''}
+            </button>
+          )}
+          </>
         )
       }
       return (
@@ -2942,12 +2933,12 @@ async function uploadAndSend(file, type, caption = '') {
           className="media-image-wrap"
           onClick={e => {
             e.stopPropagation()
-            setLightbox({ url, type: 'image', caption: caption || '' })
+            setLightbox({ url: src, type: 'image', caption: caption || '' })
           }}
           onPointerDown={e => e.stopPropagation()}
           aria-label="Open image"
         >
-          <img src={url} alt={caption || 'Shared image'} loading="lazy" />
+          <img src={src} alt={caption || 'Shared image'} loading="lazy" />
         </button>
       )
     }
@@ -2955,10 +2946,10 @@ async function uploadAndSend(file, type, caption = '') {
       return (
         <div
           className="media-video-wrap"
-          onClick={e => { e.stopPropagation(); setLightbox({ url, type: 'video', caption: caption || '' }) }}
+          onClick={e => { e.stopPropagation(); setLightbox({ url: src, type: 'video', caption: caption || '' }) }}
         >
           <video
-            src={url}
+            src={src}
             playsInline
             preload="metadata"
             muted
@@ -2969,7 +2960,7 @@ async function uploadAndSend(file, type, caption = '') {
         </div>
       )
     }
-    if (type === 'audio') return renderVoiceNote(msg)
+    if (type === 'audio') return renderVoiceNote({ ...msg, _src: src })
     const name = fileLabelFromUrl(url)
     const lower = name.toLowerCase()
     const FileIcon = lower.match(/\.(pdf)$/) ? FileText
@@ -2978,7 +2969,7 @@ async function uploadAndSend(file, type, caption = '') {
       : lower.match(/\.(mp4|mov|avi|mkv)$/) ? Video
       : FileIcon2
     return (
-      <a href={url} target="_blank" rel="noreferrer" className="media-file" download>
+      <a href={src} target="_blank" rel="noreferrer" className="media-file" download={msg.media_meta?.name || name}>
         <div className="media-file-icon">
           <FileIcon size={18} strokeWidth={2} />
         </div>
@@ -2991,7 +2982,7 @@ async function uploadAndSend(file, type, caption = '') {
         </svg>
       </a>
     )
-  }, [setLightbox, currentUser, renderVoiceNote, setMessages])
+  }, [setLightbox, currentUser, renderVoiceNote, setMessages, srcFor])
 
   const callHostProps = {
     userId,
@@ -4061,7 +4052,8 @@ async function uploadAndSend(file, type, caption = '') {
             onCopy={() => copyMessage(actionMsg)}
             canForward={canForwardMessage(actionMsg)}
             onForward={() => openForward(actionMsg)}
-            onOpenMedia={actionMsg.media_url ? () => { setLightbox({ url: actionMsg.media_url, type: actionMsg.media_type === 'video' ? 'video' : 'image', caption: decodeReply(actionMsg.body || '').body }); setActionMsg(null) } : null}
+            previewSrc={actionMsg.media_url ? srcFor(actionMsg) : null}
+            onOpenMedia={actionMsg.media_url && srcFor(actionMsg) ? () => { setLightbox({ url: srcFor(actionMsg), type: actionMsg.media_type === 'video' ? 'video' : 'image', caption: decodeReply(actionMsg.body || '').body }); setActionMsg(null) } : null}
             onEdit={() => startEditMessage(actionMsg)}
             onSelect={() => beginSelect(actionMsg)}
             onPin={CHAT_REPORT_PIN ? () => togglePinMessage(actionMsg) : null}
@@ -4109,7 +4101,7 @@ async function uploadAndSend(file, type, caption = '') {
           <div className="chat-action-sheet chat-image-sheet" onClick={e => e.stopPropagation()}>
             <div className="chat-action-handle" />
             <div className="chat-image-head">
-              <img className="chat-image-thumb" src={imageActionMsg.media_url} alt="" />
+              <img className="chat-image-thumb" src={srcFor(imageActionMsg)} alt="" />
               <div className="chat-image-head-txt">
                 <div className="chat-action-title">Image</div>
                 <div className="chat-image-sub">Choose an action for this image</div>
@@ -4121,7 +4113,7 @@ async function uploadAndSend(file, type, caption = '') {
                 className="chat-action-btn"
                 onClick={() => {
                   setImageActionMsg(null)
-                  setLightbox({ url: imageActionMsg.media_url, type: 'image', caption: '' })
+                  setLightbox({ url: srcFor(imageActionMsg), type: 'image', caption: '' })
                 }}
               >
                 <span className="chat-action-ico" aria-hidden="true">👁️</span> View

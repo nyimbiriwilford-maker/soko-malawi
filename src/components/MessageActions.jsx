@@ -33,6 +33,7 @@ export default function MessageActions({
   canForward,
   onForward,
   onOpenMedia,
+  previewSrc,
   onEdit,
   onSelect,
   onReport,
@@ -164,7 +165,7 @@ export default function MessageActions({
         <style>{CSS}</style>
         <div className="ma-grab" aria-hidden="true" />
         <div className="ma-preview">
-          {msg.media_type === 'image' && msg.media_url && <img src={msg.media_url} alt="" />}
+          {msg.media_type === 'image' && previewSrc && <img src={previewSrc} alt="" />}
           <span>{preview}</span>
         </div>
 

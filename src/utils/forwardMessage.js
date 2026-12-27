@@ -117,6 +117,7 @@ export async function forwardMessages({
         to_user: target.otherId,
         body: encodeForward(plainBody(msg)),
         media_url: msg.media_url || null,
+        ...(msg.media_meta ? { media_meta: msg.media_meta } : {}),
         media_type: msg.media_type || 'text',
         read: false,
         ...contextFields,

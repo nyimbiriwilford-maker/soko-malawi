@@ -47,11 +47,13 @@ async function compressImage(file, maxWidth = 1200, quality = 0.78) {
 // opts.compress (default true): run the generic image compression pipeline.
 // Pass { compress: false } when the caller has already compressed/resized the
 // image itself (e.g. the banner editor) so it is not recompressed.
-export async function uploadToR2(file, path, onProgress = null, { compress = true } = {}) {
+export async function uploadToR2(file, path, onProgress = null, { compress = true, onSize = null } = {}) {
   if (compress && file.type.startsWith('image/')) {
     file = await compressImage(file)
     path = path.replace(/\.\w+$/, '.webp')
   }
+
+  onSize?.(file.size) // size the receiver will actually download
 
   const { uploadUrl, key, contentType } = await callStorageFunction('r2-upload', {
     path,
