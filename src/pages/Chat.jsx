@@ -2782,6 +2782,24 @@ async function uploadAndSend(file, type, caption = '') {
     )
   }, [playingId, audioProgress, audioDuration, audioRefs, currentUser, toggleAudio, audioSpeed])
 
+  // Move to the next or previous photo of the open album
+  const stepLightbox = useCallback(step => {
+    setLightbox(lb => {
+      const next = lb?.items?.[lb.index + step]
+      return next ? { ...lb, url: next.media_url, index: lb.index + step } : lb
+    })
+  }, [])
+  const swipeX = useRef(null)
+
+  useEffect(() => {
+    const onKey = e => {
+      if (e.key === 'ArrowRight') stepLightbox(1)
+      if (e.key === 'ArrowLeft') stepLightbox(-1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [stepLightbox])
+
   const renderMedia = useCallback(function renderMedia(msg, caption) {
     if (msg.call_type) {
       return (
@@ -2844,8 +2862,8 @@ async function uploadAndSend(file, type, caption = '') {
       if (msg._isGroup) {
         const imgs = msg._imageGroup
         const total = imgs.length
-        const visible = imgs.slice(0, 9)
-        const overflow = total - 9
+        const visible = imgs.slice(0, 4)
+        const overflow = total - 4
 
         const getLayout = (n) => {
           if (n === 1) return 'layout-1'
@@ -2867,7 +2885,7 @@ async function uploadAndSend(file, type, caption = '') {
                   onClick={e => {
                     if (img._uploading) return
                     e.stopPropagation()
-                    setLightbox({ url: img.media_url, type: 'image', caption: '' })
+                    setLightbox({ url: img.media_url, type: 'image', caption: '', items: imgs, index: idx })
                   }}
                   onPointerDown={e => {
                     if (img._uploading) return
@@ -4331,7 +4349,24 @@ async function uploadAndSend(file, type, caption = '') {
           {lightbox.type === 'video' ? (
             <video src={lightbox.url} controls autoPlay onClick={e => e.stopPropagation()} />
           ) : (
-            <img src={lightbox.url} alt={lightbox.caption || 'Media'} onClick={e => e.stopPropagation()} />
+            <img
+              src={lightbox.url}
+              alt={lightbox.caption || 'Media'}
+              onClick={e => e.stopPropagation()}
+              onTouchStart={e => { swipeX.current = e.touches[0].clientX }}
+              onTouchEnd={e => {
+                const dx = e.changedTouches[0].clientX - (swipeX.current ?? e.changedTouches[0].clientX)
+                if (Math.abs(dx) > 50) stepLightbox(dx < 0 ? 1 : -1)
+              }}
+            />
+          )}
+          {lightbox.items?.length > 1 && (
+            <div className="chat-album-bar" onClick={e => e.stopPropagation()}>
+              <button type="button" onClick={() => stepLightbox(-1)} disabled={lightbox.index === 0} aria-label="Previous photo">‹</button>
+              <span>{lightbox.index + 1} / {lightbox.items.length}</span>
+              <button type="button" onClick={() => stepLightbox(1)} disabled={lightbox.index === lightbox.items.length - 1} aria-label="Next photo">›</button>
+              <button type="button" onClick={() => { setImageActionMsg(lightbox.items[lightbox.index]); setLightbox(null) }} aria-label="Photo options">⋯</button>
+            </div>
           )}
           {lightbox.caption ? <div className="chat-lightbox-caption">{lightbox.caption}</div> : null}
         </div>

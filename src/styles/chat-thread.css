@@ -3712,3 +3712,12 @@ button.fwd-send:not(:disabled):active { transform: scale(0.98); }
   .fwd-row-name { color: #e8efe9; }
   .fwd-here { background: #253129; color: #9fb0a5; }
 }
+
+/* Album layouts: 2 side by side, 3 as one large + two, 4 or more as 2x2 */
+.chat-thread .chat-img-group { width: min(72vw, 280px); max-width: 100%; aspect-ratio: 1; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; }
+.chat-thread .chat-img-group.layout-2 { aspect-ratio: 4 / 3; grid-template-rows: minmax(0, 1fr); }
+.chat-thread .chat-img-group .chat-img-thumb { aspect-ratio: auto; min-width: 0; min-height: 0; }
+.chat-thread .chat-img-group .chat-img-thumb img { position: absolute; inset: 0; max-height: none; }
+.chat-album-bar { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.65); color: #fff; font-size: 14px; white-space: nowrap; z-index: 2; }
+.chat-album-bar button { width: 36px; height: 36px; border: 0; background: transparent; color: #fff; font-size: 24px; cursor: pointer; }
+.chat-album-bar button:disabled { opacity: .3; cursor: default; }
