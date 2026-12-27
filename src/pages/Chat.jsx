@@ -13,14 +13,19 @@ import {
   Image as ImageIcon,
   Video,
   FileText,
-  Paperclip,
-  SmilePlus,
   Camera,
   Music,
   File as FileIcon2,
   CircleDollarSign,
   Keyboard,
   Download,
+  Plus,
+  HandCoins,
+  Smile,
+  Mic,
+  SendHorizontal,
+  Pause,
+  Trash2,
 } from 'lucide-react'
 import {
   buildOfferPayload,
@@ -243,6 +248,8 @@ export default function Chat() {
   const [loading, setLoading]             = useState(true)
   const [uploading, setUploading]         = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
+  const [audioSpeed, setAudioSpeed] = useState({})
+  const [uploadKind, setUploadKind] = useState(null)
   const pendingGroupIdRef = useRef(null)
 
   // ── Pagination (infinite scroll upward) ──────────────────────────────────
@@ -252,7 +259,8 @@ export default function Chat() {
   const oldestLoadedIdRef = useRef(null) // oldest message id loaded so far
   const [recording, setRecording]         = useState(false)
   const [recordingTime, setRecordingTime] = useState(0)
-  const [waveHeights, setWaveHeights]     = useState(Array(40).fill(2))
+  const [recPaused, setRecPaused] = useState(false)
+  const [waveHeights, setWaveHeights]     = useState(Array(80).fill(3))
   const [playingId, setPlayingId]         = useState(null)
   const [audioProgress, setAudioProgress] = useState({})
   const [audioDuration, setAudioDuration] = useState({})
@@ -1864,6 +1872,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
 async function uploadAndSend(file, type, caption = '') {
   console.log('UAS_START', { type, fileType: file?.type, fileSize: file?.size })
   setUploading(true)
+  setUploadKind(type)
   setUploadProgress(0)
   try {
     const ext = file.name?.split('.').pop() || 'bin'
@@ -1873,6 +1882,7 @@ async function uploadAndSend(file, type, caption = '') {
     const url = await uploadToR2(file, path, pct => setUploadProgress(pct))
     console.log('UAS_R2_URL', url, typeof url)
     console.log('UAS_CALLING_SEND', { caption, type, url })
+    setUploading(false)
     await sendMessage(caption, type, url)
   } catch (e) {
     console.log('CHAT_UPLOAD_FULL_ERROR', e)
@@ -2251,9 +2261,10 @@ async function uploadAndSend(file, type, caption = '') {
       setTypingIndicator(false, target)
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const audioCtx = new AudioContext()
+      audioCtx.resume()
       const analyser = audioCtx.createAnalyser()
       audioCtx.createMediaStreamSource(stream).connect(analyser)
-      analyser.fftSize = 128; analyserRef.current = analyser
+      analyser.fftSize = 1024; analyserRef.current = analyser
       const mr = new MediaRecorder(stream)
       chunksRef.current = []
       mr.ondataavailable = e => chunksRef.current.push(e.data)
@@ -2272,7 +2283,7 @@ async function uploadAndSend(file, type, caption = '') {
         }
       }
       mr.start(); mediaRecorderRef.current = mr
-      setRecording(true); setRecordingTime(0)
+      setRecording(true); setRecordingTime(0); setRecPaused(false)
       setRecordingIndicator(true, target)
       timerRef.current = setInterval(() => setRecordingTime(t => t + 1), 1000)
       drawWave(analyser)
@@ -2283,35 +2294,55 @@ async function uploadAndSend(file, type, caption = '') {
   }
 
   function drawWave(analyser) {
-    const dataArray = new Uint8Array(analyser.frequencyBinCount)
-    function frame() {
-      analyser.getByteFrequencyData(dataArray)
-      setWaveHeights(Array(40).fill(0).map((_, i) =>
-        Math.max(2, (dataArray[Math.floor(i * dataArray.length / 40)] / 255) * 36)
-      ))
+    const data = new Uint8Array(analyser.fftSize)
+    let last = 0
+    function frame(now) {
       animFrameRef.current = requestAnimationFrame(frame)
+      if (mediaRecorderRef.current?.state !== 'recording' || now - last < 70) return
+      last = now
+      analyser.getByteTimeDomainData(data)
+      let sum = 0
+      for (const v of data) sum += ((v - 128) / 128) ** 2
+      const level = Math.sqrt(sum / data.length)
+      setWaveHeights(prev => [...prev.slice(1), Math.max(3, Math.min(32, level * 160))])
     }
-    frame()
+    animFrameRef.current = requestAnimationFrame(frame)
+  }
+
+  function togglePauseRecording() {
+    const mr = mediaRecorderRef.current
+    if (!mr) return
+    if (mr.state === 'recording') {
+      mr.pause()
+      clearInterval(timerRef.current)
+      setRecPaused(true)
+    } else if (mr.state === 'paused') {
+      mr.resume()
+      clearInterval(timerRef.current)
+      timerRef.current = setInterval(() => setRecordingTime(t => t + 1), 1000)
+      setRecPaused(false)
+    }
   }
 
   function stopRecording() {
     mediaRecorderRef.current?.stop(); setRecording(false)
     setRecordingIndicator(false, activityTarget())
     clearInterval(timerRef.current); cancelAnimationFrame(animFrameRef.current)
-    setRecordingTime(0); setWaveHeights(Array(40).fill(2))
+    setRecordingTime(0); setWaveHeights(Array(80).fill(3)); setRecPaused(false)
   }
 
   function cancelRecording() {
     if (mediaRecorderRef.current) {
       mediaRecorderRef.current.ondataavailable = null
       mediaRecorderRef.current.onstop = null
+      mediaRecorderRef.current.stream.getTracks().forEach(t => t.stop())
       mediaRecorderRef.current.stop()
     }
     setRecording(false)
     setRecordingIndicator(false, activityTarget())
     clearInterval(timerRef.current)
     cancelAnimationFrame(animFrameRef.current)
-    setRecordingTime(0); setWaveHeights(Array(40).fill(2))
+    setRecordingTime(0); setWaveHeights(Array(80).fill(3)); setRecPaused(false)
   }
 
   // ── Audio playback ───────────────────────────────────────────────────────
@@ -2324,8 +2355,6 @@ async function uploadAndSend(file, type, caption = '') {
       audio.onended = () => setPlayingId(null)
       audio.ontimeupdate = () =>
         setAudioProgress(p => ({ ...p, [id]: audio.duration ? audio.currentTime / audio.duration : 0 }))
-      audio.onloadedmetadata = () =>
-        setAudioDuration(d => ({ ...d, [id]: audio.duration }))
     }
   }, [playingId])
 
@@ -2438,7 +2467,17 @@ async function uploadAndSend(file, type, caption = '') {
           ref={el => {
             if (el) {
               audioRefs.current[id] = el
-              el.onloadedmetadata = () => setAudioDuration(d => ({ ...d, [id]: el.duration }))
+              el.onloadedmetadata = () => {
+                const save = () => setAudioDuration(d => ({ ...d, [id]: el.duration }))
+                if (el.duration !== Infinity) return save()
+                el.ondurationchange = () => {
+                  if (el.duration === Infinity) return
+                  el.ondurationchange = null
+                  el.currentTime = 0
+                  save()
+                }
+                el.currentTime = 1e101
+              }
             }
           }}
           src={url}
@@ -2457,26 +2496,16 @@ async function uploadAndSend(file, type, caption = '') {
           )}
         </button>
         <div className="voice-body">
-          <div className="voice-wave">
-            {Array(bars).fill(0).map((_, i) => {
-              const h = 5 + Math.sin(i * 0.75) * 6 + Math.cos(i * 0.35) * 4
-              const filled = progress * bars > i
-              return (
-                <div
-                  key={i}
-                  className="voice-bar"
-                  style={{
-                    height: `${h}px`,
-                    background: filled
-                      ? (isMine ? (isVoiceNote ? '#7ef0b0' : '#ffd27e') : (isVoiceNote ? '#1a7a4a' : '#c9820a'))
-                      : (isMine ? 'rgba(255,255,255,0.28)' : (isVoiceNote ? '#c5d9cc' : '#e8d2a8')),
-                  }}
-                  onClick={() => {
-                    const a = audioRefs.current[id]
-                    if (a?.duration) a.currentTime = (i / bars) * a.duration
-                  }}
-                />
-              )
+          <div className="voice-wave" onClick={e => {
+            e.stopPropagation()
+            const a = audioRefs.current[id]
+            if (!Number.isFinite(a?.duration)) return
+            const r = e.currentTarget.getBoundingClientRect()
+            a.currentTime = ((e.clientX - r.left) / r.width) * a.duration
+          }}>
+            {Array.from({ length: 34 }, (_, i) => {
+              const seed = String(id).charCodeAt(i % String(id).length)
+              return <span key={i} className={progress * 34 > i ? 'is-played' : ''} style={{ height: 5 + ((seed * (i + 7)) % 19) }} />
             })}
           </div>
           <div className="voice-times">
@@ -2495,6 +2524,12 @@ async function uploadAndSend(file, type, caption = '') {
               )}
               {audioLabelFromUrl(url)}
             </span>
+            <button type="button" className="voice-speed" onClick={e => {
+              e.stopPropagation()
+              const next = { 1: 1.5, 1.5: 2, 2: 1 }[audioSpeed[id] || 1]
+              if (audioRefs.current[id]) audioRefs.current[id].playbackRate = next
+              setAudioSpeed(s => ({ ...s, [id]: next }))
+            }}>{audioSpeed[id] || 1}×</button>
             {!isVoiceNote && (
             <a
               href={url}
@@ -2512,7 +2547,7 @@ async function uploadAndSend(file, type, caption = '') {
         </div>
       </div>
     )
-  }, [playingId, audioProgress, audioDuration, audioRefs, currentUser, toggleAudio])
+  }, [playingId, audioProgress, audioDuration, audioRefs, currentUser, toggleAudio, audioSpeed])
 
   const renderMedia = useCallback(function renderMedia(msg, caption) {
     if (msg.call_type) {
@@ -3917,20 +3952,29 @@ async function uploadAndSend(file, type, caption = '') {
           <div className="msg-row is-mine is-group-end">
             <div className="msg-stack">
               <div className="msg-bubble is-mine" style={{ padding: '10px 14px', minWidth: 160 }}>
-                <div style={{ fontSize: 11, opacity: 0.8, marginBottom: 6 }}>
-                  Uploading… {uploadProgress > 0 ? `${uploadProgress}%` : ''}
-                </div>
-                <div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.2)', overflow: 'hidden' }}>
-                  <div style={{
-                    height: '100%',
-                    borderRadius: 2,
-                    background: '#fff',
-                    width: `${uploadProgress || 0}%`,
-                    transition: 'width 0.2s ease',
-                    minWidth: uploadProgress > 0 ? 0 : '100%',
-                    animation: uploadProgress === 0 ? 'pulse 1s infinite' : 'none'
-                  }} />
-                </div>
+                {uploadKind === 'audio' ? (
+                  <div className="voice-uploading" role="status">
+                    <span className="voice-ring" style={{ '--p': uploadProgress }} />
+                    <span>Sending voice note… {uploadProgress}%</span>
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 11, opacity: 0.8, marginBottom: 6 }}>
+                      Uploading… {uploadProgress > 0 ? `${uploadProgress}%` : ''}
+                    </div>
+                    <div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.2)', overflow: 'hidden' }}>
+                      <div style={{
+                        height: '100%',
+                        borderRadius: 2,
+                        background: '#fff',
+                        width: `${uploadProgress || 0}%`,
+                        transition: 'width 0.2s ease',
+                        minWidth: uploadProgress > 0 ? 0 : '100%',
+                        animation: uploadProgress === 0 ? 'pulse 1s infinite' : 'none'
+                      }} />
+                    </div>
+                  </>
+                )}
               </div>
             </div>
             <ChatAvatar url={myAvatar} initial={myInitial} size={28} isMine />
@@ -4478,29 +4522,22 @@ async function uploadAndSend(file, type, caption = '') {
 
       {/* ── Recording bar ── */}
       {recording && (
-        <div className="chat-recording-bar" style={{ ...S.recordingBar, position: 'relative', bottom: isMobile && showEmoji && lockedKbHeight > 0 ? lockedKbHeight : 0 }}>
-          <button type="button" style={S.cancelRecBtn} onClick={cancelRecording} aria-label="Cancel recording">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c0392b" strokeWidth="2.5" strokeLinecap="round">
-              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+        <div className="chat-recording-bar" style={{ position: 'relative', flexShrink: 0, bottom: isMobile && showEmoji && lockedKbHeight > 0 ? lockedKbHeight : 0 }}>
+          <button type="button" className="rec-btn is-delete" onClick={cancelRecording} aria-label="Delete recording">
+            <Trash2 size={20} />
           </button>
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 2, height: 40, overflow: 'hidden' }}>
-            {waveHeights.map((h, i) => (
-              <div key={i} style={{ width: 3, height: `${h}px`, borderRadius: 2, background: `hsl(${140 + i * 2},60%,${40 + i % 4 * 5}%)`, transition: 'height 0.05s ease' }} />
-            ))}
+          <div className={`rec-pill${recPaused ? ' is-paused' : ''}`}>
+            <span className="rec-dot" aria-hidden="true" />
+            <span className="rec-time">{formatTime(recordingTime)}</span>
+            <div className="rec-wave" role="img" aria-label={recPaused ? 'Recording paused' : 'Recording voice'}>
+              {waveHeights.map((h, i) => <span key={i} style={{ height: h }} />)}
+            </div>
+            <button type="button" className="rec-btn" onClick={togglePauseRecording} aria-label={recPaused ? 'Resume recording' : 'Pause recording'}>
+              {recPaused ? <Mic size={20} /> : <Pause size={20} />}
+            </button>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <div style={{ width: 9, height: 9, borderRadius: '50%', background: '#e74c3c', animation: 'pulse 1s infinite' }} />
-            <span style={{ fontSize: 14, fontWeight: 700, color: '#1a7a4a', minWidth: 38 }}>{formatTime(recordingTime)}</span>
-          </div>
-          <button
-            type="button"
-            className="chat-send-btn"
-            style={{ width: 42, height: 42 }}
-            onClick={stopRecording}
-            aria-label="Send voice note"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M2 21l21-9L2 3v7l15 2-15 2z" /></svg>
+          <button type="button" className="rec-btn rec-send" onClick={stopRecording} aria-label="Send voice note">
+            <SendHorizontal size={20} />
           </button>
         </div>
       )}
@@ -4514,29 +4551,21 @@ async function uploadAndSend(file, type, caption = '') {
       {!recording && !showDmGate && (
         <HideDuringCall>
         <>
-        {/* Default disappearing timer for new messages */}
-        <div className="chat-disappear-bar" style={{ flexShrink: 0, overflowX: 'auto', whiteSpace: 'nowrap', position: 'relative', bottom: isMobile && showEmoji && lockedKbHeight > 0 ? lockedKbHeight : 0 }}>
-          <span className="chat-disappear-label">New msgs auto-delete:</span>
-          {[
-            { label: 'Off', ms: null },
-            { label: '1h', ms: 3600000 },
-            { label: '24h', ms: 86400000 },
-            { label: '7d', ms: 604800000 },
-          ].map(opt => (
-            <button
-              key={opt.label}
-              type="button"
-              className={`chat-disappear-chip${defaultDisappear === opt.ms ? ' is-on' : ''}`}
-              onClick={() => setDefaultDisappear(opt.ms)}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
         <div className="chat-input-bar" style={{ ...S.inputBar, position: 'relative', bottom: isMobile && showEmoji && lockedKbHeight > 0 ? lockedKbHeight : 0, willChange: isMobile && showEmoji ? 'transform' : 'auto' }}>
           {showAttach && (
             <div className="attach-menu" onClick={e => e.stopPropagation()}>
               <div className="attach-menu-title">Share</div>
+              <button
+                type="button"
+                className="attach-option"
+                onClick={e => { e.stopPropagation(); setCounterParent(null); setEditOfferMsg(null); setShowOffer(true); setShowAttach(false); setShowEmoji(false) }}
+              >
+                <span className="am-icon tone-doc"><HandCoins size={18} strokeWidth={2.1} /></span>
+                <span className="attach-option-text">
+                  <span className="attach-option-label">Price offer</span>
+                  <span className="attach-option-sub">Offer an amount in MWK</span>
+                </span>
+              </button>
               {ATTACH_OPTIONS.map(opt => {
                 const Icon = opt.Icon
                 return (
@@ -4559,34 +4588,42 @@ async function uploadAndSend(file, type, caption = '') {
                   </button>
                 )
               })}
+              <div className="chat-disappear-bar">
+                <span className="chat-disappear-label">New msgs auto-delete:</span>
+                {[
+                  { label: 'Off', ms: null },
+                  { label: '1h', ms: 3600000 },
+                  { label: '24h', ms: 86400000 },
+                  { label: '7d', ms: 604800000 },
+                ].map(opt => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    className={`chat-disappear-chip${defaultDisappear === opt.ms ? ' is-on' : ''}`}
+                    onClick={() => setDefaultDisappear(opt.ms)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
           <button
             type="button"
-            className={`chat-attach-btn${showAttach ? ' is-on' : ''}`}
+            className={`chat-attach-btn${showAttach ? ' is-on' : ''}${defaultDisappear ? ' has-timer' : ''}`}
             onClick={e => { e.stopPropagation(); setShowAttach(v => !v); setShowEmoji(false) }}
             title="Attach"
             aria-label="Attach file"
           >
-            <Paperclip size={20} strokeWidth={2} />
+            <Plus size={22} strokeWidth={2} />
           </button>
 
-          <button
-            type="button"
-            className={`chat-offer-btn${showOffer ? ' is-on' : ''}`}
-            onClick={e => { e.stopPropagation(); setCounterParent(null); setEditOfferMsg(null); setShowOffer(v => !v); setShowAttach(false); setShowEmoji(false) }}
-            title="Make a price offer"
-            aria-label="Make a price offer"
-          >
-            <CircleDollarSign size={20} strokeWidth={2} />
-          </button>
-
-          <div className="chat-composer">
+          <div className={`chat-composer${newMsg ? ' has-text' : ''}`}>
             <textarea
               ref={inputRef}
               readOnly={showEmoji}
-              placeholder={isServiceChat ? `Message about ${service?.name || 'service'}…` : 'Message…'}
+              placeholder="Message…"
               value={newMsg}
               onFocus={(e) => {
                 if (showEmoji) {
@@ -4606,6 +4643,15 @@ async function uploadAndSend(file, type, caption = '') {
               onKeyDown={handleKey}
               rows={1}
             />
+            <button
+              type="button"
+              className="chat-photo-btn"
+              onClick={e => { e.stopPropagation(); setShowAttach(false); setShowEmoji(false); pickFile('image/*', 'image') }}
+              title="Send photos"
+              aria-label="Send photos"
+            >
+              <ImageIcon size={22} strokeWidth={1.8} />
+            </button>
             <button
               type="button"
               className={`chat-emoji-btn${showEmoji ? ' is-on' : ''}`}
@@ -4628,23 +4674,18 @@ async function uploadAndSend(file, type, caption = '') {
               title="Emoji"
               aria-label="Emoji"
             >
-              <SmilePlus size={20} strokeWidth={2} />
+              <Smile size={22} strokeWidth={1.8} />
             </button>
           </div>
 
           {newMsg.trim()
             ? (
               <button type="button" className="chat-send-btn" onClick={() => sendMessage(newMsg)} aria-label="Send">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M2 21l21-9L2 3v7l15 2-15 2z" /></svg>
+                <SendHorizontal size={20} strokeWidth={2} />
               </button>
             ) : (
               <button type="button" className="chat-mic-btn" onClick={startRecording} title="Voice note" aria-label="Record voice note">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <rect x="9" y="2" width="6" height="12" rx="3" />
-                  <path d="M5 10a7 7 0 0014 0" />
-                  <line x1="12" y1="19" x2="12" y2="22" />
-                  <line x1="8" y1="22" x2="16" y2="22" />
-                </svg>
+                <Mic size={20} strokeWidth={2} />
               </button>
             )}
         </div>

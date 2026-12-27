@@ -639,11 +639,21 @@ export default function ChatListPanel() {
           touch-action: pan-y;
         }
 
-        .soko-pillrow::-webkit-scrollbar { display: none; }
-        .soko-pillrow { scrollbar-width: none; -ms-overflow-style: none; }
-
-        @media (min-width: 900px) {
-          .soko-pillrow { flex-wrap: wrap !important; overflow-x: visible !important; }
+        .chat-list-panel .soko-pillrow {
+          display: flex !important;
+          flex-wrap: nowrap !important;
+          overflow-x: auto !important;
+          min-width: 0 !important;
+          width: 100% !important;
+          box-sizing: border-box !important;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+        }
+        .chat-list-panel .soko-pillrow::-webkit-scrollbar { display: none; }
+        .chat-list-panel .soko-pillrow button {
+          flex: 0 0 auto !important;
+          white-space: nowrap !important;
         }
 
         @media (min-width: 900px) {
@@ -668,7 +678,19 @@ export default function ChatListPanel() {
         />
       </div>
 
-      <div className="soko-pillrow" style={S.pillRow}>
+      <div
+        className="soko-pillrow"
+        style={S.pillRow}
+        onWheel={event => {
+          if (event.currentTarget.scrollWidth <= event.currentTarget.clientWidth) return
+          const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+            ? event.deltaX
+            : event.deltaY
+          if (!delta) return
+          event.preventDefault()
+          event.currentTarget.scrollLeft += delta
+        }}
+      >
         {PILLS.map(p => (
           <button
             key={p.key}
@@ -677,7 +699,20 @@ export default function ChatListPanel() {
               ...S.pill,
               ...(activeFilter === p.key ? S.pillActive : {}),
             }}
-            onClick={() => setActiveFilter(p.key)}
+            onClick={event => {
+              setActiveFilter(p.key)
+              const row = event.currentTarget.parentElement
+              if (!row) return
+              const rowRect = row.getBoundingClientRect()
+              const buttonRect = event.currentTarget.getBoundingClientRect()
+              const visibleLeft = rowRect.left + row.clientLeft
+              const visibleRight = visibleLeft + row.clientWidth
+              if (buttonRect.left < visibleLeft) {
+                row.scrollBy({ left: buttonRect.left - visibleLeft, behavior: 'smooth' })
+              } else if (buttonRect.right > visibleRight) {
+                row.scrollBy({ left: buttonRect.right - visibleRight, behavior: 'smooth' })
+              }
+            }}
           >
             {p.label}
           </button>
@@ -891,6 +926,10 @@ const S = {
     gap: 8,
     padding: '0 16px 12px',
     overflowX: 'auto',
+    minWidth: 0,
+    width: '100%',
+    boxSizing: 'border-box',
+    WebkitOverflowScrolling: 'touch',
     scrollbarWidth: 'none',
     msOverflowStyle: 'none',
     flexShrink: 0,
@@ -908,7 +947,7 @@ const S = {
     cursor: 'pointer',
     whiteSpace: 'nowrap',
     display: 'inline-flex',
-    flexShrink: 0,
+    flex: '0 0 auto',
     alignItems: 'center',
     justifyContent: 'center',
     boxSizing: 'border-box',

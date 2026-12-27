@@ -4,6 +4,7 @@ import ChatListPanel from './ChatListPanel'
 import Chat from './Chat'
 import NavRail from './NavRail'
 import '../styles/chats.css'
+import '../styles/chat-modern.css'
 
 /**
  * Mount this ONE component at both list and thread routes, e.g. in App.jsx:
