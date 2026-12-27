@@ -510,30 +510,27 @@ export default function ChatListPanel() {
         onMouseUp={cancelLongPress}
         onMouseLeave={cancelLongPress}
       >
-        <ConversationAvatar chat={chat} />
+        <div style={{ position: 'relative', flexShrink: 0 }}>
+          <ConversationAvatar chat={chat} />
+          {isOnline && <span role="img" aria-label="Online" style={S.onlineAvatarDot} />}
+        </div>
         <div style={S.chatInfo}>
           <div style={S.chatTop}>
             <span style={S.chatName}>{chat.displayName}</span>
             <span style={S.chatMeta}>
               <span style={S.chatTime}>{timeLabel(activityAt)}</span>
-              {isOnline && (
-                <span style={S.onlineStatus}>
-                  <span style={S.onlineStatusDot} />
-                  Online
-                </span>
-              )}
             </span>
           </div>
           {chat.item?.title && (
             <div
-              style={{ ...S.itemTitle, ...(isOnline ? S.onlineTextReserve : {}) }}
+              style={S.itemTitle}
               title={chat.item.title}
             >
               {chat.item.title}
             </div>
           )}
           <div style={S.chatBottom}>
-            <div style={{ ...S.lastMsg, ...(isOnline ? S.onlineTextReserve : {}) }}>
+            <div style={S.lastMsg}>
               {renderLastMsg(chat)}
             </div>
             {chat.unread > 0 && (
@@ -1077,29 +1074,17 @@ const S = {
     fontSize: 11,
     color: '#8a958d',
   },
-  onlineStatus: {
+  onlineAvatarDot: {
     position: 'absolute',
-    top: 'calc(100% + 4px)',
-    right: 0,
-    display: 'flex',
-    alignItems: 'center',
-    gap: 4,
-    color: '#16a34a',
-    fontSize: 11,
-    fontWeight: 600,
-    lineHeight: 1,
-    whiteSpace: 'nowrap',
-    zIndex: 1,
-  },
-  onlineStatusDot: {
-    width: 6,
-    height: 6,
-    flex: '0 0 6px',
+    right: -2,
+    bottom: -2,
+    width: 12,
+    height: 12,
     borderRadius: '50%',
     background: '#22c55e',
-  },
-  onlineTextReserve: {
-    paddingRight: 46,
+    border: '2px solid #fff',
+    boxSizing: 'border-box',
+    zIndex: 2,
   },
   chatBottom: {
     display: 'flex',

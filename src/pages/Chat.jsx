@@ -3286,12 +3286,7 @@ async function uploadAndSend(file, type, caption = '') {
         <div style={S.topInfo}>
           <div style={{ position: 'relative', flexShrink: 0 }}>
             <ChatAvatar url={otherAvatar} initial={otherInitial} size={40} />
-            <div style={{
-              ...S.onlineDot,
-              background: otherOnline ? '#22c55e' : '#9ca3af',
-              boxShadow: '0 0 0 2px #fff',
-              animation: otherOnline ? 'onlinePulse 2s infinite' : 'none',
-            }} />
+            {otherOnline && <div style={{ ...S.onlineDot, background: '#22c55e', boxShadow: '0 0 0 2px #fff' }} />}
           </div>
           <button
             type="button"
@@ -3320,10 +3315,7 @@ async function uploadAndSend(file, type, caption = '') {
                   </span>
                 </span>
               ) : otherOnline ? (
-                <span style={{ color: '#16a34a', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#22c55e', display: 'inline-block' }} />
-                  Online
-                </span>
+                <span style={{ color: '#16a34a', fontWeight: 500 }}>Online</span>
               ) : otherLastSeen ? (
                 <span style={{ color: '#9ca3af' }}>{lastSeenLabel(otherLastSeen)}</span>
               ) : (
