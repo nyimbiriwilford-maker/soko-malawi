@@ -49,13 +49,19 @@ export async function loadChatStates(userId) {
 
 export async function saveChatState(userId, chatKey, { archived_at = null, deleted_at = null }) {
   if (!userId || !chatKey) throw new Error('Cannot save chat state without a user and chat key')
+  await saveChatStates(userId, [chatKey], { archived_at, deleted_at })
+}
+
+export async function saveChatStates(userId, chatKeys, changes) {
+  if (!userId) throw new Error('Cannot save chat states without a user')
   await migrateLegacyDeletedChats(userId)
-  const { error } = await supabase
-    .from('chat_states')
-    .upsert(
-      { user_id: userId, chat_key: chatKey, archived_at, deleted_at },
-      { onConflict: 'user_id,chat_key' },
-    )
+  const keys = [...new Set((chatKeys || []).filter(key => typeof key === 'string' && key))]
+  if (!keys.length) return
+
+  const { error } = await supabase.from('chat_states').upsert(
+    keys.map(chat_key => ({ ...changes, user_id: userId, chat_key })),
+    { onConflict: 'user_id,chat_key' },
+  )
   if (error) throw error
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Archive, Ban, CheckCheck, ShieldCheck } from 'lucide-react'
+import { Archive, Ban, CheckCheck, ListChecks, ShieldCheck } from 'lucide-react'
 
 const ICON_PROPS = { size: 18, strokeWidth: 1.75 }
 
@@ -9,6 +9,7 @@ export default function ChatListMenu({
   busy,
   onClose,
   onMarkAllRead,
+  onSelectChats,
   onArchivedChats,
   onBlockedUsers,
   onSafetyCentre,
@@ -101,6 +102,15 @@ export default function ChatListMenu({
             >
               <CheckCheck {...ICON_PROPS} />
               <span>{busy ? 'Marking as read…' : 'Mark all as read'}</span>
+            </button>
+            <button
+              type="button"
+              className="clm-row"
+              role="menuitem"
+              onClick={onSelectChats}
+            >
+              <ListChecks {...ICON_PROPS} />
+              <span>Select chats</span>
             </button>
             <div className="clm-divider" role="separator" />
             <button
