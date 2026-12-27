@@ -49,24 +49,3 @@ On the same place a proper transition and distance from where status section end
 Reduce the distance from status to categories. make it match with the other spacings
 
 JOBS ARE POSTED IN ADMIN ONLY, BUT WHEN POSTING JOB. IN JOB POST IN ADMIN, IT IS NOT WELL STAYLED. FIX IT. STYLE IT PROPELY
-
-Task: in the chat list (/chats), make the main avatar show the product or service being discussed.
-
-First find how each conversation links to an item (listing id, buyer request id, service id or shop). No database, table or policy changes. Do not guess an item from message text.
-
-1. Item picture as the main avatar, same size as now, rounded 12px corners.
-2. The person's avatar as a 22px circle on its bottom-right corner.
-3. Item title in one small line under the person's name.
-4. Item without a picture: show an icon (listing: Package, service: Wrench, request: Search).
-5. No linked item: keep the person's avatar as it is now.
-6. Load item details in one batch query per type, not one per chat.
-7. Also hide the SokoBot launcher on /chats and /chat/ pages.
-
-Run `npx vite build`. Tell me which chat types can't be linked to an item. Do not commit or push.
-
-Task: add three filters to the chat list (/chats): Products, Services, and Looking For, ordered as All, Unread, Products, Services, Looking For, Buying, Selling. Use only the existing linked item source for the filters; listings and shops are Products, services are Services, and buyer requests are Looking For. Unlinked chats must not be inferred from message text or names, and remain only in All, Unread, Buying, or Selling. Keep the current pill style, make the row horizontal and non-wrapping on phones with no visible scrollbar, and show a short empty message for each filter. No database changes. Run `npx vite build`. Do not commit or push.
-
-Task: On the /chats list, show a small green "Online" under each conversation date when the other person is online. Use the existing usePresence.js hook; do not create a realtime channel per chat or change the database. Keep it live and respect any existing online-visibility setting. On desktop, allow the filter buttons to wrap; on phones, keep them in one horizontal scrolling row. Run `npx vite build`. Do not commit or push.
-Bug: on /chats, "Online" appears for a short time then disappears while the other user still has the app open. Trace usePresence.js and all callers before changes: shared channel lifecycle, channel replacement, background timer/heartbeat expiry, multi-connection leave/rejoin, reconnect tracking, and the pre-subscription send call. Make the smallest fix. Keep users Online while connected, go offline shortly after closing, respect hidden online status. No database changes. Do not commit or push.
-
-Task: On /chats, match the list Online indicator to the chat header (same green, weight and dot), directly under the date, right aligned with a 4px gap, without moving name/item/message. Going offline must update live in the list and thread. Desktop chat filters wrap, mobile filters stay sideways scrolling. In an open chat, show each date label once. No database changes. Run `npx vite build`. Do not commit or push.

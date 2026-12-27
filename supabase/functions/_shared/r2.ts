@@ -10,7 +10,6 @@ const ALLOWED_ORIGINS = new Set([
   'https://www.sokomw.com',
   'https://soko-malawi.vercel.app',
   'http://localhost:5173',
-  'https://urban-chainsaw-q7rj6vg97rj4fx5jj-5173.app.github.dev',
 ])
 
 const PREVIEW_ORIGIN_RE = /^https:\/\/soko-malawi-[a-z0-9-]+-nyimbiriwilford-8504s-projects\.vercel\.app$/
