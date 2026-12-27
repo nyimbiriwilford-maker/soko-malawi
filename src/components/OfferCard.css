@@ -1,0 +1,43 @@
+.chat-thread .msg-bubble.offer-bubble .ofc {
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: 190px;
+  max-width: min(260px, 100%);
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #e2e9e5;
+  color: #16211b;
+  text-align: left;
+}
+.chat-thread .msg-bubble.offer-bubble .ofc.is-mine { background: #e7f5ed; border-color: #cbe6d7; margin-left: auto; }
+.chat-thread .msg-bubble.offer-bubble .ofc.is-accepted { border-color: #1a7a4a; }
+
+.ofc-product {
+  display: block; max-width: 100%; padding: 0; border: 0; background: none;
+  font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; color: #1a7a4a; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ofc-product:disabled { color: #7b877f; cursor: default; }
+.ofc-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ofc-amount { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ofc-amount small { font-size: 12px; font-weight: 600; color: #637068; }
+.ofc-status { font-size: 12px; font-weight: 700; color: #637068; }
+.is-accepted .ofc-status { color: #1a7a4a; }
+.is-declined .ofc-status { color: #c02626; }
+.ofc:is(.is-declined, .is-withdrawn, .is-expired, .is-superseded, .is-countered) .ofc-amount {
+  font-size: 16px; color: #7b877f; text-decoration: line-through;
+}
+.ofc-note { font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.ofc-sub { font-size: 12px; color: #637068; }
+.ofc-sub.is-urgent { color: #c02626; font-weight: 600; }
+
+.ofc-actions { display: flex; gap: 6px; margin-top: 8px; }
+.ofc-actions button {
+  flex: 1; min-height: 32px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid #d3ded8; background: #fff; color: #16211b;
+  font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.ofc-actions button.is-primary { background: #1a7a4a; border-color: #1a7a4a; color: #fff; }
+.ofc-actions button.is-danger { background: #c02626; border-color: #c02626; color: #fff; }
+.ofc button:focus-visible { outline: 2px solid #1a7a4a; outline-offset: 2px; }

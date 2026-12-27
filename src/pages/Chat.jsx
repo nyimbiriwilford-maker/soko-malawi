@@ -37,12 +37,11 @@ import {
   formatOfferAmount,
   OFFER_STATUS,
   isOfferExpired,
-  offerStatusLabel,
-  offerStatusText,
   OFFER_EXPIRY_OPTIONS,
   OFFER_DEFAULT_EXPIRY_HOURS,
   offerExpiresAt,
 } from '../utils/offerMessage'
+import OfferCard from '../components/OfferCard'
 import { supabase } from '../lib/supabase'
 import { recordOffer } from '../lib/makeOffer'
 import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
@@ -177,7 +176,7 @@ function ChatAvatar({ url, initial, size = 28, isMine = false, spacer = false })
 }
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '🔥', '😮', '🙏']
-const CHAT_REPORT_PIN = false
+const CHAT_REPORT_PIN = true
 
 function pinConversationKey(myId, otherId, source, contextId) {
   const pair = [myId, otherId].filter(Boolean).sort().join(':')
@@ -3750,33 +3749,7 @@ async function uploadAndSend(file, type, caption = '') {
                 return `⏱ ${Math.ceil(ms / 86400000)}d`
               })()
             : null
-          // Offer accept-window countdown — shown on the card for both parties.
-          // Live HH:MM:SS "clock" format, driven by the existing single ticker.
           const offerExpiryAt = isOffer && offer && offerExpiresAt(offer)
-          const offerTimeLeft = !offerExpired && offerExpiryAt
-            ? (() => {
-                const ms = new Date(offerExpiryAt).getTime() - Date.now()
-                if (ms <= 0) return null
-                const totalSec = Math.max(1, Math.floor(ms / 1000))
-                const d = Math.floor(totalSec / 86400)
-                const h = Math.floor((totalSec % 86400) / 3600)
-                const m = Math.floor((totalSec % 3600) / 60)
-                const s = totalSec % 60
-                const pad = (n) => String(n).padStart(2, '0')
-                const clock = `${pad(h)}:${pad(m)}:${pad(s)}`
-                return d > 0 ? `${d}d ${clock}` : clock
-              })()
-            : null
-          // Urgency tier for countdown pill styling (purely visual, no logic change)
-          const offerCountdownUrgency = !offerExpired && offerExpiryAt
-            ? (() => {
-                const ms = new Date(offerExpiryAt).getTime() - Date.now()
-                if (ms <= 0) return null
-                if (ms < 3600000)  return 'urgent'   // < 1 hour  → red pulse
-                if (ms < 86400000) return 'warning'  // < 24 hours → amber
-                return null
-              })()
-            : null
 
           let radiusClass = ''
           if (isMine) {
@@ -3905,167 +3878,28 @@ async function uploadAndSend(file, type, caption = '') {
                           <Reply size={14} />
                         </span>
                       )}
-                      <div className={`offer-card is-${effStatus}`}>
-                        {offerProduct && (offerProduct.unavailable
-                          ? (
-                            <div className="offer-card-product is-unavailable">
-                              Listing unavailable
-                            </div>
-                          )
-                          : (
-                            <button
-                              type="button"
-                              className="offer-card-product"
-                              onClick={e => { e.stopPropagation(); navigate(`/listing/${offer.listing_id}`) }}
-                            >
-                              {offerProduct.images?.[0] && (
-                                <img className="offer-card-product-thumb" src={offerProduct.images[0]} alt="" loading="lazy" />
-                              )}
-                              <span className="offer-card-product-title">
-                                {offerProduct.title || 'Product'}
-                              </span>
-                              <span className="offer-card-product-arrow" aria-hidden>›</span>
-                            </button>
-                          )
-                        )}
-                        <div className="offer-card-head">
-                          <span className="offer-card-tag">Price offer</span>
-                          <span className={`offer-card-status is-${effStatus}`}>
-                            {offerStatusLabel(effStatus)}
-                          </span>
-                        </div>
-                        <div className="offer-card-amount">
-                          <span className="offer-card-amount-currency">{offer?.currency || 'MWK'}</span>
-                          {Number(offer && offer.amount || 0).toLocaleString()}
-                        </div>
-                        {offer.note && <div className="offer-card-note">{offer.note}</div>}
-                        {flow && flow.total > 1 && (
-                          <div className="offer-stepper" aria-label={`Negotiation offer ${flow.index} of ${flow.total}`}>
-                            {flow.chain.map((oid, i) => (
-                              <span
-                                key={oid}
-                                className={[
-                                  'offer-step',
-                                  i > 0 ? 'has-connector' : '',
-                                  i + 1 < flow.index ? 'is-past' : '',
-                                  i + 1 === flow.index ? 'is-current' : '',
-                                  i + 1 > flow.index ? 'is-future' : '',
-                                ].filter(Boolean).join(' ')}
-                              >
-                                {i + 1}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        {flow && flow.parentIndex > 0 && (
-                          <div className="offer-card-parent">↩ counter to offer {flow.parentIndex}</div>
-                        )}
-                        {flow && flow.hasChild && (
-                          <div className="offer-card-parent is-down">↓ continued by offer {flow.index + 1}</div>
-                        )}
-                        <div className="offer-card-footer">
-                          <span className={`offer-card-statusline is-${effStatus}`}>
-                            {offerStatusText({ ...offer, status: effStatus }, currentUser?.id, isMine)}
-                          </span>
-                          {offerTimeLeft ? (
-                            <span className={`offer-card-countdown${offerCountdownUrgency ? ` is-${offerCountdownUrgency}` : ''}`}>
-                              <span className="offer-card-countdown-ico" aria-hidden>⏱</span>
-                              <span className="offer-card-countdown-label">Expires in</span>
-                              <span className="offer-card-countdown-time">{offerTimeLeft}</span>
-                            </span>
-                          ) : effStatus === OFFER_STATUS.expired && (
-                            <span className="offer-card-countdown is-expired" aria-hidden>
-                              <span className="offer-card-countdown-ico">⏱</span>
-                              Offer expired
-                            </span>
-                          )}
-                        </div>
-                        {isMine && !deletedEveryone && (
-                          <div className="offer-card-actions is-manage">
-                            {!offerExpired && offer.status === OFFER_STATUS.pending && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="offer-btn-edit"
-                                  onClick={() => openEditOffer(msg)}
-                                >
-                                  Edit
-                                </button>
-                                {withdrawConfirmId === msg.id ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      className="offer-btn-withdraw is-confirming"
-                                      onClick={() => withdrawOffer(msg)}
-                                    >
-                                      Confirm withdraw
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="offer-btn-cancel"
-                                      onClick={() => setWithdrawConfirmId(null)}
-                                    >
-                                      Cancel
-                                    </button>
-                                  </>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="offer-btn-withdraw"
-                                    onClick={() => onWithdrawClick(msg)}
-                                  >
-                                    Withdraw
-                                  </button>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        )}
-                        {canRespond && (
-                          <div className="offer-card-actions">
-                            <button
-                              type="button"
-                              className="offer-btn-accept"
-                              onClick={() => respondToOffer(msg, OFFER_STATUS.accepted)}
-                            >
-                              Accept
-                            </button>
-                            {declineConfirmId === msg.id ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="offer-btn-decline is-confirming"
-                                  onClick={() => respondToOffer(msg, OFFER_STATUS.declined)}
-                                >
-                                  Confirm decline
-                                </button>
-                                <button
-                                  type="button"
-                                  className="offer-btn-cancel"
-                                  onClick={() => setDeclineConfirmId(null)}
-                                >
-                                  Cancel
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                className="offer-btn-decline"
-                                onClick={() => setDeclineConfirmId(msg.id)}
-                              >
-                                Decline
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="offer-btn-counter"
-                              onClick={() => openCounterOffer(msg)}
-                            >
-                              Counter offer
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                      <OfferCard
+                        offer={offer}
+                        status={effStatus}
+                        isMine={isMine}
+                        viewerId={currentUser?.id}
+                        product={offerProduct}
+                        expiresAt={offerExpiryAt}
+                        flow={flow}
+                        canRespond={canRespond}
+                        canManage={isMine && !deletedEveryone && !offerExpired && offer.status === OFFER_STATUS.pending}
+                        confirmingDecline={declineConfirmId === msg.id}
+                        confirmingWithdraw={withdrawConfirmId === msg.id}
+                        onOpenListing={() => navigate(`/listing/${offer.listing_id}`)}
+                        onAccept={() => respondToOffer(msg, OFFER_STATUS.accepted)}
+                        onAskDecline={() => setDeclineConfirmId(msg.id)}
+                        onDecline={() => respondToOffer(msg, OFFER_STATUS.declined)}
+                        onCounter={() => openCounterOffer(msg)}
+                        onEdit={() => openEditOffer(msg)}
+                        onAskWithdraw={() => onWithdrawClick(msg)}
+                        onWithdraw={() => withdrawOffer(msg)}
+                        onCancel={() => { setDeclineConfirmId(null); setWithdrawConfirmId(null) }}
+                      />
                       <div className="msg-meta-row">
                         {isEdited && <span className="msg-edited">edited</span>}
                         {expireLabel && <span className="msg-expire">{expireLabel}</span>}
