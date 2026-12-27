@@ -22,6 +22,7 @@ import AdminVerifiedSellers from '../components/AdminVerifiedSellers'
 import AdminVerificationHub from '../components/AdminVerificationHub'
 import AdminVerificationAnomalies from '../components/AdminVerificationAnomalies'
 import { uploadToR2, getR2Url, deleteFromR2, r2PathFromUrl } from '../lib/r2'
+import MessageReports from '../components/admin/MessageReports'
 
 // Module-level throttle for the lazy anomaly scan (≥5 min between runs, no pg_cron)
 let _lastAnomalyScanAt = 0
@@ -1824,6 +1825,7 @@ async function loadUsers() {
       {[
         { key: 'reports', label: `User reports (${userReports.length})` },
         { key: 'blocks', label: `Blocks (${userBlocks.length})` },
+        { key: 'messages', label: 'Message reports' },
       ].map(s => (
         <button
           key={s.key}
@@ -1861,6 +1863,8 @@ async function loadUsers() {
         Refresh
       </button>
     </div>
+
+    {safetySubTab === 'messages' && <MessageReports />}
 
     {safetySubTab === 'reports' && (
       <div style={S.tableCard}>
