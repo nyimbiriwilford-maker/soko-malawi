@@ -1,9 +1,10 @@
 import ChatDialog from '../components/ChatDialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Package, Search, Store, Wrench } from 'lucide-react'
+import { MoreVertical, Package, Search, Store, Wrench } from 'lucide-react'
 import { watchUserOnline } from '../hooks/usePresence'
 import { supabase } from '../lib/supabase'
+import ChatListMenu from '../components/ChatListMenu'
 import {
   sourceFromMessage,
   contextIdFromMessage,
@@ -132,14 +133,6 @@ const PILLS = [
   { key: 'selling', label: 'Selling' },
 ]
 
-function KebabIcon({ size = 18, color = '#3a443d' }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
-      <circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" />
-    </svg>
-  )
-}
-
 export default function ChatListPanel() {
   const [dialog, setDialog] = useState(null)
   const notify = (title, text) => setDialog({ title, text })
@@ -157,8 +150,12 @@ export default function ChatListPanel() {
   const [rowMenuChat, setRowMenuChat] = useState(null)
   const [rowBusy, setRowBusy] = useState(false)
   const [deleteChat, setDeleteChat] = useState(null)
+  const [listMenuOpen, setListMenuOpen] = useState(false)
+  const [markingAllRead, setMarkingAllRead] = useState(false)
+  const menuButtonRef = useRef(null)
   const longPressRef = useRef(null)
   const suppressClickRef = useRef(null)
+  const unreadCount = chats.reduce((total, chat) => total + (chat.unread || 0), 0)
 
   const presenceUserIds = useMemo(
     () => [...new Set(chats.map(chat => chat.otherId).filter(Boolean))],
@@ -394,6 +391,33 @@ export default function ChatListPanel() {
     })
     setChats(enriched)
     setLoading(false)
+  }
+
+  async function markAllChatsRead() {
+    if (markingAllRead || unreadCount === 0) return
+    if (!currentUser?.id) {
+      notify('Could not mark chats as read', 'Please sign in again and try again.')
+      return
+    }
+
+    setMarkingAllRead(true)
+    setListMenuOpen(false)
+    try {
+      const { error } = await supabase
+        .from('messages')
+        .update({ read: true })
+        .eq('to_user', currentUser.id)
+        .eq('read', false)
+      if (error) throw error
+
+      setChats(previous => previous.map(chat => ({ ...chat, unread: 0 })))
+      window.dispatchEvent(new Event('soko:messages-updated'))
+    } catch (error) {
+      console.error('[chat-list] could not mark messages as read:', error)
+      notify('Could not mark chats as read', 'Please try again.')
+    } finally {
+      setMarkingAllRead(false)
+    }
   }
 
   // Filtering + search
@@ -656,10 +680,32 @@ export default function ChatListPanel() {
 
       <div className="chat-brand-row" style={S.brandRow}>
         <h1 style={S.title}>Chats</h1>
-        <button type="button" style={S.menuBtn} aria-label="More options">
-          <KebabIcon />
+        <button
+          ref={menuButtonRef}
+          type="button"
+          style={S.menuBtn}
+          aria-label="More options"
+          aria-haspopup="menu"
+          aria-expanded={listMenuOpen}
+          onClick={() => setListMenuOpen(open => !open)}
+        >
+          <MoreVertical size={18} strokeWidth={1.75} />
         </button>
       </div>
+
+      {listMenuOpen && (
+        <ChatListMenu
+          anchorRef={menuButtonRef}
+          unreadCount={unreadCount}
+          busy={markingAllRead}
+          onClose={() => setListMenuOpen(false)}
+          onMarkAllRead={markAllChatsRead}
+          onSafetyCentre={() => {
+            setListMenuOpen(false)
+            navigate('/safety')
+          }}
+        />
+      )}
 
       <div style={S.searchWrap}>
         <input
