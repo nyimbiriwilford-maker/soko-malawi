@@ -516,25 +516,19 @@ export default function ChatListPanel() {
             <span style={S.chatName}>{chat.displayName}</span>
             <span style={S.chatMeta}>
               <span style={S.chatTime}>{timeLabel(activityAt)}</span>
-              {isOnline && (
-                <span style={S.onlineStatus}>
-                  Online
-                </span>
-              )}
             </span>
           </div>
           {chat.item?.title && (
-            <div
-              style={{ ...S.itemTitle, ...(isOnline ? S.onlineTextReserve : {}) }}
-              title={chat.item.title}
-            >
-              {chat.item.title}
+            <div style={S.itemRow}>
+              <div style={S.itemTitle} title={chat.item.title}>{chat.item.title}</div>
+              {isOnline && <span style={S.onlineStatus}>Online</span>}
             </div>
           )}
-          <div style={{ ...S.chatBottom, ...(isOnline && !chat.item?.title ? S.onlineTextReserve : {}) }}>
+          <div style={S.chatBottom}>
             <div style={S.lastMsg}>
               {renderLastMsg(chat)}
             </div>
+            {isOnline && !chat.item?.title && <span style={S.onlineStatus}>Online</span>}
             {chat.unread > 0 && (
               <span style={S.unreadBadge}>{chat.unread > 9 ? '9+' : chat.unread}</span>
             )}
@@ -1076,19 +1070,19 @@ const S = {
     fontSize: 11,
     color: '#8a958d',
   },
+  itemRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   onlineStatus: {
-    position: 'absolute',
-    top: 'calc(100% + 19px)',
-    right: 0,
+    flexShrink: 0,
+    marginLeft: 'auto',
     color: '#16a34a',
     fontSize: 12,
     fontWeight: 500,
     lineHeight: '14px',
-    whiteSpace: 'nowrap',
-    zIndex: 1,
-  },
-  onlineTextReserve: {
-    paddingRight: 46,
   },
   chatBottom: {
     display: 'flex',
