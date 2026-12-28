@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Archive, Ban, CheckCheck, ListChecks, Settings, ShieldCheck } from 'lucide-react'
 
 const ICON_PROPS = { size: 18, strokeWidth: 1.75 }
@@ -69,7 +70,7 @@ export default function ChatListMenu({
     if (shouldClose) onClose()
   }
 
-  return (
+  return createPortal(
     <>
       <style>{CSS}</style>
       <div
@@ -155,12 +156,13 @@ export default function ChatListMenu({
           </div>
         </div>
       </div>
-    </>
+    </>,
+    document.body
   )
 }
 
 const CSS = `
-.clm-scrim{position:fixed;inset:0;z-index:1400;background:rgba(10,16,12,.16)}
+.clm-scrim{position:fixed;inset:0;z-index:1400;background:rgba(10,16,12,.16);font-family:system-ui,-apple-system,sans-serif}
 .clm-menu{position:fixed;top:var(--clm-top,64px);right:var(--clm-right,16px);width:220px;max-width:calc(100vw - 16px);box-sizing:border-box;overflow:hidden;background:#fff;border:1px solid #e6ece8;border-radius:14px;box-shadow:0 8px 24px rgba(10,16,12,.10);color:#0f1410;font-family:inherit;animation:clmIn .14s ease-out}
 .clm-handle{display:none}
 .clm-list{padding:6px 0}

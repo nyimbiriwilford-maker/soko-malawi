@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { describeCall } from '../utils/callLog'
 import ChatDialog from '../components/ChatDialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -1181,7 +1182,7 @@ export default function ChatListPanel() {
       </div>
 
       {/* Per-row options: Open chat / Report / Block / Delete */}
-      {rowMenuChat && (
+      {rowMenuChat && createPortal(
         <div
           style={S.rowMenuOverlay}
           onClick={() => !rowBusy && closeRowMenu()}
@@ -1265,7 +1266,8 @@ export default function ChatListPanel() {
               Cancel
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {deleteChat && (
@@ -1345,7 +1347,10 @@ export default function ChatListPanel() {
         </div>
       )}
 
-      {dialog && <ChatDialog dialog={dialog} onClose={() => setDialog(null)} />}
+      {dialog && createPortal(
+        <ChatDialog dialog={dialog} onClose={() => setDialog(null)} />,
+        document.body
+      )}
     </div>
   )
 }
@@ -1735,7 +1740,8 @@ const S = {
     position: 'fixed',
     inset: 0,
     background: 'rgba(8,12,10,0.45)',
-    zIndex: 900,
+    zIndex: 1400,
+    fontFamily: 'system-ui, -apple-system, sans-serif',
     display: 'flex',
     alignItems: 'flex-end',
     justifyContent: 'center',
@@ -1743,6 +1749,8 @@ const S = {
   rowMenuSheet: {
     width: '100%',
     maxWidth: 420,
+    maxHeight: '85dvh',
+    overflowY: 'auto',
     boxSizing: 'border-box',
     background: '#fff',
     borderRadius: '24px 24px 0 0',
