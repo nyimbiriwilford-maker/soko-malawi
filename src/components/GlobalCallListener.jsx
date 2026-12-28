@@ -80,6 +80,8 @@ export default function GlobalCallListener() {
   const callErrorTimerRef = useRef(null)
   const switchingRef = useRef(false)
   const askingVideoRef = useRef(false)
+  const videoAskTimerRef = useRef(null)
+  const videoRepliesRef = useRef(new Map())
   const [videoRequest, setVideoRequest] = useState(null)
   const switchTimeoutRef = useRef(null)
   const isVideoRef = useRef(false)
@@ -283,7 +285,11 @@ export default function GlobalCallListener() {
       if (payload._event === 'video_request' || payload._event === 'video_response') {
         if (callStateRef.current !== 'in-call' || !pcRef.current) return false
         if (String(payload.callId) !== String(callIdRef.current)) return false
-        if (payload._event === 'video_request') setVideoRequest({ callId: payload.callId })
+        if (payload._event === 'video_request') {
+          const replied = videoRepliesRef.current.get(payload.requestId)
+          if (replied === undefined) setVideoRequest({ callId: payload.callId, requestId: payload.requestId })
+          else sendSignal(callerIdRef.current, 'video_response', { accepted: replied, callId: payload.callId })
+        }
         else handleVideoResponse(payload.accepted)
         return true
       }
@@ -958,6 +964,7 @@ async function handleSwitchCamera() {
     setVideoRequest(null)
     const target = callerIdRef.current
     if (!request || !target) return
+    videoRepliesRef.current.set(request.requestId, accepted)
     await sendSignal(target, 'video_response', { accepted, callId: request.callId })
   }
 
@@ -988,7 +995,15 @@ async function handleSwitchCamera() {
     if (goingVideo && approved !== true) {
       askingVideoRef.current = true
       setNotice('Waiting for them to accept video…')
-      await sendSignal(target, 'video_request', { callId })
+      // A single message can get lost, so repeat it until they answer
+      const requestId = `${callId}:${Date.now()}`
+      const ask = () => {
+        if (askingVideoRef.current && callIdRef.current === callId) sendSignal(target, 'video_request', { callId, requestId })
+        else clearInterval(videoAskTimerRef.current)
+      }
+      clearInterval(videoAskTimerRef.current)
+      videoAskTimerRef.current = setInterval(ask, 3000)
+      ask()
       clearTimeout(switchTimeoutRef.current)
       switchTimeoutRef.current = setTimeout(() => {
         askingVideoRef.current = false

@@ -134,6 +134,8 @@ export function useWebRTC({
   const switchingRef      = useRef(false)
   const switchPendingRef  = useRef(null)
   const askingVideoRef = useRef(false)
+  const videoAskTimerRef = useRef(null)
+  const videoRepliesRef = useRef(new Map())
   const [videoRequest, setVideoRequest] = useState(null)
   const switchTimeoutRef  = useRef(null)
 
@@ -742,7 +744,11 @@ export function useWebRTC({
 
       if (_event === 'video_request' || _event === 'video_response') {
         if (!pcRef.current || !sameCallId(payload.callId, myCallId)) return false
-        if (_event === 'video_request') setVideoRequest({ callId: payload.callId })
+        if (_event === 'video_request') {
+          const replied = videoRepliesRef.current.get(payload.requestId)
+          if (replied === undefined) setVideoRequest({ callId: payload.callId, requestId: payload.requestId })
+          else ctxSendSignal(callerIdRef.current || userIdRef.current, 'video_response', { accepted: replied, callId: payload.callId })
+        }
         else handleVideoResponse(payload.accepted)
         return true
       }
@@ -903,6 +909,7 @@ export function useWebRTC({
     setVideoRequest(null)
     const target = callerIdRef.current || userIdRef.current
     if (!request || !target) return
+    videoRepliesRef.current.set(request.requestId, accepted)
     await ctxSendSignal(target, 'video_response', { accepted, callId: request.callId })
   }
 
@@ -933,7 +940,15 @@ export function useWebRTC({
     if (goingVideo && approved !== true) {
       askingVideoRef.current = true
       setMediaNotice('Waiting for them to accept video…')
-      await ctxSendSignal(target, 'video_request', { callId })
+      // A single message can get lost, so repeat it until they answer
+      const requestId = `${callId}:${Date.now()}`
+      const ask = () => {
+        if (askingVideoRef.current && callIdRef.current === callId) ctxSendSignal(target, 'video_request', { callId, requestId })
+        else clearInterval(videoAskTimerRef.current)
+      }
+      clearInterval(videoAskTimerRef.current)
+      videoAskTimerRef.current = setInterval(ask, 3000)
+      ask()
       clearTimeout(switchTimeoutRef.current)
       switchTimeoutRef.current = setTimeout(() => {
         askingVideoRef.current = false

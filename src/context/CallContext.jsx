@@ -246,8 +246,10 @@ export function CallProvider({ children }) {
         }
         if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           if (reconnectAttemptsRef.current >= 5) return // stop after 5 attempts
+          if (channelRef.current !== channel) return // already replaced
           clearTimeout(reconnectTimerRef.current)
           channelRef.current = null
+          supabase.removeChannel(channel) // or the dead channel gets reused
           const delay = Math.min(1000 * 2 ** reconnectAttemptsRef.current, 30000)
           reconnectAttemptsRef.current += 1
           reconnectTimerRef.current = setTimeout(() => setupChannel(), delay)
@@ -298,7 +300,7 @@ export function CallProvider({ children }) {
     let ch = outboundChannelsRef.current[targetUserId]
 
     if (!ch) {
-      ch = supabase.channel(channelName, { config: { broadcast: { self: false } } })
+      ch = supabase.channel(channelName, { config: { broadcast: { self: false, ack: true } } })
       outboundChannelsRef.current[targetUserId] = ch
       await new Promise((resolve) => {
         ch.subscribe((status) => {
@@ -313,11 +315,16 @@ export function CallProvider({ children }) {
     }
 
     try {
-      await ch.send({
-        type: 'broadcast',
-        event: 'call_signal',
-        payload: { _event: event, ...payload },
-      })
+      // send() reports failure in its result, so check it and try again
+      let result
+      for (let attempt = 0; attempt < 3 && result !== 'ok'; attempt += 1) {
+        result = await ch.send({
+          type: 'broadcast',
+          event: 'call_signal',
+          payload: { _event: event, ...payload },
+        })
+      }
+      if (result !== 'ok') throw new Error(`signal "${event}" not sent: ${result}`)
     } catch (err) {
       // The first answer never left this device — release the claim so the
       // retry safety net (re-send from the redundant delivery layer) can still
