@@ -179,3 +179,8 @@
 .chat-thread .chat-pin-bar { display: flex; align-items: center; gap: 7px; flex-shrink: 0; width: 100%; border: 0; border-bottom: 1px solid var(--chat-line); padding: 7px 14px; background: #f5faf7; color: #17734a; font: inherit; text-align: left; cursor: pointer; }
 .chat-thread .chat-pin-label { flex-shrink: 0; font-size: 11px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
 .chat-thread .chat-pin-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 550; color: #36453b; }
+
+/* Listing strip collapses while scrolling down */
+.chat-thread .chat-context-bar { max-height: 120px; overflow: hidden; transition: max-height .22s ease, opacity .18s ease, margin .22s ease, padding .22s ease; }
+.chat-thread .chat-context-bar.is-hidden { max-height: 0; opacity: 0; margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; border-width: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .chat-thread .chat-context-bar { transition: none; } }

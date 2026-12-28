@@ -324,6 +324,11 @@ export default function Chat() {
 const [chatSearch, setChatSearch]       = useState(null)
 const [searchMatches, setSearchMatches] = useState([])
 const [searchIdx, setSearchIdx]         = useState(0)
+// Listing strip: hide while scrolling down, show while scrolling up
+const [ctxHidden, setCtxHidden]         = useState(false)
+const ctxScrollRef = useRef({ top: 0, gestureAt: 0, lockUntil: 0 })
+// Always show it when another chat is opened
+useEffect(() => { setCtxHidden(false) }, [userId, contextId])
 const [lightbox, setLightbox]           = useState(null) // { url, type, caption }
 const [showAttach, setShowAttach]       = useState(false)
 const [actionMsg, setActionMsg]         = useState(null) // message under action sheet
@@ -1791,6 +1796,27 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       loadMoreMessages()
     }
   }, [hasMore, loadingMore, loadMoreMessages])
+
+  function markUserScroll() {
+    ctxScrollRef.current.gestureAt = Date.now()
+  }
+
+  function updateContextBar(el) {
+    const s = ctxScrollRef.current
+    const now = Date.now()
+    const y = el.scrollTop
+    // Ignore auto-scrolls (chat opening, new messages) and the resize caused by the strip itself
+    if (now - s.gestureAt > 1000 || now < s.lockUntil) { s.top = y; return }
+    s.gestureAt = now // keeps momentum scrolling counted
+    const delta = y - s.top
+    if (y > 40 && Math.abs(delta) < 12) return
+    s.top = y
+    const hide = y > 40 && delta > 0 && el.scrollHeight - el.clientHeight > 200
+    if (hide !== ctxHidden) {
+      s.lockUntil = now + 300
+      setCtxHidden(hide)
+    }
+  }
 
   // Update the floating date chip based on the message nearest a detection line
   function updateStickyDate(el) {
@@ -3456,7 +3482,7 @@ async function uploadAndSend(file, type, caption = '') {
       {/* ── Source caption (listing / service / shop / request / direct) ── */}
       {contextCaption && (
         <div
-          className="chat-context-bar"
+          className={`chat-context-bar${ctxHidden ? ' is-hidden' : ''}`}
           style={{ cursor: contextCaption.href ? 'pointer' : 'default' }}
           onClick={() => { if (contextCaption.href) navigate(contextCaption.href) }}
           role={contextCaption.href ? 'link' : undefined}
@@ -3606,8 +3632,13 @@ async function uploadAndSend(file, type, caption = '') {
         className="chat-messages"
         style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}
         onClick={() => { setShowEmoji(false); setShowAttach(false) }}
+        onWheel={markUserScroll}
+        onTouchStart={markUserScroll}
+        onTouchMove={markUserScroll}
+        onPointerDown={markUserScroll}
         onScroll={e => {
           const el = e.currentTarget
+          updateContextBar(el)
           const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
           const near = distFromBottom < 100
           nearBottomRef.current = near
