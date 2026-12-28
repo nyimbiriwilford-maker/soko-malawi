@@ -130,12 +130,75 @@ export default function GlobalCallListener() {
     })
   }, [])
 
+  // A cancel can overtake its own ring or push, so remember which calls are over
+  const cancelledCallsRef = useRef(new Set())
+
+  /** Silence and clear a call that has not been answered. */
+  function stopRinging() {
+    clearTimeout(offerRecoveryTimerRef.current)
+    clearTimeout(offerGiveUpTimerRef.current)
+    stopRing()
+    stopRingtone()
+    dismissIncoming()
+    swPendingRef.current = null
+    answerWhenReadyRef.current = false
+    answerCommittedRef.current = false
+    answeringRef.current = false
+    setConnecting(false)
+    incomingRef.current = null
+    setIncoming(null)
+    callIdRef.current = null
+    callerIdRef.current = null
+    callStateRef.current = 'idle'
+    sessionStorage.removeItem('__globalCallActive')
+    sessionStorage.removeItem('__pendingCall')
+    sessionStorage.removeItem('__pendingCallId')
+    releaseCallStack?.('global')
+  }
+
+  // Backstop for a lost cancel: stop when the caller has removed the offer, or after 40s
+  useEffect(() => {
+    let watched = null
+    const timer = setInterval(async () => {
+      const pending = () => (
+        callStateRef.current === 'idle' && !answerCommittedRef.current
+          ? incomingRef.current || swPendingRef.current
+          : null
+      )
+      const call = pending()
+      if (!call?.callId) {
+        watched = null
+        return
+      }
+      if (watched?.id !== call.callId) watched = { id: call.callId, since: Date.now() }
+      let over = Date.now() - watched.since > 40000
+      if (!over) {
+        const { data, error } = await supabase
+          .from('call_offers')
+          .select('call_id')
+          .eq('call_id', call.callId)
+          .maybeSingle()
+        over = !error && !data
+      }
+      if (over && pending()?.callId === call.callId) {
+        cancelledCallsRef.current.add(String(call.callId))
+        stopRinging()
+      }
+    }, 2000)
+    return () => clearInterval(timer)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Listen for push notification incoming call (when app is open)
   useEffect(() => {
     async function handleSwIncoming(e) {
       const { callId, fromUser, chatId, callType, callerName } = e.detail
 
       if (await ignoreBlockedCaller(fromUser, 'service worker push')) {
+        stopRingtone()
+        return
+      }
+
+      if (cancelledCallsRef.current.has(String(callId))) {
         stopRingtone()
         return
       }
@@ -244,6 +307,9 @@ export default function GlobalCallListener() {
     const unregister = registerCallListener(async (payload) => {
       // Caller cancelled before receiver answered
       if (payload._event === 'cancel' || payload._event === 'hangup' || payload._event === 'decline') {
+        if (payload._event !== 'decline' && payload.callId) {
+          cancelledCallsRef.current.add(String(payload.callId))
+        }
         const isRinging   = callStateRef.current === 'idle' && incomingRef.current
         const isInCall    = callStateRef.current === 'in-call'
         // Not our call — let useWebRTC handle it
@@ -257,25 +323,7 @@ export default function GlobalCallListener() {
         if (!callIdMatch) return false
         if (isRinging || isInCall) playEnded()
 
-        if (isRinging || isPending || answerWhenReadyRef.current) {
-          stopRing()
-          stopRingtone()
-          dismissIncoming()
-          swPendingRef.current = null
-          answerWhenReadyRef.current = false
-          answerCommittedRef.current = false
-          answeringRef.current = false
-          setConnecting(false)
-          incomingRef.current = null
-          setIncoming(null)
-          callIdRef.current = null
-          callerIdRef.current = null
-          callStateRef.current = 'idle'
-          sessionStorage.removeItem('__globalCallActive')
-          sessionStorage.removeItem('__pendingCall')
-          sessionStorage.removeItem('__pendingCallId')
-          releaseCallStack?.('global')
-        }
+        if (isRinging || isPending || answerWhenReadyRef.current) stopRinging()
         if (isInCall) {
           cleanupCall()
         }
@@ -327,6 +375,9 @@ export default function GlobalCallListener() {
         }
         return true
       }
+
+      // Cancelled while we were checking the caller
+      if (cancelledCallsRef.current.has(String(payload.callId))) return true
 
       // ── Answered/active call is the single source of truth ──
       // Once the user has committed to answer (or the call is connected), a ring

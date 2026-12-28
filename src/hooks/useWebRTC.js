@@ -266,6 +266,9 @@ export function useWebRTC({
     return pc
   }
 
+  // Changes whenever a call starts or ends, so a cancelled startCall stops where it is
+  const attemptRef = useRef(0)
+
   async function startCall(type) {
     const target = userIdRef.current
     const cu = currentUserRef.current
@@ -303,7 +306,15 @@ export function useWebRTC({
     callStateRef.current = 'calling'
     setCallState('calling')
 
+    attemptRef.current += 1
+    const attempt = attemptRef.current
+    const cancelled = () => attempt !== attemptRef.current
+
     const { stream, audioOnly, lastError } = await acquireCallMedia(type)
+    if (cancelled()) {
+      stream?.getTracks().forEach((t) => t.stop())
+      return
+    }
 
     if (!stream) {
       alert(lastError?.name ? `Camera/microphone error: ${lastError.name}` : 'Microphone/camera access denied')
@@ -327,6 +338,10 @@ export function useWebRTC({
     setCallUiMode?.('full')
 
     const pc = await buildPeerConnection('caller')
+    if (cancelled()) {
+      pc.close()
+      return
+    }
     stream.getTracks().forEach((t) => pc.addTrack(t, stream))
     subscribeToIceCandidates(callId, cu.id, async (candidate) => {
       try {
@@ -341,7 +356,9 @@ export function useWebRTC({
       }
     }, 'chat')
 
+    if (cancelled()) return
     const offer = await pc.createOffer()
+    if (cancelled()) return
     await pc.setLocalDescription(offer)
 
     const { data: myProf } = await supabase
@@ -358,6 +375,7 @@ export function useWebRTC({
       listingId && listingId !== 'undefined' ? listingId : null
     const chatId = buildReceiverChatId(cu.id, listingPart)
 
+    if (cancelled()) return
     const { error: offerError } = await supabase.from('call_offers').insert({
       call_id: callId,
       caller_id: cu.id,
@@ -383,7 +401,11 @@ export function useWebRTC({
       return
     }
 
-    if (callStateRef.current === 'idle') return
+    if (cancelled()) {
+      const { error } = await supabase.from('call_offers').delete().eq('call_id', callId)
+      if (error) console.error('[call_offers] delete error:', error)
+      return
+    }
 
     callStateRef.current = 'ringing'
     setCallState('ringing')
@@ -408,6 +430,12 @@ export function useWebRTC({
       chatId,
     })
 
+    // Cancelled while the ring was still sending: the first cancel may have arrived before it
+    if (cancelled()) {
+      await ctxSendSignal(target, 'cancel', { callId })
+      return
+    }
+
     void (async () => {
       let pushError
       try {
@@ -424,6 +452,10 @@ export function useWebRTC({
         pushError = result.error
       } catch (error) {
         pushError = error
+      }
+      if (cancelled()) {
+        await ctxSendSignal(target, 'cancel', { callId })
+        return
       }
       if (!pushError || !sameCallId(callIdRef.current, callId)) return
 
@@ -565,7 +597,8 @@ export function useWebRTC({
     const target = callerIdRef.current || userIdRef.current
     const state = callStateRef.current
     const event = (state === 'calling' || state === 'ringing') ? 'cancel' : 'hangup'
-    if (target) {
+    // No callId means nothing was sent yet, and an empty cancel could end someone else's ring
+    if (target && callIdRef.current) {
       await ctxSendSignal(target, event, { callId: callIdRef.current })
     }
 
@@ -587,6 +620,7 @@ export function useWebRTC({
   }
 
   function endCallLocally() {
+    attemptRef.current += 1
     ctxStopRing()
     stopRingback()
     window._ringtoneAudio?.pause()
