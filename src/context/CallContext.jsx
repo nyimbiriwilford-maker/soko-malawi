@@ -354,6 +354,27 @@ export function CallProvider({ children }) {
     stopIceSubscription()
     iceOwnerRef.current = owner
 
+    // Each candidate is handed on once, whether it came live or from a catch-up read
+    const seen = new Set()
+    const deliver = (candidate) => {
+      const key = typeof candidate === 'string' ? candidate : JSON.stringify(candidate)
+      if (seen.has(key)) return
+      seen.add(key)
+      onCandidate(candidate)
+    }
+    // Candidates saved before the live listener was ready are never replayed, so read them
+    const catchUp = async () => {
+      if (iceSub.current !== sub || iceOwnerRef.current !== owner) return
+      const { data, error } = await supabase
+        .from('ice_candidates')
+        .select('candidate')
+        .eq('call_id', callId)
+        .eq('to_user', myUserId)
+      if (error) console.error('[ice-db] catch-up failed:', error)
+      if (iceSub.current !== sub) return
+      for (const row of data || []) deliver(row.candidate)
+    }
+
     const sub = supabase
       .channel(`ice_${callId}_${myUserId}_${owner}`)
       .on(
@@ -363,10 +384,16 @@ export function CallProvider({ children }) {
           if (iceOwnerRef.current !== owner) return
           const row = payload.new
           if (row.to_user !== myUserId) return
-          onCandidate(row.candidate)
+          deliver(row.candidate)
         }
       )
-      .subscribe(() => {})
+      .subscribe((status) => {
+        if (status === 'CLOSED') return
+        catchUp()
+        // The database feed can start a moment after the channel reports ready
+        setTimeout(catchUp, 2000)
+        setTimeout(catchUp, 5000)
+      })
 
     iceSub.current = sub
     return sub

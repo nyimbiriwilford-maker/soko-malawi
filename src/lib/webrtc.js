@@ -2,7 +2,8 @@ import { supabase } from './supabase'
 
 const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }]
 const TURN_CACHE_MS = 12 * 60 * 60 * 1000
-const ICE_SERVERS_WAIT_MS = 3000
+// Without the relay servers many mobile networks cannot connect, so allow a slow link time
+const ICE_SERVERS_WAIT_MS = 6000
 
 // Read by new RTCPeerConnection() at call time, so updating it here is enough
 export const ICE_SERVERS = { iceServers: STUN }

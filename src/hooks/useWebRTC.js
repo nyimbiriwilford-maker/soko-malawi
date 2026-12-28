@@ -542,21 +542,6 @@ export function useWebRTC({
       }, 'chat')
     }
 
-    if (myId) {
-      const { data: existingCandidates, error } = await supabase
-        .from('ice_candidates')
-        .select('candidate')
-        .eq('call_id', callId)
-        .eq('to_user', myId)
-      if (error) console.error('[callee] existing ICE candidates query failed:', error)
-      for (const row of existingCandidates || []) {
-        try {
-          const candidate = typeof row.candidate === 'string' ? JSON.parse(row.candidate) : row.candidate
-          await pc.addIceCandidate(new RTCIceCandidate(candidate))
-        } catch (_) {}
-      }
-    }
-
     stream.getTracks().forEach((t) => pc.addTrack(t, stream))
     for (const c of pendingCandidates.current) {
       try { await pc.addIceCandidate(new RTCIceCandidate(c)) } catch (_) {}
@@ -718,25 +703,8 @@ export function useWebRTC({
         pcRef.current
           .setRemoteDescription(new RTCSessionDescription(payload.answer))
           .then(async () => {
-            const myId = currentUserRef.current?.id
-            if (myId) {
-              const { data: existingCandidates, error } = await supabase
-                .from('ice_candidates')
-                .select('candidate')
-                .eq('call_id', answerCallKey)
-                .eq('to_user', myId)
-              if (error) console.error('[caller] existing ICE candidates query failed:', error)
-              for (const row of existingCandidates || []) {
-                try {
-                  const candidate = typeof row.candidate === 'string' ? JSON.parse(row.candidate) : row.candidate
-                  await pcRef.current?.addIceCandidate(new RTCIceCandidate(candidate))
-                } catch (_) {}
-              }
-            }
-            for (const c of pendingCandidates.current) {
-              try { await pcRef.current?.addIceCandidate(new RTCIceCandidate(c)) } catch (_) {}
-            }
-            pendingCandidates.current = []
+            // Hung up while the answer was being applied: do not revive the call
+            if (!sameCallId(callIdRef.current, answerCallKey)) return
             deleteCallOfferIfCaller()
             ctxStopRing()
             stopRingback()
@@ -746,6 +714,25 @@ export function useWebRTC({
             setCallState('in-call')
             startCallTimer()
             setActiveCall?.({ callType: callTypeRef.current, chatPath: window.location.pathname })
+
+            for (const c of pendingCandidates.current) {
+              try { await pcRef.current?.addIceCandidate(new RTCIceCandidate(c)) } catch (_) {}
+            }
+            pendingCandidates.current = []
+            const myId = currentUserRef.current?.id
+            if (!myId) return
+            const { data: existingCandidates, error } = await supabase
+              .from('ice_candidates')
+              .select('candidate')
+              .eq('call_id', answerCallKey)
+              .eq('to_user', myId)
+            if (error) console.error('[caller] existing ICE candidates query failed:', error)
+            for (const row of existingCandidates || []) {
+              try {
+                const candidate = typeof row.candidate === 'string' ? JSON.parse(row.candidate) : row.candidate
+                await pcRef.current?.addIceCandidate(new RTCIceCandidate(candidate))
+              } catch (_) {}
+            }
           })
           .catch((err) => {
             // Defensive: a duplicate answer that slipped past the guards must

@@ -741,7 +741,18 @@ export default function GlobalCallListener() {
 
     localStreamRef.current = stream
     if (localMediaStreamRef) localMediaStreamRef.current = stream
-    const myId = myUserIdRef.current
+    let myId = myUserIdRef.current
+    // Answering straight from a notification can beat the sign-in lookup. Without an
+    // id this phone sends no candidates and the call never connects.
+    if (!myId) {
+      const { data: { session } } = await supabase.auth.getSession()
+      myId = session?.user?.id || null
+      myUserIdRef.current = myId
+      if (callIdRef.current !== callId) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+    }
 
     dismissIncoming()
     setConnecting(false)
@@ -799,21 +810,6 @@ export default function GlobalCallListener() {
     }
 
     await pc.setRemoteDescription(new RTCSessionDescription(offer))
-
-    if (myId) {
-      const { data: existingCandidates, error } = await supabase
-        .from('ice_candidates')
-        .select('candidate')
-        .eq('call_id', callId)
-        .eq('to_user', myId)
-      if (error) console.error('[answerWithOffer] existing ICE candidates query failed:', error)
-      for (const row of existingCandidates || []) {
-        try {
-          const candidate = typeof row.candidate === 'string' ? JSON.parse(row.candidate) : row.candidate
-          await pc.addIceCandidate(new RTCIceCandidate(candidate))
-        } catch (_) {}
-      }
-    }
 
     stream.getTracks().forEach((t) => pc.addTrack(t, stream))
 
