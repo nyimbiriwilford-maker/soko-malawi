@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+﻿import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import {
   resolveChatSource,
@@ -77,6 +77,7 @@ import {
 import ChatCallHost, { CallHeaderButtons, HideDuringCall } from '../components/ChatCallHost'
 import CallMessageBubble from '../components/CallMessageBubble'
 import { maybePromptDealReady } from '../utils/dealNotificationFlow'
+import ChatDealCard, { useChatDeal } from '../components/ChatDealCard'
 import { notifyMissedCall, notifyCallDeclined } from '../utils/callNotifications'
 import { isBlockedBetween } from '../lib/userBlocks'
 import {
@@ -690,8 +691,20 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     return () => document.removeEventListener('mousedown', handler)
   }, [])
 
-  // Deal confirmation runs only in Notifications. After enough listing messages,
-  // silently create a deal_ready notification for the seller.
+  const chatDeal = useChatDeal(listing, currentUser?.id, userId, messages.length)
+  const dealMessageCount = messages.filter(m => m.media_type !== 'deal_request' && !m.call_type).length
+  // A request or receipt sits where it happened; the seller's prompt sits at the end
+  const openDeal = chatDeal.deal && chatDeal.deal.status !== 'expired' ? chatDeal.deal : null
+  const dealSlot = openDeal
+    ? groupedMessages.reduce((at, m, i) => (new Date(m.created_at) <= new Date(openDeal.created_at) ? i : at), -1)
+    : groupedMessages.length - 1
+  const dealCard = messages.some(m => m.media_type === 'deal_request' && m.body === openDeal?.id) ? null : (
+    <ChatDealCard chatDeal={chatDeal} listing={listing} me={currentUser}
+      otherProfile={otherProfile} messageCount={dealMessageCount} />
+  )
+
+  // Deals can be handled in this chat or in Notifications. After enough listing
+  // messages, also create a deal_ready notification for the seller.
   useEffect(() => {
     if (!listing?.id || !currentUser?.id || !userId) return
     if (listing.seller_id !== currentUser.id) return
@@ -3708,7 +3721,8 @@ async function uploadAndSend(file, type, caption = '') {
           }
 
           return (
-            <div key={msg.id} id={`msg-${msg.id}`} data-date={dateChipLabel(msg.created_at)} className={swipeHintId === msg.id ? 'is-swipe-ready' : ''}>
+            <Fragment key={msg.id}>
+            <div id={`msg-${msg.id}`} data-date={dateChipLabel(msg.created_at)} className={swipeHintId === msg.id ? 'is-swipe-ready' : ''}>
               {showDate && (
                 <div className="chat-date-chip">
                   {dateChipLabel(msg.created_at)}
@@ -3962,8 +3976,11 @@ async function uploadAndSend(file, type, caption = '') {
                 )}
               </div>
             </div>
+            {i === dealSlot && dealCard}
+            </Fragment>
           )
         })}
+        {dealSlot < 0 && dealCard}
 
         {(otherTyping || otherRecording) && (
           <div
