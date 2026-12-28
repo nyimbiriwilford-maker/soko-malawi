@@ -78,6 +78,9 @@ async function capVideoSenders(pc) {
 
 /** Keep outgoing video within the limit, including after a switch from voice. */
 export function limitVideo(pc) {
+  pc.addEventListener('icecandidate', (e) => { if (e.candidate) console.log('[call] candidate', e.candidate.type) })
+  pc.addEventListener('iceconnectionstatechange', () => console.log('[call] ice', pc.iceConnectionState))
+  pc.addEventListener('signalingstatechange', () => console.log('[call] signaling', pc.signalingState))
   const apply = () => { if (pc.signalingState === 'stable') void capVideoSenders(pc) }
   pc.addEventListener('signalingstatechange', apply)
   pc.addEventListener('connectionstatechange', apply)
