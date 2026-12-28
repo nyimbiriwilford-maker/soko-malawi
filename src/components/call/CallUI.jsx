@@ -96,6 +96,7 @@ export function CallControlBtn({
   size = 56,
   children,
   ariaLabel,
+  caption,
 }) {
   const bg = {
     glass: 'rgba(255,255,255,0.14)',
@@ -113,7 +114,7 @@ export function CallControlBtn({
     successPulse: '0 10px 36px rgba(15,157,88,0.55), 0 0 0 1px rgba(255,255,255,0.1) inset',
   }[variant]
 
-  return (
+  const button = (
     <button
       type="button"
       className="call-ctrl"
@@ -145,6 +146,14 @@ export function CallControlBtn({
     >
       {children}
     </button>
+  )
+
+  if (!caption) return button
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+      {button}
+      <span style={{ fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{caption}</span>
+    </div>
   )
 }
 
@@ -364,7 +373,7 @@ export function InCallControls({
       </div>
 
       {isVideo && (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+        <div className="call-flip" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
           <CallControlBtn
             label="Flip"
             variant="glass"
@@ -417,13 +426,19 @@ export function InCallStage({
   durationLabel,
   remoteVideoRef,
   localVideoRef,
-  warning,
   controls,
   zIndex = 3000,
 }) {
   // Stable callback refs — inline parent callbacks remount media every second
   const setRemoteVideo = useStableMediaRef(remoteVideoRef)
   const setLocalVideo = useStableMediaRef(localVideoRef)
+
+  // Mirror the self preview unless the back camera is in use
+  const [mirrorSelf, setMirrorSelf] = useState(true)
+  const checkCamera = useCallback((e) => {
+    const track = e.currentTarget.srcObject?.getVideoTracks?.()[0]
+    setMirrorSelf(track?.getSettings?.().facingMode !== 'environment')
+  }, [])
 
   // Voice calls never auto-hide; video calls auto-hide after 5s
   const [uiVisible, setUiVisible] = useState(true)
@@ -475,7 +490,6 @@ export function InCallStage({
           inset: 0,
           width: '100%',
           height: '100%',
-          objectFit: 'cover',
           background: isVideo
             ? '#0B0E14'
             : 'radial-gradient(ellipse at center, #1a3328 0%, #0B0E14 70%)',
@@ -510,7 +524,7 @@ export function InCallStage({
 
       {/* Self-view PiP — premium floating window */}
       {isVideo ? (
-        <div style={{
+        <div className="call-self-view" style={{
           position: 'absolute',
           top: 'max(20px, env(safe-area-inset-top, 20px))',
           right: 16,
@@ -531,48 +545,15 @@ export function InCallStage({
             autoPlay
             playsInline
             muted
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            onLoadedMetadata={checkCamera}
+            onPlaying={checkCamera}
+            onResize={checkCamera}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', transform: mirrorSelf ? 'scaleX(-1)' : 'none' }}
           />
         </div>
       ) : (
         <video ref={setLocalVideo} autoPlay playsInline muted style={{ display: 'none' }} />
       )}
-
-      {/* Browse warning — premium hint bar */}
-      {warning ? (
-        <div style={{
-          position: 'absolute',
-          top: 'max(16px, env(safe-area-inset-top, 16px))',
-          left: 16,
-          right: isVideo ? 'clamp(140px, 24vw, 180px)' : 16,
-          display: 'flex',
-          justifyContent: 'center',
-          zIndex: 4,
-          opacity: uiVisible ? 0.92 : 0,
-          transition: 'opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
-          transform: uiVisible ? 'translateY(0)' : 'translateY(-8px)',
-        }}>
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            background: 'rgba(249,171,0,0.16)',
-            backdropFilter: 'blur(16px)',
-            WebkitBackdropFilter: 'blur(16px)',
-            border: '1px solid rgba(249,171,0,0.4)',
-            borderRadius: 12,
-            padding: '8px 14px',
-            color: '#ffe08a',
-            fontSize: 12,
-            fontWeight: 700,
-            maxWidth: '100%',
-            boxShadow: '0 4px 16px rgba(0,0,0,0.3)',
-          }}>
-            <CallIcon name="alert" size={14} color="#ffe08a" />
-            {warning}
-          </div>
-        </div>
-      ) : null}
 
       {/* Caller info — top center, premium subtle */}
       <div style={{
@@ -657,6 +638,16 @@ const rippleStyle = {
 }
 
 export const CALL_KEYFRAMES = `
+  .call-remote-pip-source { object-fit: cover; }
+  @media (orientation: landscape) {
+    .call-remote-pip-source { object-fit: contain; }
+  }
+  @media (min-width: 768px) {
+    .call-self-view { width: 200px !important; height: 130px !important; }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .call-flip { display: none !important; }
+  }
   @keyframes callRipple {
     0% { transform: scale(1); opacity: 0.7; }
     100% { transform: scale(1.9); opacity: 0; }

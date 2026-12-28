@@ -69,7 +69,7 @@ export default function CallOverlay({
           </span>
         </CallSubtitle>
         <div style={{ marginTop: 40, display: 'flex', justifyContent: 'center' }}>
-          <CallControlBtn label="Cancel" variant="danger" size={68} onClick={hangUp} ariaLabel="Cancel call">
+          <CallControlBtn caption="Cancel" label="Cancel" variant="danger" size={68} onClick={hangUp} ariaLabel="Cancel call">
             <CallIcon name="phoneOff" size={26} color="#fff" />
           </CallControlBtn>
         </div>
@@ -99,10 +99,10 @@ export default function CallOverlay({
           justifyContent: 'center',
           alignItems: 'flex-end',
         }}>
-          <CallControlBtn label="Decline" variant="danger" size={64} onClick={declineCall} ariaLabel="Decline call">
+          <CallControlBtn caption="Decline" label="Decline" variant="danger" size={64} onClick={declineCall} ariaLabel="Decline call">
             <CallIcon name="phoneOff" size={24} color="#fff" />
           </CallControlBtn>
-          <CallControlBtn label="Answer" variant="successPulse" size={72} onClick={answerCall} ariaLabel="Answer call">
+          <CallControlBtn caption="Answer" label="Answer" variant="successPulse" size={72} onClick={answerCall} ariaLabel="Answer call">
             <CallIcon name={isVideo ? 'video' : 'phone'} size={28} color="#fff" />
           </CallControlBtn>
         </div>
@@ -123,7 +123,6 @@ export default function CallOverlay({
           durationLabel={formatTime(callDuration)}
           remoteVideoRef={remoteVideoRef}
           localVideoRef={localVideoRef}
-          warning={undefined}
           controls={(
             <InCallControls
               isVideo={isVideo}

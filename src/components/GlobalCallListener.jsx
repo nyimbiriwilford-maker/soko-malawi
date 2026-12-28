@@ -1151,6 +1151,18 @@ async function handleSwitchCamera() {
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [callState, minimizeCall])
 
+  // Caller's photo for the incoming and in-call screens
+  const peerId = incoming?.fromUser || callerIdRef.current
+  const [peerPhoto, setPeerPhoto] = useState({ id: null, url: null })
+  useEffect(() => {
+    if (!peerId) return
+    let cancelled = false
+    supabase.from('profiles').select('avatar_url').eq('id', peerId).maybeSingle()
+      .then(({ data }) => { if (!cancelled) setPeerPhoto({ id: peerId, url: data?.avatar_url || null }) })
+    return () => { cancelled = true }
+  }, [peerId])
+  const peerAvatar = peerPhoto.id === peerId ? peerPhoto.url : null
+
   incomingActionsRef.current = { answer: handleAnswer, decline: handleDecline }
   function toggleMute() {
     localStreamRef.current?.getAudioTracks().forEach(t => { t.enabled = !t.enabled })
@@ -1201,11 +1213,11 @@ async function handleSwitchCamera() {
           zIndex={9000}
           isVideo={isVideo}
           name={displayName}
+          avatarUrl={peerAvatar}
           avatarInitial={initial}
           durationLabel={fmt(duration)}
           remoteVideoRef={remoteVideoRef}
           localVideoRef={localVideoRef}
-          warning="You can browse the app — tap the green bar to return"
           controls={(
             <InCallControls
               isVideo={isVideo}
@@ -1285,7 +1297,7 @@ async function handleSwitchCamera() {
       <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 4 }}>
         <CallTypeBadge isVideo={video} />
       </div>
-      <CallAvatar initial={initial} size={108} pulse />
+      <CallAvatar url={peerAvatar} initial={initial} size={108} pulse />
       <CallTitle>{name}</CallTitle>
       <CallSubtitle>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
@@ -1309,11 +1321,12 @@ async function handleSwitchCamera() {
         justifyContent: 'center',
         alignItems: 'flex-end',
       }}>
-        <CallControlBtn label="Decline" variant="danger" size={64} onClick={handleDecline} ariaLabel="Decline call">
+        <CallControlBtn caption="Decline" label="Decline" variant="danger" size={64} onClick={handleDecline} ariaLabel="Decline call">
           <CallIcon name="phoneOff" size={24} color="#fff" />
         </CallControlBtn>
         <CallControlBtn
           label={connecting ? 'Wait…' : 'Answer'}
+          caption={connecting ? 'Wait…' : 'Answer'}
           variant="successPulse"
           size={72}
           onClick={handleAnswer}
