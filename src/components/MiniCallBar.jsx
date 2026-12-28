@@ -9,6 +9,7 @@ import { Mic, MicOff, PhoneOff, Maximize2, Phone, Video } from 'lucide-react'
 import { useCall } from '../context/CallContext'
 import { formatTime } from '../hooks/useWebRTC'
 import { CALL_GREEN } from './call/CallUI'
+import { playEnded } from '../lib/callSounds'
 
 export default function MiniCallBar() {
   const navigate = useNavigate()
@@ -258,7 +259,7 @@ export default function MiniCallBar() {
         <button
           type="button"
           aria-label="End call"
-          onClick={() => mediaControlsRef?.current?.hangUp?.()}
+          onClick={() => { playEnded(); mediaControlsRef?.current?.hangUp?.() }}
           style={iconBtn('#ef4444')}
         >
           <PhoneOff size={18} color="#fff" strokeWidth={2.2} />

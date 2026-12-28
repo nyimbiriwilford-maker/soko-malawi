@@ -20,6 +20,7 @@ import {
   Minimize2,
   MoreHorizontal,
 } from 'lucide-react'
+import { playTap, playEnded } from '../../lib/callSounds'
 
 export const CALL_GREEN = '#0F9D58'
 export const CALL_GREEN_SOFT = '#22a05e'
@@ -119,7 +120,11 @@ export function CallControlBtn({
     <button
       type="button"
       className="call-ctrl"
-      onClick={onClick}
+      onClick={(e) => {
+        if (variant === 'danger') playEnded()
+        else playTap()
+        onClick?.(e)
+      }}
       disabled={disabled}
       aria-label={ariaLabel || label || 'Call control'}
       title={label || ariaLabel}

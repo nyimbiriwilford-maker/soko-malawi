@@ -103,19 +103,6 @@ function stopRingtone() {
   }
 }
 
-function playRingtone() {
-  if (window._ringtoneAudio) return  // already playing — don't restart
-  try {
-    const audio = new Audio('/ringtone.mp3')
-    audio.loop = true
-    audio.volume = 1.0
-    window._ringtoneAudio = audio
-    audio.play().catch(e => console.log('[ringtone] play blocked:', e))
-  } catch (e) {
-    console.log('[ringtone] error:', e)
-  }
-}
-
 async function recoverStaleBuild() {
   try {
     if (sessionStorage.getItem('chunk-reloaded') === '1') return false
@@ -360,14 +347,12 @@ const [installPrompt, setInstallPrompt] = useState(null)
           console.error('[push] could not check incoming caller block:', error)
           return
         }
-        console.log('[app] INCOMING_CALL from SW — playing ringtone')
         // Deduplicate — SW sometimes fires multiple times for same call
         const dedupKey = `${fromUser}`
         if (window.__lastSwCall?.[dedupKey] && Date.now() - window.__lastSwCall[dedupKey] < 35000) return
         window.__lastSwCall = { ...(window.__lastSwCall || {}), [dedupKey]: Date.now() }
         setTimeout(() => { if (window.__lastSwCall) delete window.__lastSwCall[dedupKey] }, 60000)
 
-        playRingtone()
         window.dispatchEvent(new CustomEvent('sw-incoming-call', {
           detail: { callId, fromUser, chatId, callType, callerName }
         }))

@@ -4,6 +4,7 @@ import { ensureIceServers, setOutgoingVideo } from '../lib/webrtc'
 import { supabase } from '../lib/supabase'
 import { buildReceiverChatId } from '../utils/callNotifications'
 import { isBlockedBetween } from '../lib/userBlocks'
+import { playConnected, playEnded } from '../lib/callSounds'
 
 function generateCallId(uid1, uid2) {
   return [uid1, uid2].sort().join('-') + '-' + Date.now()
@@ -168,38 +169,6 @@ export function useWebRTC({
     }, 1000)
   }
 
-  function playConnectedSound() {
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)()
-      ;[380, 480].forEach((freq, i) => {
-        const osc = ctx.createOscillator()
-        const gain = ctx.createGain()
-        osc.connect(gain); gain.connect(ctx.destination)
-        osc.type = 'sine'; osc.frequency.value = freq
-        const t = ctx.currentTime + i * 0.12
-        gain.gain.setValueAtTime(0.15, t)
-        gain.gain.linearRampToValueAtTime(0, t + 0.1)
-        osc.start(t); osc.stop(t + 0.12)
-      })
-    } catch (_) {}
-  }
-
-  function playCallEndSound() {
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)()
-      ;[480, 360, 300].forEach((freq, i) => {
-        const osc = ctx.createOscillator()
-        const gain = ctx.createGain()
-        osc.connect(gain); gain.connect(ctx.destination)
-        osc.type = 'sine'; osc.frequency.value = freq
-        const t = ctx.currentTime + i * 0.15
-        gain.gain.setValueAtTime(0.18, t)
-        gain.gain.linearRampToValueAtTime(0, t + 0.12)
-        osc.start(t); osc.stop(t + 0.15)
-      })
-    } catch (_) {}
-  }
-
   function assignRemoteStream() {
     const el = remoteVideoRef.current
     if (!remoteStream || !el) return
@@ -252,7 +221,7 @@ export function useWebRTC({
       const st = pc.iceConnectionState
       if (st === 'failed') {
         console.warn(`[${role}] ICE failed — ending call`)
-        playCallEndSound()
+        playEnded()
         endCallLocally()
       }
     }
@@ -260,7 +229,7 @@ export function useWebRTC({
     pc.onconnectionstatechange = () => {
       const st = pc.connectionState
       if (st === 'failed') {
-        playCallEndSound()
+        playEnded()
         endCallLocally()
       }
     }
@@ -547,7 +516,7 @@ export function useWebRTC({
       callId,
     })
 
-    playConnectedSound()
+    playConnected()
     callStateRef.current = 'in-call'
     setCallState('in-call')
     startCallTimer()
@@ -576,7 +545,7 @@ export function useWebRTC({
   }
 
   async function hangUp() {
-    playCallEndSound()
+    playEnded()
     const dur = callDurationRef.current
     const target = callerIdRef.current || userIdRef.current
     const state = callStateRef.current
@@ -740,7 +709,7 @@ export function useWebRTC({
             ctxStopRing()
             stopRingback()
             clearTimeout(autoHangupRef.current)
-            playConnectedSound()
+            playConnected()
             callStateRef.current = 'in-call'
             setCallState('in-call')
             startCallTimer()
@@ -766,7 +735,7 @@ export function useWebRTC({
         if (!sameCallId(payload.callId, myCallId)) return false
         stopRingback()
         ctxStopRing()
-        playCallEndSound()
+        playEnded()
         endCallLocally()
         return true
       }

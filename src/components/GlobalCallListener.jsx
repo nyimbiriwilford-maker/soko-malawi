@@ -18,6 +18,7 @@ import {
   InCallControls,
   CALL_KEYFRAMES,
 } from './call/CallUI'
+import { playEnded } from '../lib/callSounds'
 
 function stopRingtone() {
   if (window._ringtoneAudio) {
@@ -207,6 +208,7 @@ export default function GlobalCallListener() {
           isPending
 
         if (!callIdMatch) return false
+        if (isRinging || isInCall) playEnded()
 
         if (isRinging || isPending || answerWhenReadyRef.current) {
           stopRing()

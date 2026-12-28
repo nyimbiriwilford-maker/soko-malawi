@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { startRingtone, stopRingtone, startRingback, stopRingback } from '../lib/callSounds'
 
 const CallContext = createContext(null)
 
@@ -62,8 +63,6 @@ export function CallProvider({ children }) {
 
   const channelRef          = useRef(null)
   const listenersRef        = useRef([])
-  const ringAudioRef        = useRef(null)
-  const ringbackAudioRef    = useRef(null)
   const currentUserRef      = useRef(null)
  const reconnectTimerRef   = useRef(null)
   const reconnectAttemptsRef = useRef(0)
@@ -423,93 +422,10 @@ export function CallProvider({ children }) {
     return candidates
   }
 
- function playRing() {
-    const prev = ringAudioRef.current
-    ringAudioRef.current = null
-    try {
-      const audio = new Audio('/ringtone.mp3')
-      audio.loop = true
-      audio.volume = 1.0
-      ringAudioRef.current = { stop: () => { audio.pause(); audio.currentTime = 0 } }
-      const playPromise = audio.play()
-      if (playPromise) {
-        playPromise
-          .then(() => { if (prev) prev.stop() })
-          .catch(() => {
-            if (prev) prev.stop()
-            playRingSynth()
-          })
-      } else {
-        if (prev) prev.stop()
-      }
-    } catch (e) {
-      playRingSynth()
-    }
-  }
-
-  function playRingSynth() {
-    stopRing()
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)()
-      let playing = true
-      ringAudioRef.current = { stop: () => { playing = false; try { ctx.close() } catch (e) {} } }
-      function ring() {
-        if (!playing) return
-        ;[520, 520].forEach((freq, i) => {
-          const osc = ctx.createOscillator()
-          const gain = ctx.createGain()
-          osc.connect(gain); gain.connect(ctx.destination)
-          osc.type = 'sine'; osc.frequency.value = freq
-          const t = ctx.currentTime + i * 0.18
-          gain.gain.setValueAtTime(0, t)
-          gain.gain.linearRampToValueAtTime(0.22, t + 0.02)
-          gain.gain.linearRampToValueAtTime(0, t + 0.16)
-          osc.start(t); osc.stop(t + 0.18)
-        })
-        if (playing) setTimeout(ring, 2000)
-      }
-      ring()
-    } catch (e) {}
-  }
-
-  function stopRing() {
-    if (ringAudioRef.current) {
-      ringAudioRef.current.stop()
-      ringAudioRef.current = null
-    }
-  }
-
-  function playRingback() {
-    stopRingback()
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)()
-      let playing = true
-      ringbackAudioRef.current = { stop: () => { playing = false; try { ctx.close() } catch (e) {} } }
-      function tone() {
-        if (!playing) return
-        [[440, 0], [440, 0.5]].forEach(([freq, delay]) => {
-          const osc = ctx.createOscillator()
-          const gain = ctx.createGain()
-          osc.connect(gain); gain.connect(ctx.destination)
-          osc.type = 'sine'; osc.frequency.value = freq
-          const t = ctx.currentTime + delay
-          gain.gain.setValueAtTime(0, t)
-          gain.gain.linearRampToValueAtTime(0.15, t + 0.05)
-          gain.gain.linearRampToValueAtTime(0, t + 0.45)
-          osc.start(t); osc.stop(t + 0.5)
-        })
-        if (playing) setTimeout(tone, 4000)
-      }
-      tone()
-    } catch (e) {}
-  }
-
-  function stopRingback() {
-    if (ringbackAudioRef.current) {
-      ringbackAudioRef.current.stop()
-      ringbackAudioRef.current = null
-    }
-  }
+  // Sounds live in lib/callSounds so only one ring can ever play
+  const playRing = startRingtone
+  const stopRing = stopRingtone
+  const playRingback = startRingback
 
   return (
     <CallContext.Provider value={{

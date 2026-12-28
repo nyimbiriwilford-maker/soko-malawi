@@ -163,9 +163,14 @@ self.addEventListener('push', event => {
   }
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(`📞 Incoming ${data.callType || 'Video'} Call from ${data.callerName}`, options),
       self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+        // With the app on screen it rings by itself, so keep the notification quiet
+        if (clientList.some(client => client.visibilityState === 'visible')) {
+          delete options.vibrate
+          options.silent = true
+        }
         clientList.forEach(client => client.postMessage({ type: 'INCOMING_CALL', ...data }))
+        return self.registration.showNotification(`📞 Incoming ${data.callType || 'Video'} Call from ${data.callerName}`, options)
       })
     ])
   )
