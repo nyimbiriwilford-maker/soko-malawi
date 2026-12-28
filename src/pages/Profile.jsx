@@ -113,10 +113,10 @@ function NetworkTab({ sellerId, userId, suggestions = [], onFollowSuggestion, sh
     if (!userId) return
     Promise.all([
       supabase.from('seller_follows')
-        .select('id, follower_id, created_at, follower:profiles!seller_follows_follower_id_fkey(full_name, avatar_url, is_verified, city, last_seen)')
+        .select('id, follower_id, created_at, follower:profiles!seller_follows_follower_id_fkey(full_name, avatar_url, is_verified, city, last_seen, show_online)')
         .eq('seller_id', sellerId),
       supabase.from('seller_follows')
-        .select('id, seller_id, created_at, seller:profiles!seller_follows_seller_id_fkey(full_name, avatar_url, is_verified, city, last_seen)')
+        .select('id, seller_id, created_at, seller:profiles!seller_follows_seller_id_fkey(full_name, avatar_url, is_verified, city, last_seen, show_online)')
         .eq('follower_id', userId),
     ]).then(([{ data: f }, { data: g }]) => {
       setFollowers(f || [])
@@ -236,7 +236,7 @@ function NetworkTab({ sellerId, userId, suggestions = [], onFollowSuggestion, sh
         avatar: p.avatar_url,
         verified: !!p.is_verified,
         city: p.city || null,
-        lastSeen: p.last_seen || null,
+        lastSeen: p.show_online === true ? p.last_seen || null : null,
         createdAt: row.created_at,
         isMutual: followingIds.has(personId),
         mode: 'followers',
@@ -251,7 +251,7 @@ function NetworkTab({ sellerId, userId, suggestions = [], onFollowSuggestion, sh
       avatar: p.avatar_url,
       verified: !!p.is_verified,
       city: p.city || null,
-      lastSeen: p.last_seen || null,
+      lastSeen: p.show_online === true ? p.last_seen || null : null,
       createdAt: row.created_at,
       isMutual: followerIds.has(personId),
       mode: 'following',
@@ -1974,7 +1974,7 @@ export default function Profile() {
     ? new Date(profile.updated_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
     : null
 
-  const online = getOnlineStatus(profile.last_seen)
+  const online = getOnlineStatus(profile.show_online === true ? profile.last_seen : null)
   const accountType = profile.account_type === 'shop' ? 'Shop account' : 'Personal account'
   const shopPath = shop
     ? (shop.slug ? `/shop/${shop.slug}` : `/shop/${shop.id}`)

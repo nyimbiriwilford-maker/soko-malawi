@@ -182,6 +182,16 @@ export function useProfileDashboard(userId) {
   const touchSession = useCallback(async () => {
     if (!userId || typeof navigator === 'undefined') return
     try {
+      const { data: presenceProfile, error: presenceError } = await supabase
+        .from('profiles')
+        .select('show_online')
+        .eq('id', userId)
+        .maybeSingle()
+      if (presenceError) {
+        console.error('[profile-dashboard] could not read online visibility:', presenceError)
+      }
+      const showOnline = !presenceError && presenceProfile?.show_online === true
+
       const ua = navigator.userAgent || ''
       const parsed = parseDeviceFromUserAgent(ua)
       const label = parsed.label
@@ -233,11 +243,17 @@ export function useProfileDashboard(userId) {
         .limit(12)
       if (fresh) setSessions(fresh)
 
-      await supabase
-        .from('profiles')
-        .update({ last_seen: now })
-        .eq('id', userId)
-      await supabase.rpc('touch_my_session')
+      if (showOnline) {
+        const { data: updatedProfile, error: lastSeenError } = await supabase
+          .from('profiles')
+          .update({ last_seen: now })
+          .eq('id', userId)
+          .eq('show_online', true)
+          .select('id')
+          .maybeSingle()
+        if (lastSeenError) throw lastSeenError
+        if (updatedProfile) await supabase.rpc('touch_my_session')
+      }
     } catch { /* columns/tables may be missing */ }
   }, [userId])
 

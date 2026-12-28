@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { isChatHiddenByState, loadChatStates } from '../lib/chatStates'
 import SafeAvatar from './SafeAvatar'
 import {
   conversationKey,
   sourceFromMessage,
   contextIdFromMessage,
   sourceMeta,
-  loadDeletedChatKeys,
 } from '../utils/chatSources'
 import {
   forwardMessages,
@@ -66,7 +66,28 @@ export default function ForwardSheet({
       if (cancelled) return
       if (loadErr) { setError('Could not load your chats'); setLoading(false); return }
 
-      const deleted = loadDeletedChatKeys(currentUserId)
+      let chatStates
+      let blockedIds
+      try {
+        const [states, blocksResult] = await Promise.all([
+          loadChatStates(currentUserId),
+          supabase
+            .from('user_blocks')
+            .select('blocked_id')
+            .eq('blocker_id', currentUserId),
+        ])
+        if (blocksResult.error) throw blocksResult.error
+        chatStates = new Map(states.map(state => [state.chat_key, state]))
+        blockedIds = new Set((blocksResult.data || []).map(block => block.blocked_id))
+      } catch (stateError) {
+        console.error('[forward] could not load chat visibility:', stateError)
+        if (!cancelled) {
+          setError('Could not load your chats')
+          setLoading(false)
+        }
+        return
+      }
+
       const convos = new Map()
       for (const row of rows || []) {
         const otherId = row.from_user === currentUserId ? row.to_user : row.from_user
@@ -74,7 +95,6 @@ export default function ForwardSheet({
         const source = sourceFromMessage(row)
         const contextId = contextIdFromMessage(row)
         const key = conversationKey(otherId, source, contextId)
-        if (deleted.has(key)) continue
         const mine = row.from_user === currentUserId
         const existing = convos.get(key)
         if (!existing) {
@@ -93,7 +113,10 @@ export default function ForwardSheet({
         }
       }
 
-      const list = [...convos.values()]
+      const list = [...convos.values()].filter(chat => (
+        !blockedIds.has(chat.otherId)
+        && !isChatHiddenByState(chatStates.get(chat.key), chat.lastAt)
+      ))
       const ids = [...new Set(list.map(c => c.otherId))]
       const bySource = (src) => list.filter(c => c.source === src && c.contextId).map(c => c.contextId)
       const listingIds = bySource('listing')

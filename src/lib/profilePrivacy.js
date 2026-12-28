@@ -2,7 +2,7 @@ import { supabase } from './supabase'
 
 export const PUBLIC_PROFILE_SELECT = 'id, full_name, avatar_url, is_verified, account_type, city, avg_response_seconds, response_sample_count, fast_responder'
 
-export const AUTH_PROFILE_SELECT = `${PUBLIC_PROFILE_SELECT}, cover_url, bio, last_seen, profile_view_count, seller_level_tier, seller_level_name, updated_at`
+export const AUTH_PROFILE_SELECT = `${PUBLIC_PROFILE_SELECT}, cover_url, bio, last_seen, show_online, profile_view_count, seller_level_tier, seller_level_name, updated_at`
 
 export async function fetchMyContact() {
   const { data, error } = await supabase.rpc('get_my_contact')

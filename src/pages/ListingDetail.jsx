@@ -1196,7 +1196,7 @@ export default function ListingDetail() {
 
               {/* Seller / shop meta rows */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
-                {!isOwner && !ownerIsShop && seller?.last_seen && (
+                {!isOwner && !ownerIsShop && seller?.show_online === true && seller?.last_seen && (
                   <div style={S.sellerMetaRow}>
                     <Zap size={14} strokeWidth={2} color="#9ca3af" />
                     <span style={{ color: getOnlineStatus(seller.last_seen).color, fontWeight: 500 }}>
