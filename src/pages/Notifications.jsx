@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Bell, CheckCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { registerPushNotifications } from '../lib/pushNotifications'
-import DealEducationModal from '../components/DealEducationModal'
 import NotificationRow from '../components/notifications/NotificationRow'
 import { useNotifications } from '../components/notifications/useNotifications'
 import { bundle, getListingId, getTarget } from '../components/notifications/content'
@@ -27,7 +26,6 @@ export default function Notifications() {
   const [tab, setTab] = useState('all')
   const [busy, setBusy] = useState(null)
   const [message, setMessage] = useState('')
-  const [dealModal, setDealModal] = useState(null)
   const [askPush, setAskPush] = useState(
     () => typeof Notification !== 'undefined' && Notification.permission === 'default'
   )
@@ -69,54 +67,42 @@ export default function Notifications() {
   }
 
   // ── Deal actions ─────────────────────────────────────────────────────────
+  // One tap: send the request straight to the buyer
   const startDeal = async (n) => {
     const d = n.data || {}
     if (!d.listing_id || !d.buyer_id) return setMessage('Missing deal details')
     setBusy(n.id)
-    const [{ data: listing }, { data: buyer }] = await Promise.all([
-      supabase.from('listings').select('id, title, price, images, seller_id').eq('id', d.listing_id).maybeSingle(),
-      supabase.from('profiles').select('id, full_name, avatar_url, is_verified').eq('id', d.buyer_id).maybeSingle(),
-    ])
-    setBusy(null)
-    setDealModal({
-      notif: n,
-      listing: listing || { id: d.listing_id, title: d.listing_title, price: d.listing_price, images: [], seller_id: user.id },
-      buyer: buyer || { id: d.buyer_id, full_name: d.buyer_name || 'Buyer' },
-      sending: false,
-      error: '',
-    })
-  }
-
-  const sendDeal = async () => {
-    const { notif, listing, buyer } = dealModal
-    const d = notif.data || {}
-    const fail = (e) => setDealModal((m) => m && { ...m, sending: false, error: e?.message || 'Failed to send' })
-    setDealModal((m) => ({ ...m, sending: true, error: '' }))
     try {
       const { deal, error } = await sendDealFromNotification({
         sellerId: user.id,
-        buyerId: d.buyer_id || buyer.id,
-        listingId: listing.id,
-        listingTitle: listing.title || d.listing_title,
-        listingPrice: listing.price ?? d.listing_price,
+        buyerId: d.buyer_id,
+        listingId: d.listing_id,
+        listingTitle: d.listing_title,
+        listingPrice: d.listing_price,
         messageCount: d.message_count || MIN_DEAL_MESSAGES,
         sellerName: await getMyName(user.id),
       })
-      if (error) return fail(error)
+      if (error) return setMessage(error.message || 'Could not send. Try again.')
       const patch = { handled: true, deal_id: deal?.id, status: 'pending' }
-      await markNotificationHandled(notif.id, patch)
-      patchData(notif.id, patch)
-      setDealModal(null)
-      setMessage('Deal request sent to buyer')
+      await markNotificationHandled(n.id, patch)
+      patchData(n.id, patch)
+      setMessage('Sent to buyer')
     } catch (e) {
-      fail(e)
+      setMessage(e.message || 'Could not send. Try again.')
+    } finally {
+      setBusy(null)
     }
+  }
+
+  const skipDeal = async (n) => {
+    const patch = { handled: true, status: 'skipped' }
+    await markNotificationHandled(n.id, patch)
+    patchData(n.id, patch)
   }
 
   const answerDeal = async (n, accept) => {
     const d = n.data || {}
     if (!d.deal_id) return setMessage('Missing deal details')
-    if (!accept && !window.confirm('Decline this deal confirmation?')) return
     setBusy(n.id)
     try {
       const run = accept ? confirmDealFromNotification : declineDealFromNotification
@@ -144,7 +130,10 @@ export default function Notifications() {
     const vouch = (id) => () => { markRead([n.id]); navigate(`/profile/${id}?vouch=1`) }
 
     if (n.type === 'deal_ready' && !d.handled) {
-      return [{ label: 'Confirm deal', primary: true, disabled, onClick: () => startDeal(n) }]
+      return [
+        { label: disabled ? 'Sending…' : 'Yes, sold', primary: true, disabled, onClick: () => startDeal(n) },
+        { label: 'Not sold', disabled, onClick: () => skipDeal(n) },
+      ]
     }
     if (n.type === 'deal_request' && !d.handled) {
       return [
@@ -252,18 +241,6 @@ export default function Notifications() {
           <span>{canUndo ? 'Notification deleted' : message}</span>
           {canUndo && <button type="button" onClick={undo}>Undo</button>}
         </div>
-      )}
-
-      {dealModal && user && (
-        <DealEducationModal
-          currentUser={user}
-          otherProfile={dealModal.buyer}
-          listing={dealModal.listing}
-          sending={dealModal.sending}
-          error={dealModal.error}
-          onSend={sendDeal}
-          onClose={() => setDealModal(null)}
-        />
       )}
     </div>
   )

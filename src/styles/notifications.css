@@ -57,3 +57,8 @@
 
 @keyframes nt-pulse { to { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .nt-skeleton { animation: none; } }
+
+/* Deal alerts: one short question and two small buttons */
+.nt-item.is-deal .nt-text { font-weight: 600; }
+.nt-item.is-deal .nt-actions { gap: 8px; }
+.nt-item.is-deal .nt-btn { min-height: 34px; padding: 0 16px; border-radius: 999px; }

@@ -80,13 +80,16 @@ export function describe(group, profiles) {
     case 'offer_edited': return { name, text: `changed their offer to ${money} for ${item}` }
     case 'offer_expired': return { name: '', text: `The offer${offer} for ${item} expired` }
     case 'offer_expiring': return { name: '', text: `The offer${offer} for ${item} expires soon` }
-    case 'deal_ready': return { name: '', text: d.handled
-      ? `Deal request for ${item} sent to ${d.buyer_name || name}`
-      : `Did you sell ${item} to ${d.buyer_name || name}?` }
-    case 'deal_request': return { name, text: `wants you to confirm the deal for ${item}` }
-    case 'deal_confirmed': return { name, text: `confirmed the deal for ${item}` }
-    case 'deal_declined': return { name, text: `declined the deal for ${item}` }
-    case 'deal_vouching': return { name: '', text: `Deal done. Vouch for ${d.seller_name || name}?` }
+    case 'deal_ready': return { name: '', text: !d.handled
+      ? `Did you sell ${item} to ${d.buyer_name || name}?`
+      : d.status === 'skipped' ? `${item}: not sold` : `Waiting for ${d.buyer_name || name} to confirm` }
+    case 'deal_request': return { name: '', text: !d.handled
+      ? `Did you buy ${item} from ${name}?`
+      : d.status === 'declined' ? 'You declined the deal'
+        : d.status === 'confirmed' ? `Deal confirmed with ${name}` : `You answered ${name}’s deal request` }
+    case 'deal_confirmed': return { name: '', text: `${name} confirmed: ${item} sold` }
+    case 'deal_declined': return { name: '', text: `${name} declined the deal for ${item}` }
+    case 'deal_vouching': return { name: '', text: `Vouch for ${d.seller_name || name}?` }
     case 'new_vouch': return { name, text: 'vouched for you' }
     default:
       return { name: '', text: n.title || 'Notification', preview: n.body || n.message }

@@ -35,7 +35,7 @@ export default function NotificationRow({ group, profiles, image, actions, onOpe
   }
 
   return (
-    <li className={`nt-item${unread ? ' is-unread' : ''}`}>
+    <li className={`nt-item${unread ? ' is-unread' : ''}${n.type?.startsWith('deal_') ? ' is-deal' : ''}`}>
       {dx < 0 && <span className="nt-swipe-label" aria-hidden="true">Delete</span>}
       <div
         className="nt-row"
