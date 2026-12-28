@@ -1536,7 +1536,7 @@
   font-size: 15px;
   line-height: 1.45;
   padding: 8px 6px !important;
-  max-height: 120px;
+  max-height: min(40dvh, 260px);
   color: var(--chat-ink);
   min-height: 24px;
 }
@@ -2311,7 +2311,7 @@
   .chat-thread .chat-composer textarea {
     font-size: 16px !important; /* iOS zoom guard */
     padding: 9px 6px !important;
-    max-height: 100px;
+    max-height: min(40dvh, 260px);
   }
 
   .chat-thread .chat-attach-btn,

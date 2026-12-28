@@ -1,11 +1,11 @@
-﻿import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+﻿import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import {
   resolveChatSource,
   messageContextFields,
   sourceMeta,
   sourceHref,
-  conversationKey,
+  conversationKey, messageInThread, filterThreadQuery, firstChatImage
 } from '../utils/chatSources'
 import { saveChatState } from '../lib/chatStates'
 import SafeAvatar from '../components/SafeAvatar'
@@ -802,11 +802,8 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       .eq('to_user', user.id)
       .eq('from_user', userId)
       .eq('read', false)
-    // A direct chat must not mark this person's product chats as read
-    readQuery = !contextId || source === 'direct'
-      ? readQuery.is('listing_id', null).is('service_id', null).is('shop_id', null).is('request_id', null)
-        .or('chat_source.is.null,chat_source.eq.direct')
-      : applyContextFilter(readQuery, source, contextId)
+    // Only mark this thread's messages as read
+    readQuery = filterThreadQuery(readQuery, source, contextId)
     await readQuery
 
     if (isCancelled?.()) return
@@ -861,35 +858,10 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     }
   }
 
-  function applyContextFilter(query, source, ctxId) {
-    if (!ctxId || source === 'direct') return query
-    switch (source) {
-      case 'service': return query.eq('service_id', ctxId)
-      case 'listing': return query.eq('listing_id', ctxId)
-      case 'shop': return query.eq('shop_id', ctxId)
-      case 'request': return query.eq('request_id', ctxId)
-      default: return query
-    }
-  }
-
   function isRelevantMessage(msg, myId, source, ctxId) {
     const relevant = (msg.from_user === myId && msg.to_user === userId)
       || (msg.from_user === userId && msg.to_user === myId)
-    if (!relevant) return false
-    if (!ctxId || source === 'direct') {
-      // Direct thread: only messages without any context FK
-      // (or explicitly chat_source=direct). Keep loose match for legacy rows.
-      if (msg.chat_source && msg.chat_source !== 'direct') return false
-      if (msg.listing_id || msg.service_id || msg.shop_id || msg.request_id) return false
-      return true
-    }
-    switch (source) {
-      case 'service': return msg.service_id === ctxId
-      case 'listing': return msg.listing_id === ctxId
-      case 'shop': return msg.shop_id === ctxId || msg.chat_source === 'shop'
-      case 'request': return msg.request_id === ctxId || msg.chat_source === 'request'
-      default: return true
-    }
+    return relevant && messageInThread(msg, source, ctxId)
   }
 
   async function setupRealtimeChannel(myId, source, ctxId, isCancelled) {
@@ -1680,42 +1652,15 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       .order('created_at', { ascending: false })
       .limit(PAGE_SIZE)
 
-    query = applyContextFilter(query, source, ctxId)
+    query = filterThreadQuery(query, source, ctxId)
 
-    // Direct chats: prefer rows without context FKs. If chat_source exists, also accept direct.
-    // Fallback: if filtered result is empty for direct, show person-level history without context filter
-    // (legacy threads). For contextual sources we keep the filter strict.
-    let { data, error } = await query
-    if (!error && source === 'direct' && (!data || data.length === 0) && !ctxId) {
-      // Legacy: some older messages may not have null FKs cleanly; leave empty rather than mixing sources
-      data = data || []
-    }
-
-    if (error) {
-      // Columns may not exist yet — fall back without the new FKs
-      console.warn('[Chat] loadMessages filter error, retrying loosely:', error.message)
-      let fallback = supabase.from('messages').select('*')
-        .or(`and(from_user.eq.${myId},to_user.eq.${userId}),and(from_user.eq.${userId},to_user.eq.${myId})`)
-        .order('created_at', { ascending: false })
-        .limit(PAGE_SIZE)
-      if (source === 'service' && ctxId) fallback = fallback.eq('service_id', ctxId)
-      else if (source === 'listing' && ctxId) fallback = fallback.eq('listing_id', ctxId)
-      const res = await fallback
-      data = res.data || []
-      error = res.error
-    }
+    const { data: rows, error } = await query
+    if (error) console.warn('[Chat] loadMessages error:', error.message)
+    let data = rows
 
     if (!error) {
-      // Client-side source filter for mixed legacy threads
-      if (ctxId && source && source !== 'direct') {
-        data = (data || []).filter(m => {
-          if (source === 'service') return m.service_id === ctxId
-          if (source === 'listing') return m.listing_id === ctxId
-          if (source === 'shop') return !m.shop_id || m.shop_id === ctxId || m.chat_source === 'shop'
-          if (source === 'request') return !m.request_id || m.request_id === ctxId || m.chat_source === 'request'
-          return true
-        })
-      }
+      const fetched = data?.length || 0
+      data = (data || []).filter(m => messageInThread(m, source, ctxId))
       // Apply hide-for-me + expiry; keep soft-deleted for everyone as placeholders
       let localHidden = []
       try {
@@ -1737,7 +1682,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       )) {
         setIsRequestChat(true)
       }
-      if (messagesForDisplay.length < PAGE_SIZE) setHasMore(false)
+      if (fetched < PAGE_SIZE) setHasMore(false)
       if (messagesForDisplay.length > 0) oldestLoadedIdRef.current = messagesForDisplay[0].id
     }
   }
@@ -1758,7 +1703,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       .lt('created_at', oldest.created_at)
       .order('created_at', { ascending: false })
       .limit(PAGE_SIZE)
-    query = applyContextFilter(query, chatSourceRef.current, contextId)
+    query = filterThreadQuery(query, chatSourceRef.current, contextId)
 
     const { data, error } = await query
     if (error) {
@@ -1768,7 +1713,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     }
 
     // Same client-side filtering as loadMessages
-    let older = data || []
+    let older = (data || []).filter(m => messageInThread(m, chatSourceRef.current, contextId))
     let localHidden = []
     try {
       localHidden = JSON.parse(localStorage.getItem(`soko_msg_hidden_${currentUserRef.current?.id}`) || '[]')
@@ -1782,7 +1727,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     })
     older = older.reverse() // oldest→newest for prepending
 
-    if (older.length < PAGE_SIZE) setHasMore(false)
+    if ((data || []).length < PAGE_SIZE) setHasMore(false)
     const el = scrollContainerRef.current
     const prevScrollHeight = el ? el.scrollHeight : 0
 
@@ -2569,9 +2514,22 @@ async function uploadAndSend(file, type, caption = '') {
     el.setSelectionRange(at, at)
     // Keep autosize in sync for programmatic inserts (onChange only handles typing);
     // must run regardless of focus since content changed and needs to resize visually.
-    el.style.height = 'auto'
-    el.style.height = Math.min(el.scrollHeight, 120) + 'px'
   }, [newMsg, showEmoji])
+
+  // Fit the message box to its text, including prefilled messages that were never
+  // typed. CSS max-height sets the limit, after which the box scrolls.
+  useLayoutEffect(() => {
+    function fit() {
+      const el = inputRef.current
+      if (!el) return
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight}px`
+    }
+    fit()
+    // A new width changes how the text wraps
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [newMsg, loading, recording, dmAccepted])
 
   // ── Voice recording ──────────────────────────────────────────────────────
   async function startRecording() {
@@ -3124,7 +3082,7 @@ async function uploadAndSend(file, type, caption = '') {
       return {
         title: request.title,
         sub: [request.budget ? `Budget: ${request.budget}` : null, request.city].filter(Boolean).join(' · '),
-        img: null,
+        img: firstChatImage(request.image_urls) || firstChatImage(request.image_url),
         href: sourceHref('request', request),
       }
     }
@@ -3248,10 +3206,7 @@ async function uploadAndSend(file, type, caption = '') {
         .eq('from_user', myId)
         .eq('to_user', userId)
 
-      if (src === 'listing' && contextId) del = del.eq('listing_id', contextId)
-      else if (src === 'service' && contextId) del = del.eq('service_id', contextId)
-      else if (src === 'shop' && contextId) del = del.eq('shop_id', contextId)
-      else if (src === 'request' && contextId) del = del.eq('request_id', contextId)
+      del = filterThreadQuery(del, src, contextId)
 
       const { error } = await del
       // Non-fatal if delete partially fails (RLS / missing columns)
@@ -3264,10 +3219,7 @@ async function uploadAndSend(file, type, caption = '') {
           .delete()
           .eq('from_user', userId)
           .eq('to_user', myId)
-        if (src === 'listing' && contextId) del2 = del2.eq('listing_id', contextId)
-        else if (src === 'service' && contextId) del2 = del2.eq('service_id', contextId)
-        else if (src === 'shop' && contextId) del2 = del2.eq('shop_id', contextId)
-        else if (src === 'request' && contextId) del2 = del2.eq('request_id', contextId)
+        del2 = filterThreadQuery(del2, src, contextId)
         await del2
       } catch { /* ignore */ }
 
@@ -4620,8 +4572,6 @@ async function uploadAndSend(file, type, caption = '') {
               onTouchEnd={() => { cursorPosRef.current = inputRef.current?.selectionStart ?? null }}
               onChange={e => {
                 handleTyping(e.target.value)
-                e.target.style.height = 'auto'
-                e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'
               }}
               onKeyDown={handleKey}
               rows={1}

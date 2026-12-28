@@ -31,7 +31,7 @@ import {
   sourceFromMessage,
   contextIdFromMessage,
   conversationKey,
-  buildChatPath,
+  buildChatPath, firstChatImage
 } from '../utils/chatSources'
 import SafeAvatar from '../components/SafeAvatar'
 import { parseOfferMessage, formatOfferAmount, normalizeOfferQuote } from '../utils/offerMessage'
@@ -82,14 +82,6 @@ function extractRequestTitle(body) {
 function isChatKeyForUser(chatKey, userId) {
   return chatKey === `dir:${userId}`
     || ['lst', 'svc', 'shp', 'req'].some(prefix => chatKey.startsWith(`${prefix}:${userId}:`))
-}
-
-function firstChatImage(value) {
-  if (Array.isArray(value)) {
-    const image = value.find(item => typeof item === 'string' && item.trim())
-    return image || null
-  }
-  return typeof value === 'string' && value.trim() ? value : null
 }
 
 function ContextItemIcon({ source }) {
