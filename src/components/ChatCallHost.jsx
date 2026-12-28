@@ -3,9 +3,10 @@
  * Does not own WebRTC (so calls survive leaving the chat page).
  */
 
-import { createContext, useContext, useEffect } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { Phone, Video } from 'lucide-react'
 import { useCall } from '../context/CallContext'
+import CallConfirmSheet from './CallConfirmSheet'
 
 const ChatCallContext = createContext(null)
 
@@ -46,6 +47,8 @@ export function CallHeaderButtons({ style = headerBtnStyle }) {
   const actions = usePersistentCallActions()
   const { activeCall, callUiMode, expandCall } = useCall() || {}
   const startCall = actions?.startCall
+  const peer = useContext(ChatCallContext)
+  const [confirmType, setConfirmType] = useState(null)
   const callState = actions?.callState || activeCall?.status || 'idle'
   const busy = callState !== 'idle' || Boolean(activeCall && activeCall.status !== 'idle')
 
@@ -77,7 +80,7 @@ export function CallHeaderButtons({ style = headerBtnStyle }) {
       <button
         type="button"
         style={base}
-        onClick={() => startCall?.('voice')}
+        onClick={() => setConfirmType('voice')}
         disabled={!startCall || busy}
         title="Voice call"
         aria-label="Start voice call"
@@ -87,13 +90,25 @@ export function CallHeaderButtons({ style = headerBtnStyle }) {
       <button
         type="button"
         style={base}
-        onClick={() => startCall?.('video')}
+        onClick={() => setConfirmType('video')}
         disabled={!startCall || busy}
         title="Video call"
         aria-label="Start video call"
       >
         <Video size={17} strokeWidth={2.1} color="#0F9D58" aria-hidden />
       </button>
+      {confirmType && (
+        <CallConfirmSheet
+          video={confirmType === 'video'}
+          name={peer?.otherName || 'this person'}
+          avatar={peer?.otherAvatar}
+          initial={peer?.otherInitial}
+          busy={busy}
+          disabled={busy || !startCall}
+          onClose={() => setConfirmType(null)}
+          onCall={(type) => { setConfirmType(null); startCall?.(type) }}
+        />
+      )}
     </>
   )
 }
