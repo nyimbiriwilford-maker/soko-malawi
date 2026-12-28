@@ -797,7 +797,11 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       .eq('to_user', user.id)
       .eq('from_user', userId)
       .eq('read', false)
-    readQuery = applyContextFilter(readQuery, source, contextId)
+    // A direct chat must not mark this person's product chats as read
+    readQuery = !contextId || source === 'direct'
+      ? readQuery.is('listing_id', null).is('service_id', null).is('shop_id', null).is('request_id', null)
+        .or('chat_source.is.null,chat_source.eq.direct')
+      : applyContextFilter(readQuery, source, contextId)
     await readQuery
 
     if (isCancelled?.()) return

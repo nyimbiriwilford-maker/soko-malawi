@@ -391,17 +391,16 @@ export default function ChatListPanel() {
           isShop: source === 'shop',
           isDirect: source === 'direct',
           lastMsg: msg,
-          lastPreviewMsg: isCallLog ? null : msg,
+          lastTextMsg: isCallLog ? null : msg,
         })
       } else {
         const c = convos.get(key)
-        if (!c.lastPreviewMsg && !isCallLog) c.lastPreviewMsg = msg
+        if (!c.lastTextMsg && !isCallLog) c.lastTextMsg = msg
       }
     }
 
     const conversations = [...convos.values()].map(c => ({
       ...c,
-      lastMsg: c.lastPreviewMsg || c.lastMsg,
       lastActivityAt: c.lastMsg?.created_at,
     }))
 
@@ -439,24 +438,31 @@ export default function ChatListPanel() {
     const shopsMap = Object.fromEntries((shopsRes?.data || []).map(s => [s.id, s]))
     const requestsMap = Object.fromEntries((requestsRes?.data || []).map(r => [r.id, r]))
 
-    const enriched = await Promise.all(conversations.map(async c => {
-      let unreadQ = supabase
+    // One pass over unread rows, grouped exactly like the chat rows
+    const unreadByKey = new Map()
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await supabase
         .from('messages')
-        .select('*', { count: 'exact', head: true })
-        .eq('from_user', c.otherId)
+        .select('from_user,chat_source,service_id,shop_id,request_id,listing_id')
         .eq('to_user', user.id)
         .eq('read', false)
-      if (c.source === 'service' && c.contextId) unreadQ = unreadQ.eq('service_id', c.contextId)
-      else if (c.source === 'listing' && c.contextId) unreadQ = unreadQ.eq('listing_id', c.contextId)
-      else if (c.source === 'request' && c.contextId) unreadQ = unreadQ.eq('request_id', c.contextId)
-      else if (c.source === 'shop' && c.contextId) unreadQ = unreadQ.eq('shop_id', c.contextId)
-      const { count } = await unreadQ
+        .order('created_at', { ascending: true })
+        .range(offset, offset + 999)
+      if (error) console.error('[chat-list] could not count unread messages:', error)
+      for (const m of data || []) {
+        const key = conversationKey(m.from_user, sourceFromMessage(m), contextIdFromMessage(m))
+        unreadByKey.set(key, (unreadByKey.get(key) || 0) + 1)
+      }
+      if (!data || data.length < 1000) break
+    }
 
+    const enriched = conversations.map(c => {
       const profile = profilesMap[c.otherId] || {}
       const displayName = profile.full_name || 'User'
       const avatarUrl = profile.avatar_url || null
 
-      const decoded = decodeReply(c.lastMsg?.body || '')
+      // Call rows have no text, so titles are read from the last written message
+      const decoded = decodeReply(c.lastTextMsg?.body || '')
       const isRequest = c.source === 'request'
         || (!c.isService && REQUEST_TEXT_RE.test(decoded.body || ''))
       const requestEntity = c.source === 'request' ? requestsMap[c.contextId] : null
@@ -493,11 +499,11 @@ export default function ChatListPanel() {
         listing,
         shop,
         request: requestEntity,
-        unread: count || 0,
+        unread: unreadByKey.get(c.key) || 0,
         isSelling: ownershipKnown && ownerId === user.id,
         isBuying: ownershipKnown && ownerId !== user.id,
       }
-    }))
+    })
 
     enriched.sort((a, b) => {
       const ta = new Date(a.lastActivityAt || a.lastMsg?.created_at || 0)
