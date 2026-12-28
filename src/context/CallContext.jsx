@@ -183,6 +183,8 @@ export function CallProvider({ children }) {
 
   const bindChatCall = useCallback((payload) => {
     if (!payload?.userId) return
+    const current = boundChatRef.current
+    if (callStackOwnerRef.current === 'chat' && current && current.userId !== payload.userId) return
     boundChatRef.current = payload
     setBoundChat((prev) => {
       // Avoid re-render loops when parent re-binds with a new object of the same peer

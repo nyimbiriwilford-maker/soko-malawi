@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useCall } from '../context/CallContext'
-import { ensureIceServers } from '../lib/webrtc'
+import { ensureIceServers, setOutgoingVideo } from '../lib/webrtc'
 import { supabase } from '../lib/supabase'
 import { buildReceiverChatId } from '../utils/callNotifications'
 import { isBlockedBetween } from '../lib/userBlocks'
@@ -761,29 +761,22 @@ export function useWebRTC({
         if (!pcRef.current) return false
         if (!sameCallId(payload.callId, myCallId)) return false
         const pc = pcRef.current
-        const hasVideo = /m=video/.test(payload.offer?.sdp || '')
+        const hasVideo = payload.callType
+          ? payload.callType === 'video'
+          : /m=video/.test(payload.offer?.sdp || '')
         pc.setRemoteDescription(new RTCSessionDescription(payload.offer))
           .then(async () => {
             if (hasVideo) {
               // Peer wants video — best-effort enable our own camera too
               const track = await acquireSwitchVideoTrack()
-              const sender = pc.getSenders().find((s) => s.track?.kind === 'video')
-              if (track && sender) {
-                await sender.replaceTrack(track)
-              } else if (track) {
-                pc.addTrack(track, localStreamRef.current)
-              }
+              if (track) await setOutgoingVideo(pc, track, localStreamRef.current)
               if (track) {
                 localStreamRef.current?.addTrack(track)
                 setIsCamOff(false)
               }
             } else {
               // Peer went audio-only — drop our local video as well
-              const sender = pc.getSenders().find((s) => s.track?.kind === 'video')
-              if (sender) {
-                try { pc.removeTrack(sender) } catch { /* removeTrack may throw when the PC is closing */ }
-                sender.track?.stop()
-              }
+              await setOutgoingVideo(pc, null)
               const ls = localStreamRef.current
               if (ls) {
                 ls.getVideoTracks().forEach((t) => {
@@ -924,12 +917,7 @@ export function useWebRTC({
           setMediaNotice('Camera unavailable — staying on audio')
           return
         }
-        const sender = pc.getSenders().find((s) => s.track?.kind === 'video')
-        if (sender) {
-          await sender.replaceTrack(videoTrack)
-        } else {
-          pc.addTrack(videoTrack, localStreamRef.current)
-        }
+        await setOutgoingVideo(pc, videoTrack, localStreamRef.current)
         localStreamRef.current?.addTrack(videoTrack)
         videoTrack.enabled = true
         setIsCamOff(false)
@@ -939,11 +927,7 @@ export function useWebRTC({
         }
       } else {
         // Switch to audio — stop + remove the local video track
-        const sender = pc.getSenders().find((s) => s.track?.kind === 'video')
-        if (sender) {
-          try { pc.removeTrack(sender) } catch { /* removeTrack may throw when the PC is closing */ }
-          sender.track?.stop()
-        }
+        await setOutgoingVideo(pc, null)
         const ls = localStreamRef.current
         if (ls) {
           ls.getVideoTracks().forEach((t) => {
@@ -959,6 +943,7 @@ export function useWebRTC({
       await ctxSendSignal(target, 'renegotiate', {
         offer: pc.localDescription.toJSON(),
         callId,
+        callType: callTypeRef.current,
       })
 
       switchPendingRef.current = { target: callTypeRef.current, callId }

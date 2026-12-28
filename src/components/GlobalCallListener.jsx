@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useCall } from '../context/CallContext'
-import { ensureIceServers } from '../lib/webrtc'
+import { ensureIceServers, setOutgoingVideo } from '../lib/webrtc'
 import { chatPathFromCallIds } from '../utils/callNotifications'
 import { isBlockedBetween } from '../lib/userBlocks'
 import {
@@ -233,7 +233,7 @@ export default function GlobalCallListener() {
       if (payload._event === 'renegotiate') {
         if (callStateRef.current !== 'in-call' || !pcRef.current) return false
         if (String(payload.callId) !== String(callIdRef.current)) return false
-        handleIncomingRenegotiate(payload.offer, payload.callId)
+        handleIncomingRenegotiate(payload.offer, payload.callId, payload.callType)
         return true
       }
 
@@ -463,6 +463,22 @@ export default function GlobalCallListener() {
   useEffect(() => {
     isVideoRef.current = isVideo
   }, [isVideo])
+
+  // The video elements are new after minimising, so attach the streams again
+  useEffect(() => {
+    if (callState !== 'in-call' || callUiMode !== 'full') return
+    requestAnimationFrame(() => {
+      const pairs = [
+        [remoteVideoRef.current, remoteStreamRef.current],
+        [localVideoRef.current, localStreamRef.current],
+      ]
+      pairs.forEach(([el, stream]) => {
+        if (!el || !stream) return
+        if (el.srcObject !== stream) el.srcObject = stream
+        if (el.paused) el.play().catch(() => {})
+      })
+    })
+  }, [callState, callUiMode, isVideo])
 
   // Non-blocking camera-unavailable notice, auto-dismisses
   useEffect(() => {
@@ -884,12 +900,7 @@ async function handleSwitchCamera() {
           setNotice('Camera unavailable — staying on audio')
           return
         }
-        const sender = pc.getSenders().find((s) => s.track?.kind === 'video')
-        if (sender) {
-          await sender.replaceTrack(videoTrack)
-        } else {
-          pc.addTrack(videoTrack, localStreamRef.current)
-        }
+        await setOutgoingVideo(pc, videoTrack, localStreamRef.current)
         localStreamRef.current?.addTrack(videoTrack)
         videoTrack.enabled = true
         setIsCamOff(false)
@@ -898,11 +909,7 @@ async function handleSwitchCamera() {
         publishActiveCall?.({ callType: 'video', isCamOff: false })
       } else {
         // Switch to audio — stop + remove the local video track
-        const sender = pc.getSenders().find((s) => s.track?.kind === 'video')
-        if (sender) {
-          try { pc.removeTrack(sender) } catch { /* removeTrack may throw when the PC is closing */ }
-          sender.track?.stop()
-        }
+        await setOutgoingVideo(pc, null)
         const ls = localStreamRef.current
         if (ls) {
           ls.getVideoTracks().forEach((t) => {
@@ -920,6 +927,7 @@ async function handleSwitchCamera() {
       await sendSignal(target, 'renegotiate', {
         offer: pc.localDescription.toJSON(),
         callId,
+        callType: goingVideo ? 'video' : 'voice',
       })
 
       clearTimeout(switchTimeoutRef.current)
@@ -935,11 +943,11 @@ async function handleSwitchCamera() {
   }
 
   /** Peer switched type — apply offer, mirror media locally, answer. */
-  async function handleIncomingRenegotiate(offer, callId) {
+  async function handleIncomingRenegotiate(offer, callId, callType) {
     const pc = pcRef.current
     if (!pc) return
     try {
-      const hasVideo = /m=video/.test(offer?.sdp || '')
+      const hasVideo = callType ? callType === 'video' : /m=video/.test(offer?.sdp || '')
       await pc.setRemoteDescription(new RTCSessionDescription(offer))
       if (hasVideo) {
         // Peer wants video — best-effort enable our own camera too
@@ -950,12 +958,7 @@ async function handleSwitchCamera() {
         } catch (err) {
           console.error('[switchToVideo] peer-requested camera error:', err?.name, err?.message)
         }
-        const sender = pc.getSenders().find((s) => s.track?.kind === 'video')
-        if (track && sender) {
-          await sender.replaceTrack(track)
-        } else if (track) {
-          pc.addTrack(track, localStreamRef.current)
-        }
+        if (track) await setOutgoingVideo(pc, track, localStreamRef.current)
         if (track) {
           localStreamRef.current?.addTrack(track)
           track.enabled = true
@@ -965,11 +968,7 @@ async function handleSwitchCamera() {
         isVideoRef.current = true
       } else {
         // Peer went audio-only — drop our local video as well
-        const sender = pc.getSenders().find((s) => s.track?.kind === 'video')
-        if (sender) {
-          try { pc.removeTrack(sender) } catch { /* removeTrack may throw when the PC is closing */ }
-          sender.track?.stop()
-        }
+        await setOutgoingVideo(pc, null)
         const ls = localStreamRef.current
         if (ls) {
           ls.getVideoTracks().forEach((t) => {

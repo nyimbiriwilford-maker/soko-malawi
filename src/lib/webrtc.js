@@ -82,3 +82,14 @@ supabase.auth.onAuthStateChange((_event, session) => {
 export function generateCallId(userId1, userId2) {
   return [userId1, userId2].sort().join('-') + '-' + Date.now()
 }
+/**
+ * Turn outgoing video on (track) or off (null). Reuses the video channel once it
+ * has sent, so repeated switching does not keep adding new ones.
+ */
+export async function setOutgoingVideo(pc, track, stream) {
+  const used = pc.getTransceivers().find(
+    (t) => t.receiver.track.kind === 'video' && t.direction.startsWith('send'),
+  )
+  if (used) await used.sender.replaceTrack(track)
+  else if (track) pc.addTrack(track, stream)
+}

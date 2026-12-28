@@ -26,12 +26,13 @@ export default function MiniCallBar() {
   // Keep remote audio playing even when full video UI is unmounted
   useEffect(() => {
     const el = audioRef.current
-    const stream = remoteMediaStreamRef?.current
-    if (!el || !stream) return
+    if (!el) return
+    // Only play here when minimised; the full screen plays its own sound
+    const stream = callUiMode === 'mini' ? remoteMediaStreamRef?.current || null : null
     // Avoid re-attaching every duration tick (causes audio/video glitches)
     if (el.srcObject !== stream) el.srcObject = stream
-    if (el.paused) el.play().catch(() => {})
-  }, [activeCall?.status, remoteMediaStreamRef])
+    if (stream && el.paused) el.play().catch(() => {})
+  }, [activeCall, callUiMode, remoteMediaStreamRef])
 
   // Background / home screen: Media Session + keep tracks live + optional PiP
   useEffect(() => {
@@ -115,7 +116,7 @@ export default function MiniCallBar() {
 
   // Always keep a hidden audio element while a call is active (survives UI mode)
   const audioSink = (
-    <audio ref={audioRef} autoPlay playsInline style={{ display: 'none' }} />
+    <audio key="call-audio" ref={audioRef} autoPlay playsInline style={{ display: 'none' }} />
   )
 
   if (!activeCall || activeCall.status === 'idle') return null

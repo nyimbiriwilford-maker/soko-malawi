@@ -157,7 +157,7 @@ export default function ChatCallHost({
       onCallMessage,
       onCallBlocked,
     })
-  }, [onCallMessage, onCallBlocked, currentUser, isServiceChatRef]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [onCallMessage, onCallBlocked, currentUser, isServiceChatRef, activeCall?.status]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Returning to chat during mini call — optional soft expand prompt only via header
   useEffect(() => {
