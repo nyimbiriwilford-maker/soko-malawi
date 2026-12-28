@@ -403,6 +403,64 @@ export function VideoRequestPrompt({ name, onAccept, onDecline }) {
   )
 }
 
+/** Screen shown to the caller until the other person answers. */
+export function OutgoingCallStage({ isVideo, name, avatarUrl, avatarInitial, ringing, onCancel, onMinimize, zIndex = 3000 }) {
+  return (
+    <div
+      style={{
+        position: 'fixed', inset: 0, zIndex, overflow: 'hidden', background: '#0B0E14',
+        color: '#fff', fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
+      }}
+    >
+      {avatarUrl && (
+        <img src={avatarUrl} alt="" aria-hidden style={{
+          position: 'absolute', inset: -40, width: 'calc(100% + 80px)', height: 'calc(100% + 80px)',
+          objectFit: 'cover', filter: 'blur(40px)', opacity: 0.35,
+        }} />
+      )}
+      <div style={{
+        position: 'absolute', inset: 0,
+        background: 'linear-gradient(to bottom, rgba(11,14,20,0.55), rgba(11,14,20,0.75) 55%, rgba(11,14,20,0.96))',
+      }} />
+
+      <div style={{
+        position: 'relative', height: '100%', maxWidth: 440, margin: '0 auto', boxSizing: 'border-box',
+        display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center',
+        padding: 'max(20px, env(safe-area-inset-top, 20px)) 24px max(36px, env(safe-area-inset-bottom, 36px))',
+      }}>
+        <div style={{ width: '100%', display: 'flex', alignItems: 'center', minHeight: 44 }}>
+          <div style={{ width: 44 }}>
+            {onMinimize && (
+              <CallControlBtn label="Minimise" variant="glass" size={44} onClick={onMinimize} ariaLabel="Minimize call and browse app">
+                <Minimize2 size={20} color="#fff" strokeWidth={2.2} aria-hidden />
+              </CallControlBtn>
+            )}
+          </div>
+          <div style={{ flex: 1, fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.65)' }}>
+            SokoMW {isVideo ? 'video' : 'voice'} call
+          </div>
+          <div style={{ width: 44 }} />
+        </div>
+
+        <div style={{ flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+          <CallAvatar url={avatarUrl} initial={avatarInitial} size={128} pulse={ringing} />
+          <div style={{ marginTop: 28, maxWidth: '100%', fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', overflowWrap: 'anywhere' }}>
+            {name}
+          </div>
+          <div aria-live="polite" style={{ marginTop: 8, fontSize: 16, fontWeight: 500, color: ringing ? '#4ade80' : 'rgba(255,255,255,0.65)' }}>
+            {ringing ? 'Ringing…' : 'Calling…'}
+          </div>
+        </div>
+
+        <CallControlBtn caption="Cancel" label="Cancel" variant="danger" size={68} onClick={onCancel} ariaLabel="Cancel call">
+          <CallIcon name="phoneOff" size={26} color="#fff" />
+        </CallControlBtn>
+      </div>
+      <style>{CALL_KEYFRAMES}</style>
+    </div>
+  )
+}
+
 /** Keep object/callback refs stable across parent re-renders (duration ticks). */
 function useStableMediaRef(videoRef) {
   const holder = useRef(videoRef)

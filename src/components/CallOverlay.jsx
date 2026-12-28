@@ -10,6 +10,7 @@ import {
   CallControlBtn,
   CallIcon,
   InCallStage,
+  OutgoingCallStage,
   InCallControls,
   CALL_KEYFRAMES,
 } from './call/CallUI'
@@ -33,6 +34,7 @@ export default function CallOverlay({
   switchCamera,
   switchCallType,
   switching,
+  peerRinging,
   formatTime,
 }) {
   if (callState === 'idle') return null
@@ -41,40 +43,16 @@ export default function CallOverlay({
   const name = otherName || 'Contact'
 
   if (callState === 'calling' || callState === 'ringing') {
-    const status =
-      callState === 'calling'
-        ? (isVideo ? 'Starting video call…' : 'Calling…')
-        : 'Ringing…'
-
     return (
-      <CallShell zIndex={3000}>
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 4 }}>
-          <CallTypeBadge isVideo={isVideo} />
-        </div>
-        <CallAvatar
-          url={otherAvatar}
-          initial={otherInitial}
-          size={108}
-          pulse={callState === 'ringing'}
-        />
-        <CallTitle>{name}</CallTitle>
-        <CallSubtitle>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <CallIcon
-              name={isVideo ? 'video' : 'phoneCall'}
-              size={16}
-              color="rgba(255,255,255,0.55)"
-            />
-            {status}
-          </span>
-        </CallSubtitle>
-        <div style={{ marginTop: 40, display: 'flex', justifyContent: 'center' }}>
-          <CallControlBtn caption="Cancel" label="Cancel" variant="danger" size={68} onClick={hangUp} ariaLabel="Cancel call">
-            <CallIcon name="phoneOff" size={26} color="#fff" />
-          </CallControlBtn>
-        </div>
-        <style>{CALL_KEYFRAMES}</style>
-      </CallShell>
+      <OutgoingCallStage
+        isVideo={isVideo}
+        name={name}
+        avatarUrl={otherAvatar}
+        avatarInitial={otherInitial}
+        ringing={peerRinging}
+        onCancel={hangUp}
+        onMinimize={() => window.dispatchEvent(new CustomEvent('sokomw-minimize-call'))}
+      />
     )
   }
 

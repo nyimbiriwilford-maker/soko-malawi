@@ -60,6 +60,7 @@ export default function PersistentCallShell() {
     switchCallType,
     videoRequest,
     answerVideoRequest,
+    peerRinging,
     setupCallListener,
     assignRemoteStream,
     assignLocalStream,
@@ -249,6 +250,7 @@ export default function PersistentCallShell() {
           switchCamera={switchCamera}
           switchCallType={switchCallType}
           switching={switching}
+          peerRinging={peerRinging}
           formatTime={formatTime}
         />
       )}

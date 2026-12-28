@@ -471,6 +471,12 @@ export default function GlobalCallListener() {
     })
   }, [callState, isVideo])
 
+  // Tell the caller that this device is now ringing
+  useEffect(() => {
+    if (!incoming?.callId || !incoming?.fromUser) return
+    sendSignal(incoming.fromUser, 'ringing', { callId: incoming.callId })
+  }, [incoming?.callId, incoming?.fromUser]) // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     isVideoRef.current = isVideo
   }, [isVideo])

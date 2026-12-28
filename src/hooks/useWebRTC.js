@@ -111,6 +111,8 @@ export function useWebRTC({
   const [remoteStream, setRemoteStream] = useState(null)
   const [mediaNotice, setMediaNotice]   = useState(null)
   const [switching, setSwitching]       = useState(false)
+  const [peerRinging, setPeerRinging]   = useState(false)
+  const peerRingingRef = useRef(false)
 
   const { pcRef, localStreamRef, callIdRef, callerIdRef, callTimerRef } = useCall()
   const remoteStreamRef   = useRef(null)
@@ -296,6 +298,8 @@ export function useWebRTC({
       return
     }
 
+    peerRingingRef.current = false
+    setPeerRinging(false)
     claimCallStack?.('chat')
     updateCallType(type)
     callStateRef.current = 'calling'
@@ -385,7 +389,6 @@ export function useWebRTC({
 
     callStateRef.current = 'ringing'
     setCallState('ringing')
-    playRingback()
 
     // Auto-cancel after 30s if unanswered
     clearTimeout(autoHangupRef.current)
@@ -681,6 +684,17 @@ export function useWebRTC({
         }
         // Prefer GlobalCallListener for UI; do not swallow ring
         return false
+      }
+
+      // The other device has started ringing
+      if (_event === 'ringing') {
+        if (callStateRef.current !== 'ringing' || !sameCallId(payload.callId, myCallId)) return false
+        if (!peerRingingRef.current) {
+          peerRingingRef.current = true
+          setPeerRinging(true)
+          playRingback()
+        }
+        return true
       }
 
       if (_event === 'answer') {
@@ -1100,7 +1114,7 @@ export function useWebRTC({
     callState, callType, callDuration, isMuted, isCamOff, remoteStream,
     localVideoRef, remoteVideoRef, facingMode, mediaNotice, switching,
     startCall, answerCall, declineCall, hangUp, endCallLocally,
-    toggleMute, toggleCam, switchCamera, switchCallType, videoRequest, answerVideoRequest, setupCallListener,
+    toggleMute, toggleCam, switchCamera, switchCallType, videoRequest, answerVideoRequest, peerRinging, setupCallListener,
     assignRemoteStream, assignLocalStream, restorePendingCall,
   }
 }
