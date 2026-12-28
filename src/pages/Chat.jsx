@@ -1,4 +1,4 @@
-﻿import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+﻿import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import {
   resolveChatSource,
@@ -2514,9 +2514,22 @@ async function uploadAndSend(file, type, caption = '') {
     el.setSelectionRange(at, at)
     // Keep autosize in sync for programmatic inserts (onChange only handles typing);
     // must run regardless of focus since content changed and needs to resize visually.
-    el.style.height = 'auto'
-    el.style.height = Math.min(el.scrollHeight, 120) + 'px'
   }, [newMsg, showEmoji])
+
+  // Fit the message box to its text, including prefilled messages that were never
+  // typed. CSS max-height sets the limit, after which the box scrolls.
+  useLayoutEffect(() => {
+    function fit() {
+      const el = inputRef.current
+      if (!el) return
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight}px`
+    }
+    fit()
+    // A new width changes how the text wraps
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [newMsg, loading, recording, dmAccepted])
 
   // ── Voice recording ──────────────────────────────────────────────────────
   async function startRecording() {
@@ -4559,8 +4572,6 @@ async function uploadAndSend(file, type, caption = '') {
               onTouchEnd={() => { cursorPosRef.current = inputRef.current?.selectionStart ?? null }}
               onChange={e => {
                 handleTyping(e.target.value)
-                e.target.style.height = 'auto'
-                e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'
               }}
               onKeyDown={handleKey}
               rows={1}
