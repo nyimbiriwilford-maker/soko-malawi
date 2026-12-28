@@ -90,14 +90,12 @@ import {
   scanOfferNotifications,
 } from '../utils/offerNotifications'
 import {
-  EMOJI_CATEGORIES,
-  EMOJI_BY_ID,
-  EMOJI_FREQUENT,
   DEFAULT_EMOJI_TAB,
   loadRecentEmojis,
   saveRecentEmojis,
   RECENT_EMOJI_LIMIT,
 } from '../constants/emojiCatalog'
+import EmojiPicker from '../components/EmojiPicker'
 import '../styles/chat-thread.css'
 
 const ATTACH_OPTIONS = [
@@ -505,7 +503,6 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   const otherTypingRef     = useRef(false)
   const otherRecordingRef  = useRef(false)
   const offlineApplyRef    = useRef(null)
-  const emojiPickerRef     = useRef(null)
   const longPressRef       = useRef(null)
   const thumbPressTimer    = useRef(null)
   const longPressFiredRef  = useRef(false)
@@ -694,20 +691,6 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     el && highlightMsg(el)
   }
-
-  // Close emoji picker on outside click
-  useEffect(() => {
-    function handler(e) {
-      if (emojiPickerRef.current && !emojiPickerRef.current.contains(e.target)) {
-        // Tapping the textarea/composer to move the cursor must NOT dismiss the
-        // picker (Bug 1) — only dismiss on a true outside area.
-        if (e.target?.closest && e.target.closest('.chat-composer')) return
-        setShowEmoji(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [])
 
   const chatDeal = useChatDeal(listing, currentUser?.id, userId, messages.length)
   const dealMessageCount = messages.filter(m => m.media_type !== 'deal_request' && !m.call_type).length
@@ -2532,6 +2515,27 @@ async function uploadAndSend(file, type, caption = '') {
       return updated
     })
   }
+
+  function deleteBeforeCursor() {
+    const pos = cursorPosRef.current ?? newMsg.length
+    if (!pos) return
+    const before = newMsg.slice(0, pos)
+    // Remove a whole emoji, not half of it
+    const parts = typeof Intl !== 'undefined' && Intl.Segmenter
+      ? [...new Intl.Segmenter().segment(before)].map(p => p.segment)
+      : Array.from(before)
+    const at = pos - parts[parts.length - 1].length
+    pendingEmojiCursorRef.current = at
+    cursorPosRef.current = at
+    handleTyping(newMsg.slice(0, at) + newMsg.slice(pos))
+  }
+
+  // Keep the newest message visible when the emoji panel takes up space
+  useEffect(() => {
+    if (!showEmoji || !nearBottomRef.current) return
+    const el = messagesListRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [showEmoji])
 
   // After a programmatic emoji insert, React has committed the new value. Re-focus
   // the textarea and place the caret directly after the emoji so the user can keep
@@ -4474,72 +4478,9 @@ async function uploadAndSend(file, type, caption = '') {
         />
       )}
 
-      {/* ── Emoji Picker ── */}
-      {showEmoji && (
-        <>
-          <div className="ep-backdrop" onClick={() => setShowEmoji(false)} />
-          <div
-            ref={emojiPickerRef}
-            className="ep-wrap"
-            onClick={e => e.stopPropagation()}
-            style={isMobile ? { '--ep-locked-height': `${lockedKbHeight}px` } : undefined}
-          >
-          {/* Header */}
-          <div className="ep-header">
-            <span className="ep-header-label">
-              {EMOJI_BY_ID[emojiTab]?.label || 'Emoji'}
-            </span>
-            <button
-              type="button"
-              className="ep-close"
-              onClick={() => { setShowEmoji(false); inputRef.current?.focus() }}
-              aria-label="Switch to keyboard"
-              title="Keyboard"
-            >
-              <Keyboard size={18} strokeWidth={2} />
-            </button>
-            <button
-              type="button"
-              className="ep-close"
-              onClick={() => setShowEmoji(false)}
-              aria-label="Close emoji picker"
-            >
-              ✕
-            </button>
-          </div>
-
-          {/* Emoji grid */}
-          <div className="ep-grid">
-            {(emojiTab === 'recent'
-              ? (recentEmojis.length > 0 ? recentEmojis : EMOJI_FREQUENT)
-              : (EMOJI_BY_ID[emojiTab]?.emojis || [])
-            ).map((em, i) => (
-              <button key={i} type="button" className="ep-btn" onClick={() => insertEmoji(em)}>{em}</button>
-            ))}
-          </div>
-
-          {/* Category tabs */}
-          <div className="ep-tabs">
-            {EMOJI_CATEGORIES.map(cat => (
-              <button
-                key={cat.id}
-                type="button"
-                className={`ep-tab${emojiTab === cat.id ? ' ep-tab--active' : ''}`}
-                onClick={() => setEmojiTab(cat.id)}
-                aria-label={cat.label}
-                title={cat.label}
-              >
-                {cat.icon}
-              </button>
-            ))}
-          </div>
-        </div>
-        </>
-      )}
-
       {/* ── Reply banner ── */}
       {replyTo && (
-        <div className="chat-reply-banner" style={{ position: 'relative', bottom: isMobile && showEmoji && lockedKbHeight > 0 ? lockedKbHeight : 0 }}>
+        <div className="chat-reply-banner">
           <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
             <span style={{ fontSize: 11, fontWeight: 700, color: '#1a7a4a', marginBottom: 2 }}>
               Replying to {replyTo.from_user === currentUser?.id ? 'yourself' : otherName}
@@ -4554,7 +4495,7 @@ async function uploadAndSend(file, type, caption = '') {
 
       {/* ── Recording bar ── */}
       {recording && (
-        <div className="chat-recording-bar" style={{ position: 'relative', flexShrink: 0, bottom: isMobile && showEmoji && lockedKbHeight > 0 ? lockedKbHeight : 0 }}>
+        <div className="chat-recording-bar" style={{ position: 'relative', flexShrink: 0 }}>
           <button type="button" className="rec-btn is-delete" onClick={cancelRecording} aria-label="Delete recording">
             <Trash2 size={20} />
           </button>
@@ -4583,7 +4524,7 @@ async function uploadAndSend(file, type, caption = '') {
       {!recording && !showDmGate && (
         <HideDuringCall>
         <>
-        <div className="chat-input-bar" style={{ ...S.inputBar, position: 'relative', bottom: isMobile && showEmoji && lockedKbHeight > 0 ? lockedKbHeight : 0, willChange: isMobile && showEmoji ? 'transform' : 'auto' }}>
+        <div className={`chat-input-bar${showEmoji ? ' has-picker' : ''}`} style={{ ...S.inputBar, position: 'relative' }}>
           {showAttach && (
             <div className="attach-menu" onClick={e => e.stopPropagation()}>
               <div className="attach-menu-title">Share</div>
@@ -4654,15 +4595,11 @@ async function uploadAndSend(file, type, caption = '') {
           <div className={`chat-composer${newMsg ? ' has-text' : ''}`}>
             <textarea
               ref={inputRef}
-              readOnly={showEmoji}
               placeholder="Message…"
               value={newMsg}
-              onFocus={(e) => {
-                if (showEmoji) {
-                  e.target.blur()
-                  return
-                }
-              }}
+              // Tapping the box on a phone swaps the emoji panel for the keyboard
+              onFocus={() => { if (isMobile) setShowEmoji(false) }}
+              onPointerDown={() => { if (isMobile) setShowEmoji(false) }}
               onSelect={() => { cursorPosRef.current = inputRef.current?.selectionStart ?? null }}
               onKeyUp={() => { cursorPosRef.current = inputRef.current?.selectionStart ?? null }}
               onClick={() => { cursorPosRef.current = inputRef.current?.selectionStart ?? null }}
@@ -4694,19 +4631,21 @@ async function uploadAndSend(file, type, caption = '') {
                   // visualViewport effect. Reuse it for a smooth keyboard-replacement.
                   const cs = getComputedStyle(document.documentElement)
                   const kb = parseFloat(cs.getPropertyValue('--chat-kb-offset')) || 0
-                  if (kb > 0) setLockedKbHeight(kb)
-                  inputRef.current?.blur()
+                  if (kb > 150) setLockedKbHeight(kb)
+                  if (isMobile) inputRef.current?.blur()
                   setShowEmoji(true)
                 } else {
-                  // Closing the picker also reopens the keyboard via the ep-header button.
                   setShowEmoji(false)
+                  inputRef.current?.focus()
                 }
               }}
               onMouseDown={e => e.preventDefault()}
               title="Emoji"
               aria-label="Emoji"
             >
-              <Smile size={22} strokeWidth={1.8} />
+              {showEmoji && isMobile
+                ? <Keyboard size={22} strokeWidth={1.8} />
+                : <Smile size={22} strokeWidth={1.8} />}
             </button>
           </div>
 
@@ -4722,6 +4661,20 @@ async function uploadAndSend(file, type, caption = '') {
             )}
         </div>
         </>
+        </HideDuringCall>
+      )}
+
+      {/* ── Emoji panel (docked under the composer) ── */}
+      {showEmoji && !recording && !showDmGate && (
+        <HideDuringCall>
+          <EmojiPicker
+            tab={emojiTab}
+            onTab={setEmojiTab}
+            recent={recentEmojis}
+            onPick={insertEmoji}
+            onBackspace={deleteBeforeCursor}
+            height={lockedKbHeight}
+          />
         </HideDuringCall>
       )}
     </div>
