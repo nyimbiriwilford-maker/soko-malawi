@@ -546,10 +546,23 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     }
     apply()
     const vv = window.visualViewport
+    // Keep the newest message just above the composer as the keyboard opens/closes
+    let frame = 0
+    const keepBottom = () => {
+      if (!nearBottomRef.current) return
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const el = messagesListRef.current
+        if (el) el.scrollTop = el.scrollHeight
+      })
+    }
     vv?.addEventListener('resize', apply)
+    vv?.addEventListener('resize', keepBottom)
     vv?.addEventListener('scroll', apply)
     window.addEventListener('resize', apply)
     return () => {
+      cancelAnimationFrame(frame)
+      vv?.removeEventListener('resize', keepBottom)
       vv?.removeEventListener('resize', apply)
       vv?.removeEventListener('scroll', apply)
       window.removeEventListener('resize', apply)
