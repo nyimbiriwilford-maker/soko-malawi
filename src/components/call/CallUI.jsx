@@ -289,13 +289,10 @@ export function InCallControls({
   onMute,
   onCam,
   onHangUp,
-  onFlip,
-  onMinimize,
   onSwitchType,
   switching = false,
 }) {
   // Responsive sizes — scale down on narrow phones so the bar never overflows.
-  // 6 buttons (video) at max size = ~478px; clamp shrinks them to fit ≥320px.
   const btnSize = 'clamp(48px, 13vw, 60px)'
   const endBtnSize = 'clamp(54px, 15vw, 68px)'
   const iconSize = 'clamp(19px, 5vw, 23px)'
@@ -308,7 +305,7 @@ export function InCallControls({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 'clamp(8px, 2.6vw, 14px)',
+        gap: 'clamp(18px, 6vw, 32px)',
         width: '100%',
         maxWidth: 520,
         padding: '0 clamp(10px, 3vw, 20px)',
@@ -316,21 +313,6 @@ export function InCallControls({
         flexWrap: 'nowrap',
       }}
     >
-      {onMinimize && (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-          <CallControlBtn
-            label="Minimise"
-            variant="glass"
-            size={btnSize}
-            onClick={onMinimize}
-            ariaLabel="Minimize call and browse app"
-          >
-            <Minimize2 size={smallIconSize} color="#fff" strokeWidth={2.2} aria-hidden />
-          </CallControlBtn>
-          <span style={{ fontSize: 10, color: '#fff' }}>Minimise</span>
-        </div>
-      )}
-
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
         <CallControlBtn
           label="Mute"
@@ -359,34 +341,6 @@ export function InCallControls({
         </div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-        <CallControlBtn
-          label="End"
-          variant="danger"
-          size={endBtnSize}
-          onClick={onHangUp}
-          ariaLabel="End call"
-        >
-          <CallIcon name="phoneOff" size={endIconSize} color="#fff" strokeWidth={2.5} />
-        </CallControlBtn>
-        <span style={{ fontSize: 10, color: '#fff' }}>End</span>
-      </div>
-
-      {isVideo && (
-        <div className="call-flip" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-          <CallControlBtn
-            label="Flip"
-            variant="glass"
-            size={btnSize}
-            onClick={onFlip}
-            ariaLabel="Switch camera"
-          >
-            <CallIcon name="switchCamera" size={smallIconSize} color="#fff" strokeWidth={2.2} />
-          </CallControlBtn>
-          <span style={{ fontSize: 10, color: '#fff' }}>Flip</span>
-        </div>
-      )}
-
       {onSwitchType && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
           <CallControlBtn
@@ -402,6 +356,19 @@ export function InCallControls({
           <span style={{ fontSize: 10, color: '#fff' }}>{isVideo ? 'Voice' : 'Video'}</span>
         </div>
       )}
+
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+        <CallControlBtn
+          label="End"
+          variant="danger"
+          size={endBtnSize}
+          onClick={onHangUp}
+          ariaLabel="End call"
+        >
+          <CallIcon name="phoneOff" size={endIconSize} color="#fff" strokeWidth={2.5} />
+        </CallControlBtn>
+        <span style={{ fontSize: 10, color: '#fff' }}>End</span>
+      </div>
     </div>
   )
 }
@@ -456,6 +423,8 @@ export function InCallStage({
   remoteVideoRef,
   localVideoRef,
   controls,
+  onMinimize,
+  onFlip,
   zIndex = 3000,
 }) {
   // Stable callback refs — inline parent callbacks remount media every second
@@ -632,6 +601,33 @@ export function InCallStage({
           </div>
         ) : null}
         <CallStatusPill live>{durationLabel}</CallStatusPill>
+      </div>
+
+      {/* Secondary actions — top corner, away from the main buttons */}
+      <div style={{
+        position: 'absolute',
+        top: 'max(20px, env(safe-area-inset-top, 20px))',
+        left: 16,
+        zIndex: 10,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+        opacity: uiVisible ? 1 : 0,
+        transition: 'opacity 0.4s ease',
+        pointerEvents: uiVisible ? 'auto' : 'none',
+      }}>
+        {onMinimize && (
+          <CallControlBtn label="Minimise" variant="glass" size={44} onClick={onMinimize} ariaLabel="Minimize call and browse app">
+            <Minimize2 size={20} color="#fff" strokeWidth={2.2} aria-hidden />
+          </CallControlBtn>
+        )}
+        {isVideo && onFlip && (
+          <div className="call-flip">
+            <CallControlBtn label="Flip" variant="glass" size={44} onClick={onFlip} ariaLabel="Switch camera">
+              <CallIcon name="switchCamera" size={20} color="#fff" strokeWidth={2.2} />
+            </CallControlBtn>
+          </div>
+        )}
       </div>
 
       {/* Controls — premium bottom bar with safe area */}

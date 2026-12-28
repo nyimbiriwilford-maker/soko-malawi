@@ -123,6 +123,10 @@ export default function CallOverlay({
           durationLabel={formatTime(callDuration)}
           remoteVideoRef={remoteVideoRef}
           localVideoRef={localVideoRef}
+          onMinimize={typeof window !== 'undefined' ? () => {
+                window.dispatchEvent(new CustomEvent('sokomw-minimize-call'))
+              } : undefined}
+          onFlip={switchCamera}
           controls={(
             <InCallControls
               isVideo={isVideo}
@@ -131,12 +135,8 @@ export default function CallOverlay({
               onMute={toggleMute}
               onCam={toggleCam}
               onHangUp={hangUp}
-              onFlip={switchCamera}
               onSwitchType={switchCallType}
               switching={switching}
-              onMinimize={typeof window !== 'undefined' ? () => {
-                window.dispatchEvent(new CustomEvent('sokomw-minimize-call'))
-              } : undefined}
             />
           )}
         />

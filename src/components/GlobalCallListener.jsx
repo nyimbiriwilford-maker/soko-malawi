@@ -1282,6 +1282,8 @@ async function handleSwitchCamera() {
           durationLabel={fmt(duration)}
           remoteVideoRef={remoteVideoRef}
           localVideoRef={localVideoRef}
+          onMinimize={() => minimizeCall?.()}
+          onFlip={handleSwitchCamera}
           controls={(
             <InCallControls
               isVideo={isVideo}
@@ -1302,10 +1304,8 @@ async function handleSwitchCamera() {
                 })
               }}
               onHangUp={handleHangUp}
-              onFlip={handleSwitchCamera}
               onSwitchType={handleSwitchCallType}
               switching={switching}
-              onMinimize={() => minimizeCall?.()}
             />
           )}
         />
