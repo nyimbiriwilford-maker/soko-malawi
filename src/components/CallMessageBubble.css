@@ -129,3 +129,13 @@
   .call-sheet-backdrop, .call-sheet { animation: none; }
   .call-card { transition: none; }
 }
+
+/* Compact size */
+.chat-thread .msg-bubble:has(.call-card) { padding: 4px 4px 5px; }
+.call-card { gap: 8px; width: auto; min-width: 150px; max-width: min(220px, 62vw); padding: 6px 12px 6px 6px; border-radius: 15px; }
+.call-card-icon { width: 30px; height: 30px; }
+.call-card-icon svg { width: 15px; height: 15px; }
+.call-card-action { display: none; }
+.call-card-text { gap: 0; }
+.call-card-title { font-size: 12.5px; }
+.call-card-detail { font-size: 10.5px; }
