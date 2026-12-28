@@ -130,6 +130,8 @@ export function useWebRTC({
   const handledAnswerCallIdsRef = useRef(new Set())
   const switchingRef      = useRef(false)
   const switchPendingRef  = useRef(null)
+  const askingVideoRef = useRef(false)
+  const [videoRequest, setVideoRequest] = useState(null)
   const switchTimeoutRef  = useRef(null)
 
   const userIdRef      = useRef(userId)
@@ -755,6 +757,13 @@ export function useWebRTC({
         return true
       }
 
+      if (_event === 'video_request' || _event === 'video_response') {
+        if (!pcRef.current || !sameCallId(payload.callId, myCallId)) return false
+        if (_event === 'video_request') setVideoRequest({ callId: payload.callId })
+        else handleVideoResponse(payload.accepted)
+        return true
+      }
+
       // Peer switched call type mid-call — apply the new offer, answer, and
       // mirror the media change locally so both ends end up on the same type.
       if (_event === 'renegotiate') {
@@ -894,7 +903,38 @@ export function useWebRTC({
    * The peer answers via 'renegotiate' -> 'renegotiate_answer'; the switching
    * state clears when the answer arrives (or after a 6s safety timeout).
    */
-  async function switchCallType() {
+  useEffect(() => {
+    if (callState === 'in-call') return
+    if (askingVideoRef.current) {
+      clearTimeout(switchTimeoutRef.current)
+      switchingRef.current = false
+      setSwitching(false)
+    }
+    askingVideoRef.current = false
+    setVideoRequest(null)
+  }, [callState])
+
+  /** Answer the other person's request to switch to video. */
+  async function answerVideoRequest(accepted) {
+    const request = videoRequest
+    setVideoRequest(null)
+    const target = callerIdRef.current || userIdRef.current
+    if (!request || !target) return
+    await ctxSendSignal(target, 'video_response', { accepted, callId: request.callId })
+  }
+
+  /** The other person accepted or declined our video request. */
+  function handleVideoResponse(accepted) {
+    if (!askingVideoRef.current) return
+    askingVideoRef.current = false
+    clearTimeout(switchTimeoutRef.current)
+    switchingRef.current = false
+    setSwitching(false)
+    if (accepted) switchCallType(true)
+    else setMediaNotice('Video request declined')
+  }
+
+  async function switchCallType(approved) {
     if (callStateRef.current !== 'in-call') return
     if (switchingRef.current) return
     const pc = pcRef.current
@@ -905,6 +945,21 @@ export function useWebRTC({
     const goingVideo = callTypeRef.current !== 'video'
     switchingRef.current = true
     setSwitching(true)
+
+    // Going to video needs the other person's approval first
+    if (goingVideo && approved !== true) {
+      askingVideoRef.current = true
+      setMediaNotice('Waiting for them to accept video…')
+      await ctxSendSignal(target, 'video_request', { callId })
+      clearTimeout(switchTimeoutRef.current)
+      switchTimeoutRef.current = setTimeout(() => {
+        askingVideoRef.current = false
+        switchingRef.current = false
+        setSwitching(false)
+        setMediaNotice('No response to video request')
+      }, 30000)
+      return
+    }
 
     try {
       if (goingVideo) {
@@ -1045,7 +1100,7 @@ export function useWebRTC({
     callState, callType, callDuration, isMuted, isCamOff, remoteStream,
     localVideoRef, remoteVideoRef, facingMode, mediaNotice, switching,
     startCall, answerCall, declineCall, hangUp, endCallLocally,
-    toggleMute, toggleCam, switchCamera, switchCallType, setupCallListener,
+    toggleMute, toggleCam, switchCamera, switchCallType, videoRequest, answerVideoRequest, setupCallListener,
     assignRemoteStream, assignLocalStream, restorePendingCall,
   }
 }

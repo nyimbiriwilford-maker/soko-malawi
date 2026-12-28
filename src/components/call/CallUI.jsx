@@ -387,21 +387,50 @@ export function InCallControls({
         </div>
       )}
 
-      {!isVideo && onSwitchType && (
+      {onSwitchType && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
           <CallControlBtn
-            label="Video"
+            label={isVideo ? 'Voice' : 'Video'}
             variant="glass"
             size={btnSize}
             disabled={switching}
             onClick={onSwitchType}
-            ariaLabel={switching ? 'Switching call type' : 'Switch to video'}
+            ariaLabel={switching ? 'Switching call type' : isVideo ? 'Switch to voice' : 'Ask to switch to video'}
           >
-            <CallIcon name={switching ? 'loader' : 'video'} size={smallIconSize} color="#fff" strokeWidth={2.2} />
+            <CallIcon name={switching ? 'loader' : isVideo ? 'phone' : 'video'} size={smallIconSize} color="#fff" strokeWidth={2.2} />
           </CallControlBtn>
-          <span style={{ fontSize: 10, color: '#fff' }}>Video</span>
+          <span style={{ fontSize: 10, color: '#fff' }}>{isVideo ? 'Voice' : 'Video'}</span>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Asks the user to accept or decline the other person's video request. */
+export function VideoRequestPrompt({ name, onAccept, onDecline }) {
+  const btn = {
+    flex: 1, border: 'none', borderRadius: 999, padding: '12px 0',
+    color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer',
+  }
+  return (
+    <div
+      role="alertdialog"
+      aria-label="Video request"
+      style={{
+        position: 'fixed', left: '50%', top: '35%', transform: 'translateX(-50%)',
+        width: 'min(320px, calc(100vw - 32px))', boxSizing: 'border-box',
+        zIndex: 9600, padding: 18, borderRadius: 18, textAlign: 'center',
+        background: 'rgba(10, 18, 14, 0.96)', border: '1px solid rgba(255,255,255,0.14)',
+        boxShadow: '0 12px 40px rgba(0,0,0,0.5)', color: '#fff',
+      }}
+    >
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>
+        {name} wants to switch to video
+      </div>
+      <div style={{ display: 'flex', gap: 10 }}>
+        <button type="button" onClick={onDecline} style={{ ...btn, background: 'rgba(255,255,255,0.14)' }}>Decline</button>
+        <button type="button" onClick={onAccept} style={{ ...btn, background: CALL_GREEN }}>Accept</button>
+      </div>
     </div>
   )
 }

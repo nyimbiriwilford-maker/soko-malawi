@@ -8,6 +8,7 @@ import { useLocation } from 'react-router-dom'
 import { useCall } from '../context/CallContext'
 import { useWebRTC, formatTime } from '../hooks/useWebRTC'
 import CallOverlay from './CallOverlay'
+import { VideoRequestPrompt } from './call/CallUI'
 
 export default function PersistentCallShell() {
   const location = useLocation()
@@ -57,6 +58,8 @@ export default function PersistentCallShell() {
     toggleCam,
     switchCamera,
     switchCallType,
+    videoRequest,
+    answerVideoRequest,
     setupCallListener,
     assignRemoteStream,
     assignLocalStream,
@@ -247,6 +250,13 @@ export default function PersistentCallShell() {
           switchCallType={switchCallType}
           switching={switching}
           formatTime={formatTime}
+        />
+      )}
+      {videoRequest && callState === 'in-call' && (
+        <VideoRequestPrompt
+          name={chat?.otherName || 'Contact'}
+          onAccept={() => answerVideoRequest(true)}
+          onDecline={() => answerVideoRequest(false)}
         />
       )}
       {mediaNotice && (

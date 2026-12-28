@@ -14,6 +14,7 @@ import {
   CallControlBtn,
   CallIcon,
   InCallStage,
+  VideoRequestPrompt,
   InCallControls,
   CALL_KEYFRAMES,
 } from './call/CallUI'
@@ -84,6 +85,8 @@ export default function GlobalCallListener() {
   const offerGiveUpTimerRef = useRef(null)
   const callErrorTimerRef = useRef(null)
   const switchingRef = useRef(false)
+  const askingVideoRef = useRef(false)
+  const [videoRequest, setVideoRequest] = useState(null)
   const switchTimeoutRef = useRef(null)
   const isVideoRef = useRef(false)
   const [callState, setCallState] = useState('idle') // 'ringing' | 'in-call' | 'connecting'
@@ -227,6 +230,14 @@ export default function GlobalCallListener() {
         if (isInCall) {
           cleanupCall()
         }
+        return true
+      }
+
+      if (payload._event === 'video_request' || payload._event === 'video_response') {
+        if (callStateRef.current !== 'in-call' || !pcRef.current) return false
+        if (String(payload.callId) !== String(callIdRef.current)) return false
+        if (payload._event === 'video_request') setVideoRequest({ callId: payload.callId })
+        else handleVideoResponse(payload.accepted)
         return true
       }
 
@@ -877,7 +888,38 @@ async function handleSwitchCamera() {
   }
 
   /** Switch the live call between audio and video without dropping it. */
-  async function handleSwitchCallType() {
+  useEffect(() => {
+    if (callState === 'in-call') return
+    if (askingVideoRef.current) {
+      clearTimeout(switchTimeoutRef.current)
+      switchingRef.current = false
+      setSwitching(false)
+    }
+    askingVideoRef.current = false
+    setVideoRequest(null)
+  }, [callState])
+
+  /** Answer the other person's request to switch to video. */
+  async function answerVideoRequest(accepted) {
+    const request = videoRequest
+    setVideoRequest(null)
+    const target = callerIdRef.current
+    if (!request || !target) return
+    await sendSignal(target, 'video_response', { accepted, callId: request.callId })
+  }
+
+  /** The other person accepted or declined our video request. */
+  function handleVideoResponse(accepted) {
+    if (!askingVideoRef.current) return
+    askingVideoRef.current = false
+    clearTimeout(switchTimeoutRef.current)
+    switchingRef.current = false
+    setSwitching(false)
+    if (accepted) handleSwitchCallType(true)
+    else setNotice('Video request declined')
+  }
+
+  async function handleSwitchCallType(approved) {
     if (callStateRef.current !== 'in-call') return
     if (switchingRef.current) return
     const pc = pcRef.current
@@ -888,6 +930,21 @@ async function handleSwitchCamera() {
     const goingVideo = !isVideoRef.current
     switchingRef.current = true
     setSwitching(true)
+
+    // Going to video needs the other person's approval first
+    if (goingVideo && approved !== true) {
+      askingVideoRef.current = true
+      setNotice('Waiting for them to accept video…')
+      await sendSignal(target, 'video_request', { callId })
+      clearTimeout(switchTimeoutRef.current)
+      switchTimeoutRef.current = setTimeout(() => {
+        askingVideoRef.current = false
+        switchingRef.current = false
+        setSwitching(false)
+        setNotice('No response to video request')
+      }, 30000)
+      return
+    }
 
     try {
       if (goingVideo) {
@@ -1203,6 +1260,14 @@ async function handleSwitchCamera() {
     </div>
   ) : null
 
+  const videoPrompt = videoRequest && callState === 'in-call' ? (
+    <VideoRequestPrompt
+      name={callerNameRef.current || 'Caller'}
+      onAccept={() => answerVideoRequest(true)}
+      onDecline={() => answerVideoRequest(false)}
+    />
+  ) : null
+
   if (callState === 'in-call' && callUiMode !== 'mini') {
     const displayName = callerNameRef.current || 'Caller'
     const initial = String(displayName)[0]?.toUpperCase() || '?'
@@ -1245,6 +1310,7 @@ async function handleSwitchCamera() {
           )}
         />
         {callErrorToast}
+        {videoPrompt}
         {notice && (
           <div style={{
             position: 'fixed',
@@ -1281,7 +1347,7 @@ async function handleSwitchCamera() {
 
   // In-call but mini — media continues; MiniCallBar handles controls
   if (callState === 'in-call' && callUiMode === 'mini') {
-    return callErrorToast
+    return <>{callErrorToast}{videoPrompt}</>
   }
 
   if (!incoming || callUiMode === 'hidden') return callErrorToast
