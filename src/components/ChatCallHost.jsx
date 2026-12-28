@@ -85,7 +85,7 @@ export function CallHeaderButtons({ style = headerBtnStyle }) {
         title="Voice call"
         aria-label="Start voice call"
       >
-        <Phone size={17} strokeWidth={2.1} color="#0F9D58" aria-hidden />
+        <Phone size={22} strokeWidth={2.1} color="#0F9D58" aria-hidden />
       </button>
       <button
         type="button"
@@ -95,7 +95,7 @@ export function CallHeaderButtons({ style = headerBtnStyle }) {
         title="Video call"
         aria-label="Start video call"
       >
-        <Video size={17} strokeWidth={2.1} color="#0F9D58" aria-hidden />
+        <Video size={22} strokeWidth={2.1} color="#0F9D58" aria-hidden />
       </button>
       {confirmType && (
         <CallConfirmSheet

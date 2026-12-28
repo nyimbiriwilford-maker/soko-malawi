@@ -3304,7 +3304,7 @@ async function uploadAndSend(file, type, caption = '') {
             height: var(--chat-vvh, 100%) !important;
             max-height: var(--chat-vvh, 100%) !important;
           }
-          .chat-top-actions { gap: 3px !important; }
+          .chat-top-actions { gap: 6px !important; }
           .chat-top-actions .chat-icon-btn,
           .chat-top-actions button { width: 34px !important; height: 34px !important; }
           /* Free header space: search lives in ⋮ menu on phones */
@@ -4695,11 +4695,11 @@ const S = {
   topInfo: { display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 },
   onlineDot: { position: 'absolute', bottom: 1, right: 1, width: 11, height: 11, borderRadius: '50%', transition: 'background 0.3s' },
   topStatus: { fontSize: 12, marginTop: 2, display: 'flex', alignItems: 'center' },
-  callBtn: { background: '#f3f7f4', border: 'none', borderRadius: 12, width: 38, height: 38, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 },
+  callBtn: { background: 'transparent', border: 'none', borderRadius: 0, padding: 0, width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 },
   ctxTitle: { fontSize: 13, fontWeight: 650, color: '#0f1410', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
   ctxSub: { fontSize: 11, color: '#1a7a4a', fontWeight: 650 },
   recordingBar: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 },
   cancelRecBtn: { background: '#fef0f0', border: 'none', borderRadius: '50%', width: 38, height: 38, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   inputBar: { display: 'flex', alignItems: 'flex-end', gap: 6, flexShrink: 0, zIndex: 5, padding: '6px 10px 10px', background: '#fff', borderTop: '1px solid #e8ede9' },
-  topActions: { display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 },
+  topActions: { display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 },
 }
