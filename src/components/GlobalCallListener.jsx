@@ -4,8 +4,6 @@ import { supabase } from '../lib/supabase'
 import { useCall } from '../context/CallContext'
 import { ICE_SERVERS } from '../lib/webrtc'
 import { chatPathFromCallIds } from '../utils/callNotifications'
-import { useCallDataBudget } from '../hooks/useCallDataBudget'
-import { startLowDataCap, stopLowDataCap } from '../lib/callBitrateCap'
 import { isBlockedBetween } from '../lib/userBlocks'
 import {
   CallShell,
@@ -81,14 +79,12 @@ export default function GlobalCallListener() {
   const answerWhenReadyRef = useRef(false)
   /** User committed to answer — from tap until the call is in-call or fully torn down. */
   const answerCommittedRef = useRef(false)
-  const lowDataIntervalRef = useRef(null)
   const offerRecoveryTimerRef = useRef(null)
   const offerGiveUpTimerRef = useRef(null)
   const callErrorTimerRef = useRef(null)
   const switchingRef = useRef(false)
   const switchTimeoutRef = useRef(null)
   const isVideoRef = useRef(false)
-  const { sampleUsage } = useCallDataBudget(pcRef)
   const [callState, setCallState] = useState('idle') // 'ringing' | 'in-call' | 'connecting'
   const [duration, setDuration]   = useState(0)
   const [isMuted, setIsMuted]     = useState(false)
@@ -629,9 +625,6 @@ export default function GlobalCallListener() {
 
     stream.getTracks().forEach((t) => pc.addTrack(t, stream))
 
-    stopLowDataCap(lowDataIntervalRef.current)
-    lowDataIntervalRef.current = startLowDataCap(pc, type)
-
     for (const c of [...earlyBuffer, ...pendingICE.current]) {
       try {
         const cand = typeof c === 'string' ? JSON.parse(c) : c
@@ -656,7 +649,6 @@ export default function GlobalCallListener() {
     timerRef.current = setInterval(() => {
       durationRef.current += 1
       setDuration(durationRef.current)
-      sampleUsage()
       publishActiveCall?.({
         source: 'global',
         status: 'in-call',
@@ -777,8 +769,6 @@ async function handleSwitchCamera() {
     clearTimeout(offerGiveUpTimerRef.current)
     stopRing()
     clearInterval(timerRef.current)
-    stopLowDataCap(lowDataIntervalRef.current)
-    lowDataIntervalRef.current = null
     stopIceSubscription('global')
     if (callIdRef.current) cleanupIceCandidates(callIdRef.current)
     try { pcRef.current?.close() } catch (_) {}
@@ -847,8 +837,6 @@ async function handleSwitchCamera() {
         setIsCamOff(false)
         setIsVideo(true)
         isVideoRef.current = true
-        stopLowDataCap(lowDataIntervalRef.current)
-        lowDataIntervalRef.current = startLowDataCap(pc, 'video')
         publishActiveCall?.({ callType: 'video', isCamOff: false })
       } else {
         // Switch to audio — stop + remove the local video track
@@ -866,8 +854,6 @@ async function handleSwitchCamera() {
         }
         setIsVideo(false)
         isVideoRef.current = false
-        stopLowDataCap(lowDataIntervalRef.current)
-        lowDataIntervalRef.current = startLowDataCap(pc, 'voice')
         publishActiveCall?.({ callType: 'voice' })
       }
 
@@ -936,8 +922,6 @@ async function handleSwitchCamera() {
         setIsVideo(false)
         isVideoRef.current = false
       }
-      stopLowDataCap(lowDataIntervalRef.current)
-      lowDataIntervalRef.current = startLowDataCap(pc, hasVideo ? 'video' : 'voice')
       publishActiveCall?.({ callType: hasVideo ? 'video' : 'voice' })
 
       if (callerIdRef.current) {

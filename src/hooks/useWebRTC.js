@@ -3,15 +3,7 @@ import { useCall } from '../context/CallContext'
 import { ICE_SERVERS } from '../lib/webrtc'
 import { supabase } from '../lib/supabase'
 import { buildReceiverChatId } from '../utils/callNotifications'
-import { useCallDataBudget } from './useCallDataBudget'
-import { setCallBudgetPref, getCallBudgetPref } from '../lib/callBudgetPrefs'
-import { stopLowDataCap } from '../lib/callBitrateCap'
 import { isBlockedBetween } from '../lib/userBlocks'
-
-// TEMP - dev-only test hook, remove when budget UI ships
-if (import.meta.env.DEV) {
-  window.setCallBudgetPref = setCallBudgetPref
-}
 
 function generateCallId(uid1, uid2) {
   return [uid1, uid2].sort().join('-') + '-' + Date.now()
@@ -121,7 +113,6 @@ export function useWebRTC({
   const [switching, setSwitching]       = useState(false)
 
   const { pcRef, localStreamRef, callIdRef, callerIdRef, callTimerRef } = useCall()
-  const { sampleUsage } = useCallDataBudget(pcRef)
   const remoteStreamRef   = useRef(null)
   const autoHangupRef     = useRef(null)
   const pendingCandidates = useRef([])
@@ -131,15 +122,12 @@ export function useWebRTC({
   const remoteVideoRef    = useRef(null)
   const callStateRef      = useRef('idle')
   const callDurationRef   = useRef(0)
-  /** Duration of the most recently finished call — survives the end-of-call reset. */
-  const lastFinishedDurationRef = useRef(0)
   /**
    * callIds whose incoming 'answer' has already been applied (first success wins).
    * Guards this device's peer connection against applying a duplicate answer that
    * the redundant delivery layer may re-send for the same callId.
    */
   const handledAnswerCallIdsRef = useRef(new Set())
-  const lowDataIntervalRef = useRef(null)
   const switchingRef      = useRef(false)
   const switchPendingRef  = useRef(null)
   const switchTimeoutRef  = useRef(null)
@@ -174,7 +162,6 @@ export function useWebRTC({
     callTimerRef.current = setInterval(() => {
       callDurationRef.current += 1
       setCallDuration(callDurationRef.current)
-      sampleUsage()
     }, 1000)
   }
 
@@ -337,8 +324,6 @@ export function useWebRTC({
 
     const pc = buildPeerConnection('caller')
     stream.getTracks().forEach((t) => pc.addTrack(t, stream))
-    await applyLowDataIfConfigured(pc, type)
-
     subscribeToIceCandidates(callId, cu.id, async (candidate) => {
       try {
         const cand = typeof candidate === 'string' ? JSON.parse(candidate) : candidate
@@ -513,8 +498,6 @@ export function useWebRTC({
     await pc.setRemoteDescription(new RTCSessionDescription(incomingOfferRef.current))
 
     stream.getTracks().forEach((t) => pc.addTrack(t, stream))
-    await applyLowDataIfConfigured(pc, type)
-
     for (const c of pendingCandidates.current) {
       try { await pc.addIceCandidate(new RTCIceCandidate(c)) } catch (_) {}
     }
@@ -623,8 +606,6 @@ export function useWebRTC({
     clearInterval(callTimerRef.current)
     clearTimeout(autoHangupRef.current)
     autoHangupRef.current = null
-    stopLowDataCap(lowDataIntervalRef.current)
-    lowDataIntervalRef.current = null
     stopIceSubscription('chat')
     if (callIdRef.current) cleanupIceCandidates(callIdRef.current)
     deleteCallOfferIfCaller()
@@ -638,9 +619,6 @@ export function useWebRTC({
     incomingOfferRef.current = null
     handledAnswerCallIdsRef.current.clear()
     const targetToClose = callerIdRef.current || userIdRef.current
-    if (callDurationRef.current > 0) {
-      lastFinishedDurationRef.current = callDurationRef.current
-    }
     callIdRef.current = null
     callerIdRef.current = null
     callDurationRef.current = 0
@@ -885,62 +863,6 @@ export function useWebRTC({
   }
 
   /**
-   * Apply user-selected quality cap at call start (Data Saver / Balanced / High).
-   * This sets the initial maxBitrate ceiling before adaptive budget caps engage.
-   * The adaptive system in PersistentCallShell.jsx can still step quality lower
-   * as the budget depletes, but will never exceed the user's chosen ceiling.
-   */
-  async function applyLowDataIfConfigured(pc, callType) {
-    stopLowDataCap(lowDataIntervalRef.current)
-    lowDataIntervalRef.current = null
-
-    if (callType !== 'video') {
-      return true
-    }
-
-    const pref = getCallBudgetPref(callType)
-    const quality = pref?.quality || 'balanced'
-
-    // Map quality to initial bitrate cap (bits per second)
-    let maxBitrate
-    if (quality === 'saver') {
-      maxBitrate = 40000 // 40 kbit/s
-    } else if (quality === 'balanced') {
-      maxBitrate = 200000 // 200 kbit/s
-    } else {
-      // 'high' — no user-imposed ceiling, adaptive system still applies as budget depletes
-      return true
-    }
-
-    // Apply the cap to all video senders, awaiting each so the caller knows the
-    // cap is in place before createOffer()/createAnswer() runs. A failure here
-    // must not silently vanish — return false so the caller can decide.
-    const senders = pc.getSenders()
-    const videoSenders = senders.filter((s) => s.track?.kind === 'video')
-
-    if (videoSenders.length === 0) {
-      console.warn('[applyLowDataIfConfigured] No video sender found — cap not applied')
-      return false
-    }
-
-    for (const sender of videoSenders) {
-      try {
-        const paramsBefore = sender.getParameters()
-        if (!paramsBefore.encodings || paramsBefore.encodings.length === 0) {
-          paramsBefore.encodings = [{}]
-        }
-        paramsBefore.encodings[0].maxBitrate = maxBitrate
-        await sender.setParameters(paramsBefore)
-      } catch (err) {
-        console.error('[applyLowDataIfConfigured] setParameters failed:', err)
-        return false
-      }
-    }
-
-    return true
-  }
-
-  /**
    * Switch the live call between audio and video without dropping it.
    * - To audio: stop + remove the local video track, renegotiate audio-only.
    * - To video: acquire the camera, replace/add the video track, renegotiate
@@ -1109,7 +1031,6 @@ export function useWebRTC({
     startCall, answerCall, declineCall, hangUp, endCallLocally,
     toggleMute, toggleCam, switchCamera, switchCallType, setupCallListener,
     assignRemoteStream, assignLocalStream, restorePendingCall,
-    getLastCallDuration: () => lastFinishedDurationRef.current,
   }
 }
 

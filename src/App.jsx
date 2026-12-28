@@ -28,7 +28,6 @@ const ShopsPage         = lazyRetry(() => import('./pages/ShopsPage'))
 const SearchPage        = lazyRetry(() => import('./pages/SearchPage'))
 const ExplorePage       = lazyRetry(() => import('./pages/ExplorePage'))
 const ListingsPage      = lazyRetry(() => import('./pages/ListingsPage'))
-const CallBudgetPage    = lazyRetry(() => import('./pages/CallBudget'))
 const SafetyPage        = lazyRetry(() => import('./pages/SafetyPage'))
 const ServiceDetailsPage = lazyRetry(() => import('./pages/ServiceDetailsPage'))
 
@@ -88,7 +87,6 @@ function AppMobileBottomNav({ enabled }) {
     p.startsWith('/admin') ||
     p.startsWith('/onboarding') ||
     p.startsWith('/verify-payment') ||
-    p.startsWith('/call-budget') ||
     p.startsWith('/services/') ||
     p.startsWith('/chat/')
   ) {
@@ -534,7 +532,6 @@ const [installPrompt, setInstallPrompt] = useState(null)
 <Route path="/explore"                 element={authed ? <ExplorePage />    : <Navigate to="/login" />} />
             <Route path="/listings"                element={authed ? <ListingsPage />   : <Navigate to="/login" />} />
             <Route path="/safety"                  element={authed ? <SafetyPage />    : <Navigate to="/login" />} />
-            <Route path="/call-budget"             element={authed ? <CallBudgetPage /> : <Navigate to="/login" />} />
             <Route path="/jobs"                    element={<Navigate to="/" replace />} />
             <Route path="/jobs/*"                  element={<Navigate to="/" replace />} />
             <Route path="*"                        element={<Navigate to="/" />} />

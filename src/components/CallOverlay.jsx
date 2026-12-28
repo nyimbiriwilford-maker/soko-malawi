@@ -11,10 +11,6 @@ import {
   CallIcon,
   InCallStage,
   InCallControls,
-  BudgetToast,
-  BudgetExtendPanel,
-  BudgetCountdownToast,
-  CallSummaryScreen,
   CALL_KEYFRAMES,
 } from './call/CallUI'
 
@@ -38,19 +34,7 @@ export default function CallOverlay({
   switchCallType,
   switching,
   formatTime,
-  bytesUsed,
-  budgetMb,
-  budgetWarning,
-  onBudgetAction,
-  qualityToast,
-  callSummary,
-  onDismissSummary,
-  measuredRate,
 }) {
-  if (callSummary) {
-    return <CallSummaryScreen summary={callSummary} onDone={onDismissSummary} />
-  }
-
   if (callState === 'idle') return null
 
   const isVideo = callType === 'video'
@@ -139,9 +123,6 @@ export default function CallOverlay({
           durationLabel={formatTime(callDuration)}
           remoteVideoRef={remoteVideoRef}
           localVideoRef={localVideoRef}
-          bytesUsed={bytesUsed}
-          budgetMb={budgetMb}
-          measuredRate={measuredRate}
           warning="Tap Browse to use the app while staying on the call"
           controls={(
             <InCallControls
@@ -161,21 +142,6 @@ export default function CallOverlay({
             />
           )}
         />
-        {budgetWarning && budgetWarning.level === 'low' && (
-          <BudgetToast level="low" />
-        )}
-        {budgetWarning && budgetWarning.level === 'panel' && (
-          <BudgetExtendPanel onExtend={(mb) => onBudgetAction('extend', mb)} />
-        )}
-        {budgetWarning && budgetWarning.level === 'countdown' && (
-          <BudgetCountdownToast
-            seconds={budgetWarning.seconds}
-            onExtend={() => onBudgetAction('extend', 10)}
-          />
-        )}
-        {qualityToast && (
-          <BudgetToast level="quality" />
-        )}
       </>
     )
   }

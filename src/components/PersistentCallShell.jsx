@@ -3,13 +3,10 @@
  * Stays mounted while a call is active so media survives route changes.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useCall } from '../context/CallContext'
 import { useWebRTC, formatTime } from '../hooks/useWebRTC'
-import { useCallDataBudget } from '../hooks/useCallDataBudget'
-import useCallBudgetManager from '../hooks/useCallBudgetManager'
-import { getCallBudgetPref, saveCallUsageRecord } from '../lib/callBudgetPrefs'
 import CallOverlay from './CallOverlay'
 
 export default function PersistentCallShell() {
@@ -27,7 +24,6 @@ export default function PersistentCallShell() {
     setChatCallActions,
     remoteMediaStreamRef,
     getCallStackOwner,
-    pcRef,
   } = useCall()
 
   // Keep last binding while mid-call after leaving chat
@@ -65,7 +61,6 @@ export default function PersistentCallShell() {
     assignRemoteStream,
     assignLocalStream,
     restorePendingCall,
-    getLastCallDuration,
   } = useWebRTC({
     userId,
     currentUser,
@@ -74,86 +69,6 @@ export default function PersistentCallShell() {
     onCallMessage,
     onCallBlocked,
   })
-
-  // Live data-usage meter for the in-call overlay (chat stack)
-  const { bytesUsed, sampleUsage, getMeasuredRate } = useCallDataBudget(pcRef)
-  const sampleUsageRef = useRef(sampleUsage)
-  useEffect(() => {
-    sampleUsageRef.current = sampleUsage
-  }, [sampleUsage])
-
-  useEffect(() => {
-    if (callState !== 'in-call') return undefined
-    const tick = () => { sampleUsageRef.current?.() }
-    tick()
-    const intervalId = setInterval(tick, 2000)
-    return () => clearInterval(intervalId)
-  }, [callState])
-
-  const prefBudgetMb = useMemo(
-    () => getCallBudgetPref(callType)?.mb || 0,
-    [callType]
-  )
-
-  const budgetCappedRef = useRef(false)
-
-  const { budgetWarning, qualityToast, handleBudgetAction, liveBudgetMb, isBudgetExtended } = useCallBudgetManager({
-    bytesUsed,
-    budgetMb: prefBudgetMb,
-    callType,
-    callState,
-    pcRef,
-    hangUp,
-    clearActiveCall,
-    boundChat,
-    stickyRef,
-    budgetCappedRef,
-  })
-
-  // Mutable budget — the manager can grow it mid-call via extend actions. Its
-  // live value only seeds once a call session is in-call, so until then it is
-  // still the app-mount default (0). Fall back to the saved pref so the meter
-  // and summary always see the budget.
-  const budgetMb = liveBudgetMb > 0 ? liveBudgetMb : prefBudgetMb
-
-  const [callSummary, setCallSummary] = useState(null)
-  const [prevCallState, setPrevCallState] = useState(callState)
-
-  if (callState !== prevCallState) {
-    setPrevCallState(callState)
-    if (callState === 'idle') {
-      // Summary only for budgeted calls — standard calls (budgetMb 0) get none
-      setCallSummary(
-        budgetMb > 0
-          ? {
-              duration: getLastCallDuration ? getLastCallDuration() : callDuration,
-              bytesUsed,
-              budgetMb,
-              callType,
-              wasExtended: isBudgetExtended(),
-              budgetCapped: budgetCappedRef.current,
-            }
-          : null
-      )
-      budgetCappedRef.current = false
-    } else if (callState === 'in-call') {
-      budgetCappedRef.current = false
-    } else {
-      setCallSummary(null)
-    }
-  }
-
-  // Record data usage for future budget recommendations (effect, not render)
-  useEffect(() => {
-    if (callState === 'idle' && callSummary) {
-      saveCallUsageRecord(
-        callSummary.callType,
-        callSummary.bytesUsed,
-        callSummary.duration,
-        callSummary.budgetCapped || false
-      )
-    }
-  }, [callState, callSummary])
 
   // Expose startCall to chat header buttons (ref always fresh; version only on callState)
   const chatCallActionsRefLocal = useRef({ startCall, callState, hangUp, formatTime })
@@ -300,8 +215,8 @@ export default function PersistentCallShell() {
 
   // Don't show chat overlay if global stack owns the call
   const owner = getCallStackOwner?.()
-  const showIdleContent = callSummary || callState !== 'idle'
-  const allowOverlay = (callSummary || showFull) && owner !== 'global'
+  const showIdleContent = callState !== 'idle'
+  const allowOverlay = showFull && owner !== 'global'
 
   if (!chat && !showIdleContent) return null
 
@@ -332,14 +247,6 @@ export default function PersistentCallShell() {
           switchCallType={switchCallType}
           switching={switching}
           formatTime={formatTime}
-          bytesUsed={bytesUsed}
-          budgetMb={budgetMb}
-          budgetWarning={budgetWarning}
-          onBudgetAction={handleBudgetAction}
-          qualityToast={qualityToast}
-          callSummary={callSummary}
-          onDismissSummary={() => setCallSummary(null)}
-          measuredRate={getMeasuredRate ? getMeasuredRate() : null}
         />
       )}
       {mediaNotice && (
