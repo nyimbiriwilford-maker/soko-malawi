@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { ICE_SERVERS, generateCallId } from '../lib/webrtc'
+import { ensureIceServers, generateCallId } from '../lib/webrtc'
 
 export default function CallManager({ currentUser, otherUser, onClose }) {
   useEffect(() => {
@@ -101,7 +101,7 @@ export default function CallManager({ currentUser, otherUser, onClose }) {
     localStreamRef.current = stream
     if (localVideoRef.current) localVideoRef.current.srcObject = stream
 
-    const pc = new RTCPeerConnection(ICE_SERVERS)
+    const pc = new RTCPeerConnection(await ensureIceServers())
     pcRef.current = pc
     stream.getTracks().forEach(t => pc.addTrack(t, stream))
 
@@ -143,7 +143,7 @@ export default function CallManager({ currentUser, otherUser, onClose }) {
     localStreamRef.current = stream
     if (localVideoRef.current) localVideoRef.current.srcObject = stream
 
-    const pc = new RTCPeerConnection(ICE_SERVERS)
+    const pc = new RTCPeerConnection(await ensureIceServers())
     pcRef.current = pc
     stream.getTracks().forEach(t => pc.addTrack(t, stream))
 

@@ -10,7 +10,7 @@ const S = {
     top: 16,
     left: '50%',
     transform: 'translateX(-50%)',
-    zIndex: 9999,
+    zIndex: 10000,
     animation: 'floatFadeIn 0.25s ease-out',
     fontFamily: T.font,
   },
@@ -51,6 +51,10 @@ export default function FloatingIncomingCall() {
   const [connecting, setConnecting] = useState(false)
 
   const fromUser = incomingCall?.fromUser
+
+  useEffect(() => {
+    setConnecting(false)
+  }, [incomingCall?.callId])
 
   useEffect(() => {
     if (!fromUser) { setRemoteAvatar(null); return }
