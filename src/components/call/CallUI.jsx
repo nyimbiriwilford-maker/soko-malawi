@@ -307,76 +307,91 @@ export function InCallControls({
         flexWrap: 'nowrap',
       }}
     >
-      {/* Primary controls group */}
       {onMinimize && (
-        <CallControlBtn
-          label=""
-          variant="glass"
-          size={btnSize}
-          onClick={onMinimize}
-          ariaLabel="Minimize call and browse app"
-        >
-          <Minimize2 size={smallIconSize} color="#fff" strokeWidth={2.2} aria-hidden />
-        </CallControlBtn>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+          <CallControlBtn
+            label="Minimise"
+            variant="glass"
+            size={btnSize}
+            onClick={onMinimize}
+            ariaLabel="Minimize call and browse app"
+          >
+            <Minimize2 size={smallIconSize} color="#fff" strokeWidth={2.2} aria-hidden />
+          </CallControlBtn>
+          <span style={{ fontSize: 10, color: '#fff' }}>Minimise</span>
+        </div>
       )}
 
-      <CallControlBtn
-        label=""
-        variant={isMuted ? 'dangerActive' : 'glass'}
-        size={btnSize}
-        onClick={onMute}
-        ariaLabel={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-      >
-        <CallIcon name={isMuted ? 'micOff' : 'mic'} size={iconSize} color="#fff" strokeWidth={2.2} />
-      </CallControlBtn>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+        <CallControlBtn
+          label="Mute"
+          variant={isMuted ? 'dangerActive' : 'glass'}
+          size={btnSize}
+          onClick={onMute}
+          ariaLabel={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+        >
+          <CallIcon name={isMuted ? 'micOff' : 'mic'} size={iconSize} color="#fff" strokeWidth={2.2} />
+        </CallControlBtn>
+        <span style={{ fontSize: 10, color: '#fff' }}>Mute</span>
+      </div>
 
       {isVideo && (
-        <CallControlBtn
-          label=""
-          variant={isCamOff ? 'dangerActive' : 'glass'}
-          size={btnSize}
-          onClick={onCam}
-          ariaLabel={isCamOff ? 'Turn camera on' : 'Turn camera off'}
-        >
-          <CallIcon name={isCamOff ? 'videoOff' : 'video'} size={iconSize} color="#fff" strokeWidth={2.2} />
-        </CallControlBtn>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+          <CallControlBtn
+            label="Camera"
+            variant={isCamOff ? 'dangerActive' : 'glass'}
+            size={btnSize}
+            onClick={onCam}
+            ariaLabel={isCamOff ? 'Turn camera on' : 'Turn camera off'}
+          >
+            <CallIcon name={isCamOff ? 'videoOff' : 'video'} size={iconSize} color="#fff" strokeWidth={2.2} />
+          </CallControlBtn>
+          <span style={{ fontSize: 10, color: '#fff' }}>Camera</span>
+        </div>
       )}
 
-      {/* End call — prominent premium button */}
-      <CallControlBtn
-        label=""
-        variant="danger"
-        size={endBtnSize}
-        onClick={onHangUp}
-        ariaLabel="End call"
-      >
-        <CallIcon name="phoneOff" size={endIconSize} color="#fff" strokeWidth={2.5} />
-      </CallControlBtn>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+        <CallControlBtn
+          label="End"
+          variant="danger"
+          size={endBtnSize}
+          onClick={onHangUp}
+          ariaLabel="End call"
+        >
+          <CallIcon name="phoneOff" size={endIconSize} color="#fff" strokeWidth={2.5} />
+        </CallControlBtn>
+        <span style={{ fontSize: 10, color: '#fff' }}>End</span>
+      </div>
 
-      {/* Secondary controls */}
       {isVideo && (
-        <CallControlBtn
-          label=""
-          variant="glass"
-          size={btnSize}
-          onClick={onFlip}
-          ariaLabel="Switch camera"
-        >
-          <CallIcon name="switchCamera" size={smallIconSize} color="#fff" strokeWidth={2.2} />
-        </CallControlBtn>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+          <CallControlBtn
+            label="Flip"
+            variant="glass"
+            size={btnSize}
+            onClick={onFlip}
+            ariaLabel="Switch camera"
+          >
+            <CallIcon name="switchCamera" size={smallIconSize} color="#fff" strokeWidth={2.2} />
+          </CallControlBtn>
+          <span style={{ fontSize: 10, color: '#fff' }}>Flip</span>
+        </div>
       )}
 
-      {onSwitchType && (
-        <CallControlBtn
-          label=""
-          variant="glass"
-          size={btnSize}
-          disabled={switching}
-          onClick={onSwitchType}
-          ariaLabel={switching ? 'Switching call type' : (isVideo ? 'Switch to audio only' : 'Switch to video')}
-        >
-          <CallIcon name={switching ? 'loader' : (isVideo ? 'phone' : 'video')} size={smallIconSize} color="#fff" strokeWidth={2.2} />
-        </CallControlBtn>
+      {!isVideo && onSwitchType && (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+          <CallControlBtn
+            label="Video"
+            variant="glass"
+            size={btnSize}
+            disabled={switching}
+            onClick={onSwitchType}
+            ariaLabel={switching ? 'Switching call type' : 'Switch to video'}
+          >
+            <CallIcon name={switching ? 'loader' : 'video'} size={smallIconSize} color="#fff" strokeWidth={2.2} />
+          </CallControlBtn>
+          <span style={{ fontSize: 10, color: '#fff' }}>Video</span>
+        </div>
       )}
     </div>
   )
@@ -410,7 +425,7 @@ export function InCallStage({
   const setRemoteVideo = useStableMediaRef(remoteVideoRef)
   const setLocalVideo = useStableMediaRef(localVideoRef)
 
-  // Auto-hide UI after inactivity — smarter premium behavior
+  // Voice calls never auto-hide; video calls auto-hide after 5s
   const [uiVisible, setUiVisible] = useState(true)
   const hideTimerRef = useRef(null)
   const containerRef = useRef(null)
@@ -418,8 +433,10 @@ export function InCallStage({
   const showUI = useCallback(() => {
     setUiVisible(true)
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
-    hideTimerRef.current = setTimeout(() => setUiVisible(false), 5000)
-  }, [])
+    if (isVideo) {
+      hideTimerRef.current = setTimeout(() => setUiVisible(false), 5000)
+    }
+  }, [isVideo])
 
   useEffect(() => {
     showUI()

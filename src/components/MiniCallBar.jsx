@@ -141,8 +141,10 @@ export default function MiniCallBar() {
 
   return (
     <>
+      <style>{`@media (min-width: 768px) { .mini-call-bar { top: auto !important; left: auto !important; right: 16px !important; bottom: 16px !important; transform: none !important; } }`}</style>
       {audioSink}
       <div
+        className="mini-call-bar"
         role="region"
         aria-label="Active call"
         style={{

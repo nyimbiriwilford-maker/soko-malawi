@@ -123,7 +123,7 @@ export default function CallOverlay({
           durationLabel={formatTime(callDuration)}
           remoteVideoRef={remoteVideoRef}
           localVideoRef={localVideoRef}
-          warning="Tap Browse to use the app while staying on the call"
+          warning={undefined}
           controls={(
             <InCallControls
               isVideo={isVideo}
@@ -136,7 +136,6 @@ export default function CallOverlay({
               onSwitchType={switchCallType}
               switching={switching}
               onMinimize={typeof window !== 'undefined' ? () => {
-                // Prefer context minimize when available via custom event
                 window.dispatchEvent(new CustomEvent('sokomw-minimize-call'))
               } : undefined}
             />
