@@ -149,10 +149,9 @@ export function useWebRTC({
     callTypeRef.current = type
   }
 
+  // sendMessage in Chat.jsx already attaches the right ID for each chat type
   function contextListingFields() {
-    if (!listingId || listingId === 'undefined') return {}
-    if (isServiceChat?.current) return { service_id: listingId }
-    return { listing_id: listingId }
+    return {}
   }
 
   function startCallTimer() {
