@@ -153,7 +153,7 @@ function NetworkTab({ sellerId, userId, suggestions = [], onFollowSuggestion, sh
 
   const messageUser = (personId) => {
     if (!personId) return
-    navigate(`/chats?with=${personId}`)
+    navigate(`/chat/${personId}?src=direct`, { state: { source: 'direct' } })
   }
 
   const inviteToShop = async (personId, name) => {
