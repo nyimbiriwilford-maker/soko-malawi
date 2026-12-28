@@ -151,6 +151,35 @@ export function contextIdFromMessage(msg) {
   }
 }
 
+/**
+ * True when a message row belongs to this thread. Uses the same grouping as the
+ * chat list, so a thread only ever shows the messages listed under it.
+ */
+export function messageInThread(msg, source, contextId) {
+  return conversationKey('', sourceFromMessage(msg), contextIdFromMessage(msg))
+    === conversationKey('', source, contextId)
+}
+
+/** Narrow a messages query (select / update / delete) to one thread. */
+export function filterThreadQuery(query, source, contextId) {
+  const column = {
+    listing: 'listing_id',
+    service: 'service_id',
+    shop: 'shop_id',
+    request: 'request_id',
+  }[source]
+  if (contextId && column) return query.eq(column, contextId)
+  return query.or('chat_source.eq.direct,and(listing_id.is.null,service_id.is.null,shop_id.is.null,request_id.is.null)')
+}
+
+/** First usable image from a URL string or a list of URLs. */
+export function firstChatImage(value) {
+  if (Array.isArray(value)) {
+    return value.find(item => typeof item === 'string' && item.trim()) || null
+  }
+  return typeof value === 'string' && value.trim() ? value : null
+}
+
 /** Deep-link back to the originating entity. */
 export function sourceHref(source, entity) {
   if (!entity) return null
