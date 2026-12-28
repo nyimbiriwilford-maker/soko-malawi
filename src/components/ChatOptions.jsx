@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { UserRound, Flag, Ban, Trash2 } from 'lucide-react'
+import { Search, UserRound, Flag, Ban, Trash2 } from 'lucide-react'
 import SafeAvatar from './SafeAvatar'
 
 const ICON_PROPS = { size: 18, strokeWidth: 1.75 }
@@ -21,6 +21,7 @@ export default function ChatOptions({
   setMode,
   onClose,
   onViewProfile,
+  onSearch,
   onStartReport,
   reportReason,
   setReportReason,
@@ -118,6 +119,9 @@ export default function ChatOptions({
               <div className="co-list">
                 <button type="button" className="co-row" onClick={onViewProfile}>
                   <UserRound {...ICON_PROPS} /><span>View profile</span>
+                </button>
+                <button type="button" className="co-row chat-menu-search" onClick={onSearch}>
+                  <Search {...ICON_PROPS} /><span>Search messages</span>
                 </button>
                 <button type="button" className="co-row" onClick={onStartReport}>
                   <Flag {...ICON_PROPS} /><span>Report user</span>

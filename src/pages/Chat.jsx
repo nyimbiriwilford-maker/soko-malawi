@@ -3403,6 +3403,7 @@ async function uploadAndSend(file, type, caption = '') {
           setMode={setMenuMode}
           onClose={() => { if (!dmBusy) { setShowChatMenu(false); setMenuMode('main') } }}
           onViewProfile={() => { setShowChatMenu(false); navigate(`/profile/${userId}`) }}
+          onSearch={() => { setShowChatMenu(false); setChatSearch('') }}
           onStartReport={() => { setMenuMode('report'); setReportReason('spam'); setReportDetails('') }}
           reportReason={reportReason}
           setReportReason={setReportReason}
