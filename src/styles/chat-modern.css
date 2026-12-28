@@ -189,5 +189,5 @@
 @media (max-width: 1366px) and (pointer: coarse) {
   body.keyboard-open .chats-shell[data-has-thread='true'] .chat-input-bar,
   body.keyboard-open .chats-shell[data-has-thread='true'] .chat-recording-bar,
-  body.keyboard-open .chats-shell[data-has-thread='true'] .dm-input-locked { padding-top: 6px !important; padding-bottom: 6px !important; }
+  body.keyboard-open .chats-shell[data-has-thread='true'] .dm-input-locked { padding-top: 4px !important; padding-bottom: 4px !important; margin-bottom: 0 !important; }
 }

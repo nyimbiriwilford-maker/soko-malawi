@@ -531,6 +531,8 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
   useEffect(() => {
     if (typeof window === 'undefined') return undefined
     const root = document.documentElement
+    let tallest = 0
+    let width = window.innerWidth
     const apply = () => {
       const vv = window.visualViewport
       const h = vv ? Math.round(vv.height) : window.innerHeight
@@ -539,7 +541,10 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       root.style.setProperty('--chat-vv-top', `${vv ? Math.round(vv.offsetTop) : 0}px`)
       // Keyboard height = how much the visual viewport shrank from the window height.
       // Lets bottom-anchored fixed layers (emoji picker) ride above the keyboard.
-      root.style.setProperty('--chat-kb-offset', `${window.innerHeight - (vv ? vv.height : window.innerHeight)}px`)
+      // Measured against the tallest height seen, because Android shrinks window.innerHeight too
+      if (window.innerWidth !== width) { width = window.innerWidth; tallest = 0 }
+      tallest = Math.max(tallest, h)
+      root.style.setProperty('--chat-kb-offset', `${tallest - h}px`)
     }
     apply()
     const vv = window.visualViewport
@@ -3344,8 +3349,8 @@ async function uploadAndSend(file, type, caption = '') {
         @media (min-width: 900px) { .chat-back-btn { display: none !important; } }
         @media (max-width: 899px) {
           .chat-page.chat-thread {
-            height: var(--chat-vvh, 100%) !important;
-            max-height: var(--chat-vvh, 100%) !important;
+            height: 100% !important;
+            max-height: 100% !important;
           }
           .chat-top-actions { gap: 6px !important; }
           .chat-top-actions .chat-icon-btn,

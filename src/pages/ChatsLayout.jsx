@@ -39,9 +39,19 @@ export default function ChatsLayout() {
     const vv = window.visualViewport
     vv?.addEventListener('resize', apply)
     vv?.addEventListener('scroll', apply)
+    window.addEventListener('resize', apply)
+    // Some phones report the final height late, after the keyboard animation
+    let timer = 0
+    const settle = () => { clearTimeout(timer); timer = setTimeout(apply, 350) }
+    document.addEventListener('focusin', settle)
+    document.addEventListener('focusout', settle)
     return () => {
       vv?.removeEventListener('resize', apply)
       vv?.removeEventListener('scroll', apply)
+      window.removeEventListener('resize', apply)
+      document.removeEventListener('focusin', settle)
+      document.removeEventListener('focusout', settle)
+      clearTimeout(timer)
       root.style.removeProperty('--chats-vvh')
       root.style.removeProperty('--chats-vv-top')
     }
