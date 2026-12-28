@@ -43,10 +43,9 @@ async function closeAlerts(userId, type, key, value) {
   for (const n of data || []) await markNotificationHandled(n.id)
 }
 
-const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 const time = (d) => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
-export default function ChatDealCard({ chatDeal, listing, me, otherProfile, messageCount }) {
+export default function ChatDealCard({ chatDeal, listing, me, messageCount }) {
   const navigate = useNavigate()
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -58,7 +57,6 @@ export default function ChatDealCard({ chatDeal, listing, me, otherProfile, mess
   if (status === 'none' && (!isSeller || messageCount < MIN_DEAL_MESSAGES)) return null
   if (!['none', 'pending', 'confirmed'].includes(status)) return null
 
-  const otherName = otherProfile?.full_name || (isSeller ? 'the buyer' : 'the seller')
   const mine = isSeller // the seller starts the deal, so it sits on their side
 
   async function run(name, action) {
@@ -99,99 +97,65 @@ export default function ChatDealCard({ chatDeal, listing, me, otherProfile, mess
     return result
   })
 
-  const title =
+  const text =
     status === 'confirmed' ? 'Deal confirmed'
-      : status === 'pending' ? (isSeller ? 'Waiting for the buyer' : 'Did you buy this?')
-        : 'Did you make this sale?'
-  const note =
-    status === 'confirmed' ? `Both sides agreed on ${day(deal.buyer_confirmed_at || deal.created_at)}.`
-      : status === 'pending'
-        ? (isSeller ? `${otherName} has until ${day(deal.expires_at)} to confirm.` : 'Confirm only if the sale really happened.')
-        : `Ask ${otherName} to confirm it. Confirmed deals build your trust score.`
+      : status === 'pending' ? (isSeller ? 'Waiting for buyer to confirm' : 'Did you buy this?')
+        : 'Sold this item?'
 
   return (
     <div className={`cdc-row ${mine ? 'is-mine' : 'is-theirs'}`}>
-      <article className={`cdc cdc-${status}`} aria-live="polite">
-        <header>
-          <span className="cdc-icon"><Handshake size={18} aria-hidden /></span>
-          <strong>{title}</strong>
-        </header>
-        <div className="cdc-item">
-          {listing.images?.[0] && <img src={listing.images[0]} alt="" />}
-          <div>
-            <span>{listing.title}</span>
-            <b>MWK {Number(listing.price || 0).toLocaleString()}</b>
-          </div>
+      <div className="cdc" aria-live="polite">
+        <div className="cdc-text">
+          {status === 'confirmed'
+            ? <Check size={16} strokeWidth={3} aria-hidden />
+            : <Handshake size={16} aria-hidden />}
+          <strong>{text}</strong>
         </div>
-        <div className="cdc-tear" aria-hidden />
-        {status !== 'none' && (
-          <div className="cdc-parties">
-            <span className="is-done"><i><Check size={11} strokeWidth={3} /></i>Seller</span>
-            <em className={status === 'confirmed' ? 'is-done' : ''} />
-            <span className={status === 'confirmed' ? 'is-done' : ''}>
-              <i>{status === 'confirmed' && <Check size={11} strokeWidth={3} />}</i>Buyer
-            </span>
-          </div>
-        )}
-        <p>{note}</p>
-        {status === 'none' && (
-          <button type="button" className="cdc-primary" disabled={!!busy} onClick={send}>
-            {busy ? 'Sending…' : 'Send confirmation request'}
-          </button>
-        )}
-        {status === 'pending' && !isSeller && (
-          <div className="cdc-actions">
-            <button type="button" className="cdc-secondary" disabled={!!busy} onClick={() => answer(false)}>
-              {busy === 'no' ? 'Declining…' : 'Decline'}
+        <div className="cdc-sub">{listing.title}, MWK {Number(listing.price || 0).toLocaleString()}</div>
+        <div className="cdc-foot">
+          {status === 'none' && (
+            <button type="button" className="cdc-primary" disabled={!!busy} onClick={send}>
+              {busy ? 'Sending…' : 'Ask buyer to confirm'}
             </button>
-            <button type="button" className="cdc-primary" disabled={!!busy} onClick={() => answer(true)}>
-              {busy === 'yes' ? 'Confirming…' : 'Confirm deal'}
+          )}
+          {status === 'pending' && !isSeller && (
+            <>
+              <button type="button" className="cdc-primary" disabled={!!busy} onClick={() => answer(true)}>
+                {busy === 'yes' ? 'Confirming…' : 'Confirm'}
+              </button>
+              <button type="button" disabled={!!busy} onClick={() => answer(false)}>
+                {busy === 'no' ? 'Declining…' : 'Decline'}
+              </button>
+            </>
+          )}
+          {status === 'confirmed' && !isSeller && (
+            <button type="button" onClick={() => navigate(`/profile/${sellerId}?vouch=1`)}>
+              <Star size={13} aria-hidden /> Vouch
             </button>
-          </div>
-        )}
-        {status === 'confirmed' && !isSeller && (
-          <button type="button" className="cdc-secondary" onClick={() => navigate(`/profile/${sellerId}?vouch=1`)}>
-            <Star size={15} aria-hidden /> Vouch for {otherName}
-          </button>
-        )}
-        {error && <p className="cdc-error" role="alert">{error}</p>}
-        {deal && status !== 'none' && <time>{time(deal.created_at)}</time>}
-      </article>
+          )}
+          {deal && status !== 'none' && <time>{time(deal.created_at)}</time>}
+        </div>
+        {error && <div className="cdc-error" role="alert">{error}</div>}
+      </div>
       <style>{STYLES}</style>
     </div>
   )
 }
 
 const STYLES = `
-.cdc-row{display:flex;margin:10px 0;padding:0 12px}
+.cdc-row{display:flex;margin:4px 0;padding:0 12px}
 .cdc-row.is-mine{justify-content:flex-end}
-.cdc{width:min(300px,100%);box-sizing:border-box;background:#fff;color:#14261d;border:1px solid #dbe7df;border-radius:18px 18px 18px 6px;padding:14px;text-align:left}
+.cdc{max-width:min(260px,85%);box-sizing:border-box;background:#fff;color:#14261d;border:1px solid #dbe7df;border-radius:18px 18px 18px 6px;padding:8px 12px;text-align:left}
 .cdc-row.is-mine .cdc{border-radius:18px 18px 6px 18px}
-.cdc header{display:flex;align-items:center;gap:10px;font-size:14px}
-.cdc-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#e7f4ec;color:#15794a;flex-shrink:0}
-.cdc-confirmed .cdc-icon{background:#15794a;color:#fff}
-.cdc-item{display:flex;gap:10px;align-items:center;margin-top:12px;min-width:0}
-.cdc-item img{width:44px;height:44px;border-radius:10px;object-fit:cover}
-.cdc-item div{display:grid;min-width:0}
-.cdc-item span{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cdc-item b{font-size:16px;font-variant-numeric:tabular-nums}
-.cdc-tear{position:relative;border-top:2px dashed #dbe7df;margin:12px -14px}
-.cdc-tear::before,.cdc-tear::after{content:'';position:absolute;top:-8px;width:14px;height:14px;border-radius:50%;background:#f4f7f5}
-.cdc-tear::before{left:-8px}.cdc-tear::after{right:-8px}
-.cdc-parties{display:flex;align-items:center;gap:8px;font-size:12px;color:#6b7c72}
-.cdc-parties span{display:flex;align-items:center;gap:6px}
-.cdc-parties i{display:grid;place-items:center;width:18px;height:18px;box-sizing:border-box;border-radius:50%;border:2px solid #c4d4ca}
-.cdc-parties span.is-done{color:#15794a;font-weight:600}
-.cdc-parties .is-done i{background:#15794a;border-color:#15794a;color:#fff}
-.cdc-parties em{flex:1;height:2px;background:#dbe7df}
-.cdc-parties em.is-done{background:#15794a}
-.cdc p{margin:10px 0 0;font-size:12.5px;line-height:1.45;color:#53665b}
-.cdc button{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:40px;margin-top:10px;border-radius:12px;font:600 13px inherit;cursor:pointer}
+.cdc-text{display:flex;align-items:center;gap:6px;font-size:14px}
+.cdc-text svg{color:#15794a;flex-shrink:0}
+.cdc-sub{font-size:12px;color:#5d6f64;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cdc-foot{display:flex;align-items:center;gap:6px;margin-top:6px}
+.cdc-foot:empty{display:none}
+.cdc button{display:flex;align-items:center;gap:4px;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid #bfd6c8;background:#fff;color:#15794a;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.cdc button.cdc-primary{background:#15794a;border-color:#15794a;color:#fff}
 .cdc button:disabled{opacity:.6;cursor:default}
 .cdc button:focus-visible{outline:2px solid #15794a;outline-offset:2px}
-.cdc-primary{background:#15794a;color:#fff;border:1px solid #15794a}
-.cdc-secondary{background:#fff;color:#15794a;border:1px solid #bfd6c8}
-.cdc-actions{display:flex;gap:8px}
-.cdc p.cdc-error{color:#b42318}
-.cdc time{display:block;text-align:right;margin-top:8px;font-size:11px;color:#8a9a90}
+.cdc time{margin-left:auto;padding-left:8px;font-size:11px;color:#8a9a90}
+.cdc-error{margin-top:4px;font-size:12px;color:#b42318}
 `
