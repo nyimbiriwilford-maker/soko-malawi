@@ -191,3 +191,16 @@
   body.keyboard-open .chats-shell[data-has-thread='true'] .chat-recording-bar,
   body.keyboard-open .chats-shell[data-has-thread='true'] .dm-input-locked { padding-top: 4px !important; padding-bottom: 4px !important; margin-bottom: 0 !important; }
 }
+
+/* No avatars beside messages: bubbles and cards start at the screen edges */
+.chat-thread .chat-messages .msg-row.is-mine,
+.chat-thread .chat-messages .msg-row.is-theirs { padding-left: 0; padding-right: 0; }
+.chat-thread .chat-messages .msg-row .msg-stack { max-width: 85%; }
+.chat-thread .chat-messages .deal-card:not(.msg-bubble *) { max-width: min(85%, 320px); }
+@media (min-width: 900px) {
+  .chat-thread .chat-messages { padding-left: 16px !important; padding-right: 16px !important; }
+  .chat-thread .chat-messages .msg-row .msg-stack { max-width: min(65%, 520px); }
+  .chat-thread .chat-context-bar { width: calc(100% - 32px); }
+  .chat-thread .chat-input-bar,
+  .chat-thread .chat-disappear-bar { padding-left: 16px !important; padding-right: 16px !important; }
+}

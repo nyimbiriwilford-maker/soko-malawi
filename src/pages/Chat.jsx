@@ -3756,17 +3756,6 @@ async function uploadAndSend(file, type, caption = '') {
                     {selectedIds.includes(msg.id) && <Check size={13} strokeWidth={3} />}
                   </button>
                 )}
-                {!isMine && (
-                  <button
-                    type="button"
-                    className="msg-avatar-btn"
-                    onClick={() => navigate(`/profile/${userId}`)}
-                    title="View profile"
-                    style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', opacity: isLast ? 1 : 0, pointerEvents: isLast ? 'auto' : 'none' }}
-                  >
-                    <ChatAvatar url={otherAvatar} initial={otherInitial} size={28} spacer={!isLast} />
-                  </button>
-                )}
 
                 {isMine && (
                   <button
@@ -3986,9 +3975,6 @@ async function uploadAndSend(file, type, caption = '') {
                   </button>
                 )}
 
-                {isMine && (
-                  <ChatAvatar url={myAvatar} initial={myInitial} size={28} isMine spacer={!isLast} />
-                )}
               </div>
             </div>
             {i === dealSlot && dealCard}
@@ -4003,7 +3989,6 @@ async function uploadAndSend(file, type, caption = '') {
             aria-live="polite"
             aria-label={otherRecording ? `${otherName} is recording audio` : `${otherName} is typing`}
           >
-            <ChatAvatar url={otherAvatar} initial={otherInitial} size={28} />
             <div className="msg-stack">
               <div className={`msg-bubble is-theirs typing-bubble${otherRecording ? ' recording-bubble' : ''}`}>
                 {otherRecording ? (
@@ -4055,7 +4040,6 @@ async function uploadAndSend(file, type, caption = '') {
                 )}
               </div>
             </div>
-            <ChatAvatar url={myAvatar} initial={myInitial} size={28} isMine />
           </div>
         )}
         <div ref={bottomRef} />
