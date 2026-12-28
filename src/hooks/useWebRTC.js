@@ -161,6 +161,33 @@ export function useWebRTC({
     return {}
   }
 
+  // The call listener and the ring timeout outlive renders, so read the latest handler
+  const onCallMessageRef = useRef(onCallMessage)
+  useEffect(() => {
+    if (onCallMessage) onCallMessageRef.current = onCallMessage
+  }, [onCallMessage])
+
+  // Only the caller writes the chat record: one row per call, with a known direction
+  function logCall(status, extra = {}) {
+    if (callerIdRef.current) return
+    const type = callTypeRef.current
+    const noun = type === 'video' ? 'video call' : 'voice call'
+    const icon = type === 'video' ? '📹' : '📞'
+    const text = {
+      missed: `Missed ${noun}`,
+      declined: `Declined ${noun}`,
+      ended: `${noun[0].toUpperCase()}${noun.slice(1)} · ${formatTime(extra.call_duration || 0)}`,
+    }[status]
+    onCallMessageRef.current?.({
+      call_type: type,
+      call_status: status,
+      body: `${icon} ${text}`,
+      media_meta: { caller_id: currentUserRef.current?.id },
+      ...contextListingFields(),
+      ...extra,
+    })
+  }
+
   function startCallTimer() {
     clearInterval(callTimerRef.current)
     callDurationRef.current = 0
@@ -367,13 +394,7 @@ export function useWebRTC({
       if (callStateRef.current !== 'in-call' && callStateRef.current !== 'idle') {
         stopRingback()
         await ctxSendSignal(target, 'cancel', { callId: callIdRef.current })
-        onCallMessage?.({
-          call_type: type,
-          call_status: 'missed',
-          call_notify: 'missed_to_peer',
-          body: type === 'video' ? '📹 Missed video call' : '📞 Missed call',
-          ...contextListingFields(),
-        })
+        logCall('missed', { call_notify: 'missed_to_peer' })
         endCallLocally()
       }
     }, 30000)
@@ -535,14 +556,6 @@ export function useWebRTC({
     if (target) {
       await ctxSendSignal(target, 'decline', { callId })
     }
-    // Callee declined → notify caller (not "missed from callee")
-    onCallMessage?.({
-      call_type: callTypeRef.current,
-      call_status: 'declined',
-      call_notify: 'declined_to_peer',
-      body: callTypeRef.current === 'video' ? '📹 Call declined' : '📞 Call declined',
-      ...contextListingFields(),
-    })
     endCallLocally()
   }
 
@@ -556,26 +569,9 @@ export function useWebRTC({
       await ctxSendSignal(target, event, { callId: callIdRef.current })
     }
 
-    if (event === 'cancel') {
-      // Caller hung up before answer → peer missed the call
-      onCallMessage?.({
-        call_type: callTypeRef.current,
-        call_status: 'missed',
-        call_notify: 'missed_to_peer',
-        body: callTypeRef.current === 'video' ? '📹 Missed video call' : '📞 Missed call',
-        ...contextListingFields(),
-      })
-    } else {
-      onCallMessage?.({
-        call_type: callTypeRef.current,
-        call_status: 'ended',
-        call_duration: dur,
-        body:
-          (callTypeRef.current === 'video' ? '📹 Video call' : '📞 Voice call') +
-          ' · ' + formatTime(dur),
-        ...contextListingFields(),
-      })
-    }
+    // Caller hung up before answer → peer missed the call
+    if (event === 'cancel') logCall('missed', { call_notify: 'missed_to_peer' })
+    else logCall('ended', { call_duration: dur })
     endCallLocally()
   }
 
@@ -735,6 +731,11 @@ export function useWebRTC({
       if (_event === 'hangup' || _event === 'decline' || _event === 'cancel') {
         if (callStateRef.current === 'idle') return false
         if (!sameCallId(payload.callId, myCallId)) return false
+        // The other side declined or hung up: record it here, on the caller
+        if (_event === 'decline') logCall('declined')
+        else if (_event === 'hangup' && callStateRef.current === 'in-call') {
+          logCall('ended', { call_duration: callDurationRef.current })
+        }
         stopRingback()
         ctxStopRing()
         playEnded()

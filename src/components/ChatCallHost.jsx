@@ -172,6 +172,9 @@ export default function ChatCallHost({
     hangUp: actions?.hangUp,
     formatTime: actions?.formatTime,
     expandCall,
+    otherName,
+    otherAvatar,
+    otherInitial,
   }
 
   return (

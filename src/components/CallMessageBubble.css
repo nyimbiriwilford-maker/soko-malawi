@@ -1,0 +1,131 @@
+/* Call history card */
+.call-card {
+  --call-accent: #1a7a4a;
+  --call-tint: rgba(26, 122, 74, 0.11);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: min(248px, 66vw);
+  padding: 10px;
+  border-radius: 14px;
+  background: #f5f8f6;
+  border: 1px solid #e4ece6;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+.call-card:hover { background: #eef4f0; }
+.call-card:active { transform: scale(0.98); }
+.call-card:focus-visible { outline: 2px solid var(--call-accent); outline-offset: 2px; }
+.call-card.is-danger { --call-accent: #dc2626; --call-tint: rgba(220, 38, 38, 0.1); }
+.call-card.is-warn { --call-accent: #b45309; --call-tint: rgba(217, 119, 6, 0.13); }
+
+.call-card-icon,
+.call-card-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.call-card-icon { width: 40px; height: 40px; background: var(--call-tint); color: var(--call-accent); }
+.call-card-action { width: 32px; height: 32px; background: #fff; color: #1a7a4a; box-shadow: 0 1px 3px rgba(15, 20, 16, 0.12); }
+.call-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.call-card-title { font-size: 13.5px; font-weight: 700; line-height: 1.25; color: #0f1410; }
+.call-card-detail { font-size: 11.5px; font-weight: 600; color: #6b7a70; font-variant-numeric: tabular-nums; }
+.call-card.is-danger .call-card-title,
+.call-card.is-danger .call-card-detail,
+.call-card.is-warn .call-card-detail { color: var(--call-accent); }
+
+/* On the green "mine" bubble */
+.call-card.is-mine { background: rgba(255, 255, 255, 0.13); border-color: rgba(255, 255, 255, 0.14); }
+.call-card.is-mine:hover { background: rgba(255, 255, 255, 0.19); }
+.call-card.is-mine:focus-visible { outline-color: #fff; }
+.call-card.is-mine .call-card-icon { background: #fff; }
+.call-card.is-mine .call-card-title { color: #fff; }
+.call-card.is-mine .call-card-detail { color: rgba(255, 255, 255, 0.82); }
+
+/* Confirm popup: bottom sheet on phones, centred dialog on larger screens */
+.call-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(10, 18, 13, 0.5);
+  backdrop-filter: blur(3px);
+  animation: call-fade 0.18s ease;
+}
+.call-sheet {
+  width: 100%;
+  max-width: 420px;
+  padding: 10px 20px calc(18px + env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0;
+  background: #fff;
+  color: #0f1410;
+  text-align: center;
+  box-shadow: 0 -10px 40px rgba(10, 18, 13, 0.2);
+  animation: call-rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.call-sheet-grip { width: 38px; height: 4px; margin: 0 auto 18px; border-radius: 2px; background: #dbe5de; }
+.call-sheet-avatar { position: relative; width: 72px; height: 72px; margin: 0 auto 12px; }
+.call-sheet-avatar img,
+.call-sheet-avatar > span {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e3f1e8;
+  color: #1a7a4a;
+  font-size: 26px;
+  font-weight: 800;
+}
+.call-sheet-avatar i {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1a7a4a;
+  color: #fff;
+}
+.call-sheet h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.call-sheet p { margin: 6px 0 18px; font-size: 13px; color: #6b7a70; }
+.call-sheet-actions { display: flex; gap: 10px; }
+.call-sheet button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+.call-sheet button:disabled { opacity: 0.45; cursor: not-allowed; }
+.call-sheet button:focus-visible { outline: 2px solid #1a7a4a; outline-offset: 2px; }
+.call-sheet-actions button { flex: 1; min-height: 46px; border-radius: 14px; font-size: 14px; }
+.call-sheet-cancel { background: #eef3ef; color: #0f1410; }
+.call-sheet-go { background: linear-gradient(145deg, #1a7a4a, #22a05e); color: #fff; }
+.call-sheet-alt { margin-top: 8px; min-height: 40px; padding: 0 14px; background: none; color: #1a7a4a; font-size: 13px; }
+
+@media (min-width: 640px) {
+  .call-sheet-backdrop { align-items: center; padding: 20px; }
+  .call-sheet { max-width: 360px; padding: 26px 24px 18px; border-radius: 20px; }
+  .call-sheet-grip { display: none; }
+}
+@keyframes call-fade { from { opacity: 0; } }
+@keyframes call-rise { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .call-sheet-backdrop, .call-sheet { animation: none; }
+  .call-card { transition: none; }
+}

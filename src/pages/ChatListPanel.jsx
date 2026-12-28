@@ -1,3 +1,4 @@
+import { describeCall } from '../utils/callLog'
 import ChatDialog from '../components/ChatDialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -687,17 +688,14 @@ export default function ChatListPanel() {
     }
 
     if (msg.call_type) {
-      const isVideo = msg.call_type === 'video'
-      if (msg.call_status === 'missed') return prefix + 'Missed ' + (isVideo ? 'video call' : 'voice call')
-      if (msg.call_status === 'declined') return prefix + 'Declined ' + (isVideo ? 'video call' : 'voice call')
-      if (msg.call_status === 'ended' || msg.call_status === 'answered') {
-        const dur = msg.call_duration
-        const durStr = dur
-          ? (dur >= 60 ? `${Math.floor(dur / 60)}m ${dur % 60}s` : `${dur}s`)
-          : ''
-        return prefix + (isVideo ? 'Video call' : 'Voice call') + (durStr ? ` · ${durStr}` : '')
+      const call = describeCall(msg, currentUser?.id)
+      if (!call) return msg.call_type === 'video' ? 'Video call' : 'Voice call'
+      if (call.tone === 'ok') {
+        const dur = call.duration
+        const durStr = dur >= 60 ? `${Math.floor(dur / 60)}m ${dur % 60}s` : dur ? `${dur}s` : ''
+        return call.title + (durStr ? ` · ${durStr}` : '')
       }
-      return prefix + (isVideo ? 'Video call' : 'Voice call')
+      return call.hint ? `${call.title} · ${call.detail}` : call.title
     }
 
     if (msg.media_type === 'image' || (msg.media_url && msg.media_type === 'image')) {
