@@ -75,7 +75,15 @@ export function startRingtone() {
   })
 }
 
+function closeCallNotifications() {
+  navigator.serviceWorker?.getRegistration()
+    .then((reg) => reg?.getNotifications({ tag: 'incoming-call' }))
+    .then((list) => list?.forEach((n) => n.close()))
+    .catch(() => {})
+}
+
 export function stopRingtone() {
+  if (stopRingFn) closeCallNotifications()
   stopRingFn?.()
   stopRingFn = null
 }

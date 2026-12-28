@@ -357,36 +357,16 @@ const [installPrompt, setInstallPrompt] = useState(null)
           detail: { callId, fromUser, chatId, callType, callerName }
         }))
       },
-      onAnswer: async (fromUser, callId, chatId) => {
-        try {
-          if (await isBlockedBetween(session.user.id, fromUser)) {
-            stopRingtone()
-            return
-          }
-        } catch (error) {
-          stopRingtone()
-          console.error('[push] could not check answered caller block:', error)
-          return
-        }
+      onAnswer: (fromUser, callId, chatId, callType, callerName) => {
         stopRingtone()
-        // If GlobalCallListener is already answering this call in-app, don't
-        // steal it with a hard navigation (which would wipe its in-memory
-        // call-stack claim mid-answer).
-        const globalActive = sessionStorage.getItem('__globalCallActive')
-        if (globalActive && String(globalActive) === String(callId)) {
-          window.dispatchEvent(new CustomEvent('sw-answer-call', { detail: { callId } }))
-          return
-        }
-        // chatId is "callerId" or "callerId/listingId" (never the callee's self-chat)
-        const cleaned = chatId
-          ? String(chatId).replace(/^\/chat\//, '').replace(/^\//, '')
-          : ''
-        const url = cleaned
-          ? `/chat/${cleaned}`
-          : (fromUser ? `/chat/${fromUser}` : '/chats')
-        window.location.href = url
+        window.dispatchEvent(new CustomEvent('sw-answer-call', {
+          detail: { fromUser, callId, chatId, callType, callerName },
+        }))
       },
-      onDecline: () => { stopRingtone() },
+      onDecline: (fromUser, callId) => {
+        stopRingtone()
+        window.dispatchEvent(new CustomEvent('sw-decline-call', { detail: { fromUser, callId } }))
+      },
     })
   }
 

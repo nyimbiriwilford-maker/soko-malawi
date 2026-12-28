@@ -6,17 +6,10 @@ import { ensureIceServers, setOutgoingVideo } from '../lib/webrtc'
 import { chatPathFromCallIds } from '../utils/callNotifications'
 import { isBlockedBetween } from '../lib/userBlocks'
 import {
-  CallShell,
-  CallAvatar,
-  CallTitle,
-  CallSubtitle,
-  CallTypeBadge,
-  CallControlBtn,
-  CallIcon,
   InCallStage,
+  IncomingCallPopup,
   VideoRequestPrompt,
   InCallControls,
-  CALL_KEYFRAMES,
 } from './call/CallUI'
 import { playEnded } from '../lib/callSounds'
 
@@ -182,14 +175,66 @@ export default function GlobalCallListener() {
     return () => window.removeEventListener('sw-incoming-call', listener)
   }, [])
 
-  useEffect(() => {
-    const listener = (event) => {
-      const callId = event.detail?.callId
-      if (!callId || String(incomingRef.current?.callId) !== String(callId)) return
+  // Answer or decline tapped on the system notification
+  const notificationRef = useRef({})
+  notificationRef.current = {
+    async answer(info) {
+      const { callId, fromUser } = info
+      if (!callId || !fromUser || callStateRef.current === 'in-call') return
+      if (notificationRef.current.lastCallId === callId) return
+      notificationRef.current.lastCallId = callId
+      if (String(incomingRef.current?.callId) !== String(callId) || !incomingRef.current?.offer) {
+        if (await ignoreBlockedCaller(fromUser, 'notification answer')) return
+        answerCommittedRef.current = true
+        const offer = await fetchCallOffer(callId)
+        if (!offer) {
+          answerCommittedRef.current = false
+          stopRing()
+          showCallError('This call has ended')
+          return
+        }
+        const src = { ...info, offer }
+        swPendingRef.current = null
+        callerNameRef.current = info.callerName || fromUser
+        incomingRef.current = src
+        setIncoming(src)
+      }
       incomingActionsRef.current?.answer?.()
+    },
+    decline({ callId, fromUser }) {
+      if (callId && String(incomingRef.current?.callId) === String(callId)) {
+        incomingActionsRef.current?.decline?.()
+      } else if (callId && fromUser) {
+        sendSignal(fromUser, 'decline', { callId })
+      }
+    },
+  }
+
+  useEffect(() => {
+    const onAnswer = (e) => notificationRef.current.answer(e.detail || {})
+    const onDecline = (e) => notificationRef.current.decline(e.detail || {})
+    window.addEventListener('sw-answer-call', onAnswer)
+    window.addEventListener('sw-decline-call', onDecline)
+
+    // The app was closed: the notification opened it with these details
+    const url = new URL(window.location.href)
+    const callId = url.searchParams.get('answer')
+    if (callId) {
+      const info = {
+        callId,
+        fromUser: url.searchParams.get('from'),
+        callType: url.searchParams.get('type') || 'voice',
+        callerName: url.searchParams.get('name'),
+      }
+      ;['answer', 'from', 'type', 'name'].forEach((k) => url.searchParams.delete(k))
+      window.history.replaceState(window.history.state, '', url)
+      notificationRef.current.answer(info)
     }
-    window.addEventListener('sw-answer-call', listener)
-    return () => window.removeEventListener('sw-answer-call', listener)
+
+    return () => {
+      window.removeEventListener('sw-answer-call', onAnswer)
+      window.removeEventListener('sw-decline-call', onDecline)
+    }
   }, [])
 
   // Listen for realtime ring signal
@@ -1360,57 +1405,19 @@ async function handleSwitchCamera() {
 
   if (!incoming || callUiMode === 'hidden') return callErrorToast
 
-  const initial = (incoming.callerName || incoming.fromUser)?.[0]?.toUpperCase() || '?'
   const name = incoming.callerName || 'Incoming call'
   const video = incoming.callType === 'video'
 
   return (
     <>
-      <CallShell zIndex={9000}>
-      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 4 }}>
-        <CallTypeBadge isVideo={video} />
-      </div>
-      <CallAvatar url={peerAvatar} initial={initial} size={108} pulse />
-      <CallTitle>{name}</CallTitle>
-      <CallSubtitle>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
-          {connecting ? (
-            <>
-              <CallIcon name="loader" size={16} color="rgba(255,255,255,0.55)" />
-              Connecting…
-            </>
-          ) : (
-            <>
-              <CallIcon name="phoneIncoming" size={16} color="rgba(255,255,255,0.55)" />
-              {video ? 'Incoming video call' : 'Incoming voice call'}
-            </>
-          )}
-        </span>
-      </CallSubtitle>
-      <div style={{
-        marginTop: 44,
-        display: 'flex',
-        gap: 48,
-        justifyContent: 'center',
-        alignItems: 'flex-end',
-      }}>
-        <CallControlBtn caption="Decline" label="Decline" variant="danger" size={64} onClick={handleDecline} ariaLabel="Decline call">
-          <CallIcon name="phoneOff" size={24} color="#fff" />
-        </CallControlBtn>
-        <CallControlBtn
-          label={connecting ? 'Wait…' : 'Answer'}
-          caption={connecting ? 'Wait…' : 'Answer'}
-          variant="successPulse"
-          size={72}
-          onClick={handleAnswer}
-          disabled={connecting}
-          ariaLabel="Answer call"
-        >
-          <CallIcon name={video ? 'video' : 'phone'} size={28} color="#fff" />
-        </CallControlBtn>
-      </div>
-      <style>{CALL_KEYFRAMES}</style>
-      </CallShell>
+      <IncomingCallPopup
+        name={name}
+        avatarUrl={peerAvatar}
+        isVideo={video}
+        connecting={connecting}
+        onAnswer={handleAnswer}
+        onDecline={handleDecline}
+      />
       {callErrorToast}
     </>
   )

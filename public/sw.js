@@ -151,15 +151,14 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', event => {
   const data = event.data?.json() || {}
   const options = {
-    body: `${data.callerName} is calling you`,
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    body: `Incoming ${data.callType === 'video' ? 'video' : 'voice'} call`,
+    icon: data.callerAvatar || '/icons/icon-192.png',
     tag: 'incoming-call',
     renotify: true,
     requireInteraction: true,
     vibrate: [500, 200, 500, 200, 500, 200, 500, 200, 500, 200, 500],
-    data: { callId: data.callId, fromUser: data.fromUser, callType: data.callType, chatId: data.chatId },
-    actions: [{ action: 'answer', title: '✅ Answer' }, { action: 'decline', title: '❌ Decline' }]
+    data: { callId: data.callId, fromUser: data.fromUser, callType: data.callType, chatId: data.chatId, callerName: data.callerName },
+    actions: [{ action: 'answer', title: 'Answer' }, { action: 'decline', title: 'Decline' }]
   }
   event.waitUntil(
     Promise.all([
@@ -170,7 +169,7 @@ self.addEventListener('push', event => {
           options.silent = true
         }
         clientList.forEach(client => client.postMessage({ type: 'INCOMING_CALL', ...data }))
-        return self.registration.showNotification(`📞 Incoming ${data.callType || 'Video'} Call from ${data.callerName}`, options)
+        return self.registration.showNotification(data.callerName || 'SokoMW call', options)
       })
     ])
   )
@@ -178,7 +177,7 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close()
-  const { callId, fromUser, chatId } = event.notification.data
+  const { callId, fromUser, chatId, callType, callerName } = event.notification.data
   if (event.action === 'decline') {
     event.waitUntil(
       self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
@@ -193,11 +192,15 @@ self.addEventListener('notificationclick', event => {
       for (const client of clientList) {
         if ('focus' in client) {
           client.focus()
-          client.postMessage({ type: 'ANSWER_CALL', callId, fromUser, chatId })
+          if (event.action !== 'answer') return
+          client.postMessage({ type: 'ANSWER_CALL', callId, fromUser, chatId, callType, callerName })
           return
         }
       }
-      return self.clients.openWindow(url)
+      // Only the Answer button answers; tapping the notification just opens the chat
+      if (event.action !== 'answer') return self.clients.openWindow(url)
+      const query = new URLSearchParams({ answer: callId, from: fromUser, type: callType || 'voice', name: callerName || '' })
+      return self.clients.openWindow(`${url}${url.includes('?') ? '&' : '?'}${query}`)
     })
   )
 })

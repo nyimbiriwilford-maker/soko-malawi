@@ -63,7 +63,7 @@ export async function listenForServiceWorkerMessages(handlers) {
       handlers.onIncomingCall({ callId, fromUser, chatId, callType, callerName })
     }
     if (type === 'ANSWER_CALL' && handlers.onAnswer) {
-      handlers.onAnswer(fromUser, callId, chatId)
+      handlers.onAnswer(fromUser, callId, chatId, callType, callerName)
     }
     if (type === 'DECLINE_CALL' && handlers.onDecline) {
       handlers.onDecline(fromUser, callId)

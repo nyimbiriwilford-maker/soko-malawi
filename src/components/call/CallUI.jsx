@@ -466,6 +466,71 @@ export function OutgoingCallStage({ isVideo, name, avatarUrl, avatarInitial, rin
   )
 }
 
+/** Incoming call: full screen on phones, a card in the corner on computers. */
+export function IncomingCallPopup({ name, avatarUrl, isVideo, connecting, onAnswer, onDecline }) {
+  const AnswerIcon = isVideo ? Video : Phone
+  return (
+    <div className="icp" role="alertdialog" aria-label={`Incoming call from ${name}`}>
+      <div className="icp-card">
+        {avatarUrl && <img className="icp-backdrop" src={avatarUrl} alt="" aria-hidden />}
+        <div className="icp-person">
+          <CallAvatar url={avatarUrl} initial={name?.[0]} size={112} pulse />
+          <div className="icp-text">
+            <div className="icp-name">{name}</div>
+            <div className="icp-type">
+              <AnswerIcon size={15} aria-hidden />
+              {connecting ? 'Connecting…' : `Incoming ${isVideo ? 'video' : 'voice'} call`}
+            </div>
+          </div>
+        </div>
+        <div className="icp-actions">
+          <button type="button" className="icp-btn icp-decline" onClick={() => { playEnded(); onDecline() }}>
+            <span><PhoneOff size={26} aria-hidden /></span>
+            Decline
+          </button>
+          <button type="button" className="icp-btn icp-answer" disabled={connecting} onClick={() => { playTap(); onAnswer() }}>
+            <span>{connecting ? <Loader2 size={26} className="call-spin" aria-hidden /> : <AnswerIcon size={26} aria-hidden />}</span>
+            Answer
+          </button>
+        </div>
+      </div>
+      <style>{CALL_KEYFRAMES + INCOMING_STYLES}</style>
+    </div>
+  )
+}
+
+const INCOMING_STYLES = `
+  .icp { position: fixed; inset: 0; z-index: 10000; color: #fff; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  .icp-card { position: relative; overflow: hidden; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: #0B0E14; padding: max(72px, env(safe-area-inset-top)) 24px max(48px, env(safe-area-inset-bottom)); }
+  .icp-backdrop { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; filter: blur(40px); opacity: 0.3; }
+  .icp-person, .icp-actions { position: relative; }
+  .icp-person { display: flex; flex-direction: column; align-items: center; gap: 24px; text-align: center; max-width: 100%; }
+  .icp-name { font-size: 28px; font-weight: 700; overflow-wrap: anywhere; }
+  .icp-type { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; font-size: 15px; color: rgba(255,255,255,0.72); }
+  .icp-actions { display: flex; justify-content: space-between; width: 100%; max-width: 280px; }
+  .icp-btn { display: flex; flex-direction: column; align-items: center; gap: 10px; background: none; border: none; padding: 0; color: #fff; font: 600 13px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .icp-btn span { display: flex; align-items: center; justify-content: center; width: 70px; height: 70px; border-radius: 50%; transition: transform 0.12s ease; }
+  .icp-btn:active span { transform: scale(0.92); }
+  .icp-btn:disabled { cursor: default; }
+  .icp-decline span { background: #EF4444; }
+  .icp-answer span { background: ${CALL_GREEN}; }
+  @media (min-width: 768px) {
+    .icp { inset: 16px 16px auto auto; width: 360px; }
+    .icp-card { height: auto; padding: 18px; gap: 18px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 20px 60px rgba(0,0,0,0.45); }
+    .icp-person { flex-direction: row; align-self: stretch; gap: 14px; text-align: left; }
+    .icp-person > :first-child { zoom: 0.5; margin: 0; }
+    .icp-text { min-width: 0; }
+    .icp-name { font-size: 17px; }
+    .icp-type { justify-content: flex-start; margin-top: 4px; font-size: 13px; }
+    .icp-actions { max-width: none; gap: 12px; }
+    .icp-btn { flex: 1; flex-direction: row; justify-content: center; gap: 8px; height: 44px; border-radius: 12px; font-size: 14px; }
+    .icp-btn span { width: auto; height: auto; background: none; }
+    .icp-btn span svg { width: 18px; height: 18px; }
+    .icp-decline { background: #EF4444; }
+    .icp-answer { background: ${CALL_GREEN}; }
+  }
+`
+
 /** Keep object/callback refs stable across parent re-renders (duration ticks). */
 function useStableMediaRef(videoRef) {
   const holder = useRef(videoRef)
@@ -528,6 +593,7 @@ export function InCallStage({
   }, [uiVisible])
 
   const handleInteraction = useCallback(() => {
+    containerRef.current?.querySelectorAll('video').forEach((v) => { if (v.paused) v.play().catch(() => {}) })
     showUI()
   }, [showUI])
 
