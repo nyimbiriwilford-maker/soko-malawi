@@ -454,7 +454,7 @@ export default function PublicProfile() {
 
           {/* Vouches — social proof designed to raise buyer confidence */}
           <div className="pp-trust-panel-block">
-            <p className="pp-trust-panel-label">Who stands behind this seller</p>
+            <p className="pp-trust-panel-label">Who stands behind this member</p>
             <div className="pp-vouch-embed">
               <VouchSection
                 targetUserId={id}

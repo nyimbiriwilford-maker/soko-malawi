@@ -104,12 +104,12 @@ export default function VouchSection({ targetUserId, viewerUserId, embedded = fa
   const socialLine = count === 0
     ? null
     : count === 1 && leadNames[0]
-      ? `${leadNames[0]} trusts this seller`
+      ? `${leadNames[0]} trusts this member`
       : count === 2 && leadNames.length === 2
-        ? `${leadNames[0]} and ${leadNames[1]} trust this seller`
+        ? `${leadNames[0]} and ${leadNames[1]} trust this member`
         : leadNames[0]
-          ? `${leadNames[0]} and ${count - 1} others trust this seller`
-          : `${count} people trust this seller`
+          ? `${leadNames[0]} and ${count - 1} others trust this member`
+          : `${count} people trust this member`
 
   const shell = {
     margin: embedded ? 0 : '0 14px 16px',
@@ -266,7 +266,7 @@ export default function VouchSection({ targetUserId, viewerUserId, embedded = fa
                         borderRadius: 999,
                         padding: '2px 8px',
                       }}>
-                        Stands behind this seller
+                        Stands behind this member
                       </span>
                     </div>
                     <p style={{
@@ -276,7 +276,7 @@ export default function VouchSection({ targetUserId, viewerUserId, embedded = fa
                       lineHeight: 1.45,
                       fontWeight: 500,
                     }}>
-                      “I trust this seller on SokoMw.”
+                      “I trust this member on SokoMw.”
                     </p>
                     <div style={{
                       marginTop: 6,
@@ -381,7 +381,7 @@ export default function VouchSection({ targetUserId, viewerUserId, embedded = fa
                 ? 'Working…'
                 : alreadyVouched
                   ? 'Withdraw your vouch'
-                  : 'Vouch for this seller'}
+                  : 'Vouch for this member'}
             </button>
           ) : (
             <div style={{
@@ -397,7 +397,7 @@ export default function VouchSection({ targetUserId, viewerUserId, embedded = fa
             }}>
               <strong style={{ color: '#111827', fontWeight: 700 }}>Want to vouch?</strong>
               {' '}
-              Complete a confirmed deal with this seller first. That keeps vouches meaningful and protects buyers.
+              Complete a confirmed deal with this member first. That keeps vouches meaningful and protects buyers.
             </div>
           )}
           {feedback && (
