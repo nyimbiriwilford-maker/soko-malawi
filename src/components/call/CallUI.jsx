@@ -19,12 +19,10 @@ import {
   Circle,
   Minimize2,
 } from 'lucide-react'
-import CallDataMeter from '../CallDataMeter'
 
 export const CALL_GREEN = '#0F9D58'
 export const CALL_GREEN_SOFT = '#22a05e'
 export const CALL_RED = '#ef4444'
-export const CALL_AMBER = '#F9AB00'
 
 export function CallIcon({ name, size = 22, color = 'currentColor', strokeWidth = 2.2 }) {
   const props = { size, strokeWidth, color, 'aria-hidden': true }
@@ -395,257 +393,6 @@ function useStableMediaRef(videoRef) {
   }, [])
 }
 
-const BUDGET_TOASTS = {
-  low: {
-    text: 'Running low on data',
-    bg: 'rgba(15, 157, 88, 0.16)',
-    border: 'rgba(15, 157, 88, 0.5)',
-    color: '#a7f3d0',
-  },
-  quality: {
-    text: 'Video quality reduced to save data',
-    bg: 'rgba(59, 130, 246, 0.18)',
-    border: 'rgba(59, 130, 246, 0.5)',
-    color: '#bfdbfe',
-  },
-}
-
-/** Subtle in-call toast — slides in from the top, auto-dismisses. Premium refined */
-export function BudgetToast({ level, style }) {
-  const toast = BUDGET_TOASTS[level] || BUDGET_TOASTS.low
-  const [dismissed, setDismissed] = useState(false)
-
-  useEffect(() => {
-    const t = setTimeout(() => setDismissed(true), 4500)
-    return () => clearTimeout(t)
-  }, [level])
-
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      style={{
-        position: 'fixed',
-        top: 20,
-        left: 0,
-        right: 0,
-        zIndex: 3100,
-        display: 'flex',
-        justifyContent: 'center',
-        padding: '0 20px',
-        pointerEvents: 'none',
-        ...(style || {}),
-      }}
-    >
-      <div
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 9,
-          background: toast.bg,
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
-          border: `1px solid ${toast.border}`,
-          borderRadius: 999,
-          padding: '11px 20px',
-          color: toast.color,
-          fontSize: 14,
-          fontWeight: 700,
-          letterSpacing: '-0.01em',
-          boxShadow: '0 10px 32px rgba(0,0,0,0.45)',
-          opacity: dismissed ? 0 : 1,
-          transform: dismissed ? 'translateY(-16px)' : 'translateY(0)',
-          transition: 'opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1), transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
-          animation: dismissed ? 'none' : 'budgetToastDropIn 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
-          maxWidth: '100%',
-          textAlign: 'center',
-        }}
-      >
-        {toast.text}
-      </div>
-    </div>
-  )
-}
-
-const extendBtnStyle = {
-  flex: 1,
-  minHeight: 52,
-  background: 'rgba(15, 157, 88, 0.16)',
-  border: '1.5px solid rgba(15, 157, 88, 0.5)',
-  borderRadius: 999,
-  padding: '13px 0',
-  color: '#a7f3d0',
-  fontSize: 16,
-  fontWeight: 800,
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-  transition: 'transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, border-color 0.2s ease',
-  letterSpacing: '-0.01em',
-}
-
-/** Bottom-sheet style panel shown at 90%: quick budget extensions — premium polished */
-export function BudgetExtendPanel({ onExtend }) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      style={{
-        position: 'fixed',
-        left: 0,
-        right: 0,
-        bottom: 'calc(150px + env(safe-area-inset-bottom, 0px))',
-        zIndex: 3100,
-        display: 'flex',
-        justifyContent: 'center',
-        padding: '0 20px',
-      }}
-    >
-      <div
-        style={{
-          width: 'min(440px, 100%)',
-          boxSizing: 'border-box',
-          background: 'rgba(11,14,20,0.96)',
-          border: '1px solid rgba(255,255,255,0.12)',
-          borderRadius: 22,
-          padding: '16px 22px 20px',
-          boxShadow: '0 24px 72px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04) inset',
-          backdropFilter: 'blur(28px)',
-          WebkitBackdropFilter: 'blur(28px)',
-          textAlign: 'center',
-          animation: 'budgetExtendUp 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
-        }}
-      >
-        <span
-          aria-hidden
-          style={{
-            display: 'block',
-            width: 44,
-            height: 5,
-            borderRadius: 2.5,
-            background: 'rgba(255, 255, 255, 0.16)',
-            margin: '0 auto 16px',
-          }}
-        />
-        <div style={{ color: '#ffe08a', fontSize: 15, fontWeight: 750, marginBottom: 16, letterSpacing: '-0.01em' }}>
-          Running low on data — extend?
-        </div>
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-          {[5, 10, 20].map((mb) => (
-            <button
-              key={mb}
-              type="button"
-              className="call-btn"
-              onClick={() => onExtend(mb)}
-              aria-label={`Extend call budget by ${mb} MB`}
-              style={extendBtnStyle}
-            >
-              +{mb} MB
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/** Full-attention countdown at 98% — red pulsing edge + center countdown. Premium urgent state */
-export function BudgetCountdownToast({ seconds, onExtend }) {
-  return (
-    <div
-      role="alert"
-      aria-live="assertive"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 3200,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'rgba(5, 8, 6, 0.5)',
-        backdropFilter: 'blur(3px)',
-        WebkitBackdropFilter: 'blur(3px)',
-        pointerEvents: 'none',
-        animation: 'budgetDangerIn 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
-      }}
-    >
-      <div
-        aria-hidden
-        style={{
-          position: 'absolute',
-          inset: 12,
-          borderRadius: 28,
-          border: '3px solid rgba(239, 68, 68, 0.7)',
-          pointerEvents: 'none',
-          animation: 'budgetDangerPulse 1.5s ease-in-out infinite',
-        }}
-      />
-      <div
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          pointerEvents: 'auto',
-          textAlign: 'center',
-          padding: '0 28px',
-          maxWidth: 440,
-          boxSizing: 'border-box',
-        }}
-      >
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 750,
-            color: '#fecaca',
-            letterSpacing: '0.12em',
-            textTransform: 'uppercase',
-          }}
-        >
-          Call budget almost gone
-        </div>
-        <div
-          style={{
-            fontSize: 72,
-            fontWeight: 800,
-            color: '#fff',
-            fontVariantNumeric: 'tabular-nums',
-            lineHeight: 1,
-            margin: '8px 0 4px',
-            letterSpacing: '-0.04em',
-          }}
-        >
-          {seconds}
-        </div>
-        <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.8)', fontWeight: 650, marginBottom: 24 }}>
-          seconds before the call ends
-        </div>
-        <button
-          type="button"
-          className="call-btn"
-          onClick={onExtend}
-          aria-label="Extend call budget by 10 MB"
-          style={{
-            minHeight: 54,
-            background: CALL_GREEN,
-            border: 'none',
-            borderRadius: 999,
-            padding: '14px 36px',
-            color: '#fff',
-            fontSize: 16,
-            fontWeight: 800,
-            cursor: 'pointer',
-            fontFamily: 'inherit',
-            boxShadow: '0 12px 36px rgba(15,157,88,0.6)',
-            transition: 'transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease',
-            letterSpacing: '-0.01em',
-          }}
-        >
-          Extend +10 MB
-        </button>
-      </div>
-    </div>
-  )
-}
-
 /** Fullscreen in-call chrome (shared layout) */
 export function InCallStage({
   isVideo,
@@ -657,9 +404,6 @@ export function InCallStage({
   localVideoRef,
   warning,
   controls,
-  bytesUsed,
-  budgetMb,
-  measuredRate,
   zIndex = 3000,
 }) {
   // Stable callback refs — inline parent callbacks remount media every second
@@ -687,17 +431,6 @@ export function InCallStage({
   const handleInteraction = useCallback(() => {
     showUI()
   }, [showUI])
-
-  // Keep UI visible during budget warnings or low budget
-  useEffect(() => {
-    if (budgetMb > 0 && bytesUsed !== undefined) {
-      const ratio = bytesUsed / (budgetMb * 1024 * 1024)
-      if (ratio >= 0.75) {
-        setUiVisible(true)
-        if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
-      }
-    }
-  }, [bytesUsed, budgetMb])
 
   return (
     <div
@@ -874,31 +607,6 @@ export function InCallStage({
         <CallStatusPill live>{durationLabel}</CallStatusPill>
       </div>
 
-      {/* Data budget — compact chip, top-right below the self-view PiP */}
-      {bytesUsed !== undefined && budgetMb > 0 && (
-        <div style={{
-          position: 'absolute',
-          top: isVideo
-            ? 'max(200px, calc(env(safe-area-inset-top, 0px) + 200px))'
-            : 'max(20px, calc(env(safe-area-inset-top, 0px) + 20px))',
-          right: 16,
-          display: 'flex',
-          justifyContent: 'flex-end',
-          zIndex: 3,
-          opacity: uiVisible ? 1 : 0,
-          transition: 'opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
-          transform: uiVisible ? 'translateY(0)' : 'translateY(-12px)',
-          pointerEvents: uiVisible ? 'auto' : 'none',
-        }}>
-          <CallDataMeter
-            bytesUsed={bytesUsed}
-            budgetMb={budgetMb}
-            callType={isVideo ? 'video' : 'voice'}
-            measuredRate={measuredRate}
-          />
-        </div>
-      )}
-
       {/* Controls — premium bottom bar with safe area */}
       <div style={{
         position: 'absolute',
@@ -919,148 +627,6 @@ export function InCallStage({
       </div>
       <style>{CALL_KEYFRAMES}</style>
     </div>
-  )
-}
-
-const MB = 1024 * 1024
-
-function formatDataMb(mb) {
-  if (!Number.isFinite(mb) || mb <= 0) return '0 MB'
-  if (mb < 0.1) return '0.1 MB'
-  if (mb >= 100) return `${Math.round(mb)} MB`
-  return `${mb.toFixed(1)} MB`
-}
-
-function friendlyDuration(seconds) {
-  const s = Math.max(0, Math.round(Number(seconds) || 0))
-  const m = Math.floor(s / 60)
-  const r = s % 60
-  if (m === 0) return `${r} sec`
-  return r > 0 ? `${m} min ${r} sec` : `${m} min`
-}
-
-const summaryRowStyle = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 12,
-}
-
-const summaryLabelStyle = {
-  fontSize: 13,
-  fontWeight: 600,
-  color: 'rgba(255,255,255,0.55)',
-}
-
-const summaryValueStyle = {
-  fontSize: 15,
-  fontWeight: 800,
-  color: '#fff',
-  fontVariantNumeric: 'tabular-nums',
-}
-
-/** Full-screen Call Summary shown after a budgeted call ends. */
-export function CallSummaryScreen({ summary, onDone }) {
-  const [canDone, setCanDone] = useState(false)
-  const [lockSecs, setLockSecs] = useState(3)
-
-  useEffect(() => {
-    const done = setTimeout(() => setCanDone(true), 3000)
-    const ticker = setInterval(() => setLockSecs((s) => Math.max(0, s - 1)), 1000)
-    return () => {
-      clearTimeout(done)
-      clearInterval(ticker)
-    }
-  }, [])
-
-  const {
-    duration = 0,
-    bytesUsed = 0,
-    budgetMb = null,
-    wasExtended = false,
-  } = summary || {}
-  const usedMb = Number.isFinite(bytesUsed) && bytesUsed > 0 ? bytesUsed / MB : 0
-  const hasBudget = Number.isFinite(budgetMb) && budgetMb > 0
-  const remainingMb = hasBudget ? Math.max(0, budgetMb - usedMb) : 0
-
-  // Summary is only captured for budgeted calls; stay defensive anyway
-  if (!hasBudget) return null
-
-  return (
-    <CallShell zIndex={3000}>
-      <div style={{ animation: 'budgetModalIn 0.3s ease' }}>
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 4 }}>
-          <div style={{
-            width: 88,
-            height: 88,
-            borderRadius: '50%',
-            background: 'rgba(239,68,68,0.14)',
-            border: '1px solid rgba(239,68,68,0.4)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 12px 36px rgba(0,0,0,0.45)',
-          }}>
-            <CallIcon name="phoneOff" size={36} color={CALL_RED} />
-          </div>
-        </div>
-        <CallTitle>Call ended</CallTitle>
-        <CallSubtitle>Call lasted {friendlyDuration(duration)}</CallSubtitle>
-
-        <div style={{
-          background: 'rgba(255,255,255,0.06)',
-          border: '1px solid rgba(255,255,255,0.12)',
-          borderRadius: 16,
-          padding: '14px 18px',
-          margin: '20px 0 18px',
-          textAlign: 'left',
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
-        }}>
-          <div style={summaryRowStyle}>
-            <span style={summaryLabelStyle}>Budget used</span>
-            <span style={summaryValueStyle}>{formatDataMb(usedMb)} of {formatDataMb(budgetMb)} used</span>
-          </div>
-          <div style={{ ...summaryRowStyle, marginTop: 12 }}>
-            <span style={summaryLabelStyle}>Remaining</span>
-            <span style={summaryValueStyle}>{formatDataMb(remainingMb)} remaining</span>
-          </div>
-          {wasExtended && (
-            <div style={{ ...summaryRowStyle, marginTop: 12 }}>
-              <span style={summaryLabelStyle}>Budget extended once during this call</span>
-            </div>
-          )}
-        </div>
-
-        <button
-          type="button"
-          className="call-btn"
-          onClick={onDone}
-          disabled={!canDone}
-          style={{
-            width: '100%',
-            border: 'none',
-            borderRadius: 14,
-            padding: '15px 0',
-            fontSize: 16,
-            fontWeight: 800,
-            fontFamily: 'inherit',
-            cursor: canDone ? 'pointer' : 'not-allowed',
-            background: canDone ? CALL_GREEN : 'rgba(255,255,255,0.14)',
-            color: '#fff',
-            opacity: canDone ? 1 : 0.7,
-            transition: 'background 0.2s ease, opacity 0.2s ease, transform 0.15s ease',
-          }}
-        >
-          Done
-        </button>
-        {!canDone && (
-          <p style={{ margin: '10px 0 0', fontSize: 12, color: 'rgba(255,255,255,0.45)', fontWeight: 600 }}>
-            Done unlocks in {lockSecs}s
-          </p>
-        )}
-      </div>
-    </CallShell>
   )
 }
 
@@ -1088,30 +654,6 @@ export const CALL_KEYFRAMES = `
   }
   @keyframes callSpin {
     to { transform: rotate(360deg); }
-  }
-  @keyframes budgetToastIn {
-    from { opacity: 0; transform: translateY(12px) scale(0.96); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-  }
-  @keyframes budgetToastDropIn {
-    from { opacity: 0; transform: translateY(-18px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-  @keyframes budgetExtendUp {
-    from { opacity: 0; transform: translateY(28px) scale(0.97); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-  }
-  @keyframes budgetDangerIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-  @keyframes budgetDangerPulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
-    50% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); }
-  }
-  @keyframes budgetModalIn {
-    from { opacity: 0; transform: translateY(16px) scale(0.96); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
   }
   .call-spin { animation: callSpin 0.8s linear infinite; }
   .call-ctrl:hover:not(:disabled) {
