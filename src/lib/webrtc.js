@@ -54,6 +54,35 @@ function requestTurnServers() {
   return request
 }
 
+// Sized for a phone screen, to save the caller's data bundle and relay allowance
+export const VIDEO_CONSTRAINTS = {
+  width: { ideal: 640 },
+  height: { ideal: 360 },
+  frameRate: { ideal: 24, max: 24 },
+}
+const VIDEO_MAX_BITRATE = 500_000
+
+async function capVideoSenders(pc) {
+  for (const sender of pc.getSenders()) {
+    if (sender.track && sender.track.kind !== 'video') continue
+    const params = sender.getParameters()
+    if (!params.encodings?.length || params.encodings[0].maxBitrate === VIDEO_MAX_BITRATE) continue
+    params.encodings[0].maxBitrate = VIDEO_MAX_BITRATE
+    try {
+      await sender.setParameters(params)
+    } catch (error) {
+      console.warn('[video] could not limit bitrate:', error?.message || error)
+    }
+  }
+}
+
+/** Keep outgoing video within the limit, including after a switch from voice. */
+export function limitVideo(pc) {
+  const apply = () => { if (pc.signalingState === 'stable') void capVideoSenders(pc) }
+  pc.addEventListener('signalingstatechange', apply)
+  pc.addEventListener('connectionstatechange', apply)
+}
+
 export async function ensureIceServers() {
   if (Date.now() >= turnCacheExpiresAt) {
     const request = requestTurnServers()

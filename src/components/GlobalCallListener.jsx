@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useCall } from '../context/CallContext'
-import { ensureIceServers, setOutgoingVideo } from '../lib/webrtc'
+import { limitVideo, VIDEO_CONSTRAINTS, ensureIceServers, setOutgoingVideo } from '../lib/webrtc'
 import { chatPathFromCallIds } from '../utils/callNotifications'
 import { isBlockedBetween } from '../lib/userBlocks'
 import {
@@ -691,7 +691,7 @@ export default function GlobalCallListener() {
     sessionStorage.removeItem('__pendingCall')
     sessionStorage.removeItem('__pendingCallId')
 
-    const constraints = { audio: true, video: type === 'video' }
+    const constraints = { audio: true, video: type === 'video' ? VIDEO_CONSTRAINTS : false }
     let gUMError = null
     let stream = await navigator.mediaDevices
       .getUserMedia(constraints)
@@ -771,6 +771,7 @@ export default function GlobalCallListener() {
     }
     const pc = new RTCPeerConnection(iceServers)
     pcRef.current = pc
+    limitVideo(pc)
 
     pc.ontrack = (e) => {
       remoteStreamRef.current = e.streams[0]
@@ -941,7 +942,7 @@ async function handleSwitchCamera() {
       currentTrack?.stop()
       localStreamRef.current.removeTrack(currentTrack)
       await new Promise(r => setTimeout(r, 200))
-      const newStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: { exact: nextDevice.deviceId } } })
+      const newStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...VIDEO_CONSTRAINTS, deviceId: { exact: nextDevice.deviceId } } })
       const newTrack = newStream.getVideoTracks()[0]
       if (!newTrack) return
       const sender = pcRef.current.getSenders().find(s => s.track?.kind === 'video')
@@ -1065,7 +1066,7 @@ async function handleSwitchCamera() {
       if (goingVideo) {
         let videoTrack = null
         try {
-          const vid = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+          const vid = await navigator.mediaDevices.getUserMedia({ video: VIDEO_CONSTRAINTS, audio: false })
           videoTrack = vid.getVideoTracks()[0]
         } catch (err) {
           console.error('[switchToVideo] camera error:', err?.name, err?.message)
@@ -1125,7 +1126,7 @@ async function handleSwitchCamera() {
         // Peer wants video — best-effort enable our own camera too
         let track = null
         try {
-          const vid = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+          const vid = await navigator.mediaDevices.getUserMedia({ video: VIDEO_CONSTRAINTS, audio: false })
           track = vid.getVideoTracks()[0]
         } catch (err) {
           console.error('[switchToVideo] peer-requested camera error:', err?.name, err?.message)
