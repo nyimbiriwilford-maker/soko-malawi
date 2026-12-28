@@ -18,6 +18,7 @@ import {
   Loader2,
   Circle,
   Minimize2,
+  MoreHorizontal,
 } from 'lucide-react'
 
 export const CALL_GREEN = '#0F9D58'
@@ -323,7 +324,7 @@ export function InCallControls({
         >
           <CallIcon name={isMuted ? 'micOff' : 'mic'} size={iconSize} color="#fff" strokeWidth={2.2} />
         </CallControlBtn>
-        <span style={{ fontSize: 10, color: '#fff' }}>Mute</span>
+        <span style={{ fontSize: 12, fontWeight: 600, color: '#fff' }}>Mute</span>
       </div>
 
       {isVideo && (
@@ -337,7 +338,7 @@ export function InCallControls({
           >
             <CallIcon name={isCamOff ? 'videoOff' : 'video'} size={iconSize} color="#fff" strokeWidth={2.2} />
           </CallControlBtn>
-          <span style={{ fontSize: 10, color: '#fff' }}>Camera</span>
+          <span style={{ fontSize: 12, fontWeight: 600, color: '#fff' }}>Camera</span>
         </div>
       )}
 
@@ -353,7 +354,7 @@ export function InCallControls({
           >
             <CallIcon name={switching ? 'loader' : isVideo ? 'phone' : 'video'} size={smallIconSize} color="#fff" strokeWidth={2.2} />
           </CallControlBtn>
-          <span style={{ fontSize: 10, color: '#fff' }}>{isVideo ? 'Voice' : 'Video'}</span>
+          <span style={{ fontSize: 12, fontWeight: 600, color: '#fff' }}>{isVideo ? 'Voice' : 'Video'}</span>
         </div>
       )}
 
@@ -361,13 +362,13 @@ export function InCallControls({
         <CallControlBtn
           label="End"
           variant="danger"
-          size={endBtnSize}
+          size={btnSize}
           onClick={onHangUp}
           ariaLabel="End call"
         >
           <CallIcon name="phoneOff" size={endIconSize} color="#fff" strokeWidth={2.5} />
         </CallControlBtn>
-        <span style={{ fontSize: 10, color: '#fff' }}>End</span>
+        <span style={{ fontSize: 12, fontWeight: 600, color: '#fff' }}>End</span>
       </div>
     </div>
   )
@@ -440,6 +441,7 @@ export function InCallStage({
 
   // Voice calls never auto-hide; video calls auto-hide after 5s
   const [uiVisible, setUiVisible] = useState(true)
+  const [moreOpen, setMoreOpen] = useState(false)
   const hideTimerRef = useRef(null)
   const containerRef = useRef(null)
 
@@ -457,6 +459,10 @@ export function InCallStage({
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
     }
   }, [showUI])
+
+  useEffect(() => {
+    if (!uiVisible) setMoreOpen(false)
+  }, [uiVisible])
 
   const handleInteraction = useCallback(() => {
     showUI()
@@ -584,23 +590,31 @@ export function InCallStage({
             </div>
           </>
         )}
-        {isVideo && name ? (
-          <div style={{
-            fontSize: 15,
-            fontWeight: 700,
-            color: '#fff',
-            textShadow: '0 2px 14px rgba(0,0,0,0.85)',
-            background: 'rgba(11,14,20,0.55)',
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
-            padding: '7px 16px',
-            borderRadius: 999,
-            border: '1px solid rgba(255,255,255,0.1)',
-          }}>
-            {name}
+        {isVideo ? (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            {name ? (
+              <div style={{
+                fontSize: 15,
+                fontWeight: 700,
+                color: '#fff',
+                textShadow: '0 2px 14px rgba(0,0,0,0.85)',
+              }}>
+                {name}
+              </div>
+            ) : null}
+            <div style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: '#fff',
+              textShadow: '0 2px 10px rgba(0,0,0,0.85)',
+              fontVariantNumeric: 'tabular-nums',
+            }}>
+              {durationLabel}
+            </div>
           </div>
-        ) : null}
-        <CallStatusPill live>{durationLabel}</CallStatusPill>
+        ) : (
+          <CallStatusPill live>{durationLabel}</CallStatusPill>
+        )}
       </div>
 
       {/* Secondary actions — top corner, away from the main buttons */}
@@ -616,14 +630,41 @@ export function InCallStage({
         transition: 'opacity 0.4s ease',
         pointerEvents: uiVisible ? 'auto' : 'none',
       }}>
-        {onMinimize && (
-          <CallControlBtn label="Minimise" variant="glass" size={44} onClick={onMinimize} ariaLabel="Minimize call and browse app">
+        <CallControlBtn
+          label="More"
+          variant="glass"
+          size={44}
+          onClick={() => setMoreOpen((v) => !v)}
+          ariaLabel="More options"
+        >
+          <MoreHorizontal size={20} color="#fff" strokeWidth={2.2} aria-hidden />
+        </CallControlBtn>
+        {moreOpen && onMinimize && (
+          <CallControlBtn
+            label="Minimise"
+            variant="glass"
+            size={44}
+            onClick={() => {
+              setMoreOpen(false)
+              onMinimize()
+            }}
+            ariaLabel="Minimize call and browse app"
+          >
             <Minimize2 size={20} color="#fff" strokeWidth={2.2} aria-hidden />
           </CallControlBtn>
         )}
-        {isVideo && onFlip && (
+        {moreOpen && isVideo && onFlip && (
           <div className="call-flip">
-            <CallControlBtn label="Flip" variant="glass" size={44} onClick={onFlip} ariaLabel="Switch camera">
+            <CallControlBtn
+              label="Flip"
+              variant="glass"
+              size={44}
+              onClick={() => {
+                setMoreOpen(false)
+                onFlip()
+              }}
+              ariaLabel="Switch camera"
+            >
               <CallIcon name="switchCamera" size={20} color="#fff" strokeWidth={2.2} />
             </CallControlBtn>
           </div>
