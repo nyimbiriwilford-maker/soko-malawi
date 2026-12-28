@@ -45,6 +45,7 @@ import {
 import OfferCard from '../components/OfferCard'
 import { supabase } from '../lib/supabase'
 import { recordOffer } from '../lib/makeOffer'
+import { canOpenChat } from '../utils/chatAccess'
 import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
 import ForwardSheet from '../components/ForwardSheet'
 import AttachPreview from '../components/AttachPreview'
@@ -746,6 +747,10 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     setMyProfile(myProf)
 
     if (!userId) return
+    const allowed = await canOpenChat(user.id, userId, contextId)
+    if (isCancelled?.()) return
+    if (!allowed) { navigate('/chats', { replace: true }); return }
+
     const { data: otherProf } = await supabase.from('profiles').select(AUTH_PROFILE_SELECT).eq('id', userId).maybeSingle()
     setOtherProfile(otherProf)
 
