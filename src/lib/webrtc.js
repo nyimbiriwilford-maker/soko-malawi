@@ -1,22 +1,82 @@
 import { supabase } from './supabase'
 
 const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }]
+const TURN_CACHE_MS = 12 * 60 * 60 * 1000
+const ICE_SERVERS_WAIT_MS = 3000
 
 // Read by new RTCPeerConnection() at call time, so updating it here is enough
 export const ICE_SERVERS = { iceServers: STUN }
 
-async function loadTurnServers() {
-  const { data, error } = await supabase.functions.invoke('smooth-service')
-  if (error || !data?.iceServers) {
-    console.warn('[TURN] not loaded:', error?.message)
-    return
+let turnCacheExpiresAt = 0
+let pendingTurnRequest = null
+let cacheGeneration = 0
+
+function filterIceServers(servers) {
+  return (Array.isArray(servers) ? servers.flat(Infinity) : [servers])
+    .filter((server) => server && typeof server === 'object')
+    .flatMap((server) => {
+      const urls = Array.isArray(server.urls) ? server.urls : [server.urls]
+      const safeUrls = urls.filter((url) => typeof url === 'string' && !url.includes(':53'))
+      if (!safeUrls.length) return []
+      return [{ ...server, urls: Array.isArray(server.urls) ? safeUrls : safeUrls[0] }]
+    })
+}
+
+function requestTurnServers() {
+  if (Date.now() < turnCacheExpiresAt) return Promise.resolve()
+  if (pendingTurnRequest) return pendingTurnRequest
+
+  const generation = cacheGeneration
+  const request = Promise.resolve().then(async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke('smooth-service')
+      if (error) throw error
+      if (generation !== cacheGeneration) return
+
+      const turnServers = filterIceServers(data?.iceServers)
+      if (turnServers.length) {
+        ICE_SERVERS.iceServers = [...STUN, ...turnServers]
+        console.log('[TURN] ready')
+      } else {
+        ICE_SERVERS.iceServers = STUN
+        console.warn('[TURN] no usable servers returned')
+      }
+      turnCacheExpiresAt = Date.now() + TURN_CACHE_MS
+    } catch (error) {
+      console.warn('[TURN] not loaded:', error?.message || error)
+    } finally {
+      if (pendingTurnRequest === request) pendingTurnRequest = null
+    }
+  })
+
+  pendingTurnRequest = request
+  return request
+}
+
+export async function ensureIceServers() {
+  if (Date.now() >= turnCacheExpiresAt) {
+    const request = requestTurnServers()
+    let timeoutId
+    await Promise.race([
+      request,
+      new Promise((resolve) => {
+        timeoutId = setTimeout(resolve, ICE_SERVERS_WAIT_MS)
+      }),
+    ])
+    clearTimeout(timeoutId)
   }
-  ICE_SERVERS.iceServers = [data.iceServers].flat()
-  console.log('[TURN] ready')
+  return ICE_SERVERS
 }
 
 supabase.auth.onAuthStateChange((_event, session) => {
-  if (session) setTimeout(loadTurnServers, 0)
+  if (_event === 'SIGNED_OUT') {
+    cacheGeneration += 1
+    turnCacheExpiresAt = 0
+    pendingTurnRequest = null
+    ICE_SERVERS.iceServers = STUN
+  } else if (session) {
+    setTimeout(() => { void requestTurnServers() }, 0)
+  }
 })
 
 export function generateCallId(userId1, userId2) {

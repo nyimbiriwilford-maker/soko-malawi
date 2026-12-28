@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useCall } from '../context/CallContext'
-import { ICE_SERVERS } from '../lib/webrtc'
+import { ensureIceServers } from '../lib/webrtc'
 import { chatPathFromCallIds } from '../utils/callNotifications'
 import { isBlockedBetween } from '../lib/userBlocks'
 import {
@@ -79,6 +79,7 @@ export default function GlobalCallListener() {
   const answerWhenReadyRef = useRef(false)
   /** User committed to answer — from tap until the call is in-call or fully torn down. */
   const answerCommittedRef = useRef(false)
+  const answeringRef = useRef(false)
   const offerRecoveryTimerRef = useRef(null)
   const offerGiveUpTimerRef = useRef(null)
   const callErrorTimerRef = useRef(null)
@@ -177,6 +178,15 @@ export default function GlobalCallListener() {
     return () => window.removeEventListener('sw-incoming-call', listener)
   }, [])
 
+  useEffect(() => {
+    const listener = (event) => {
+      const callId = event.detail?.callId
+      if (!callId || String(incomingRef.current?.callId) !== String(callId)) return
+      incomingActionsRef.current?.answer?.()
+    }
+    window.addEventListener('sw-answer-call', listener)
+    return () => window.removeEventListener('sw-answer-call', listener)
+  }, [])
 
   // Listen for realtime ring signal
   useEffect(() => {
@@ -202,6 +212,7 @@ export default function GlobalCallListener() {
           swPendingRef.current = null
           answerWhenReadyRef.current = false
           answerCommittedRef.current = false
+          answeringRef.current = false
           setConnecting(false)
           incomingRef.current = null
           setIncoming(null)
@@ -472,23 +483,24 @@ export default function GlobalCallListener() {
       console.error('[handleAnswer] ❌ No incoming call data')
       return
     }
+    if (answeringRef.current) return
 
     const src = incoming || incomingRef.current
+    const answerAttempt = {}
+    answeringRef.current = answerAttempt
 
     answerCommittedRef.current = true
 
-    if (!src?.offer) {
-      // Wait for realtime ring SDP — do not navigate with offer:null
-      answerWhenReadyRef.current = true
-      setConnecting(true)
-      stopRingtone()
-      dismissIncoming()
-      // Keep ringing / UI until offer arrives
-      armOfferRecovery(src)
-      return
-    }
-
     try {
+      if (!src?.offer) {
+        answerWhenReadyRef.current = true
+        setConnecting(true)
+        stopRingtone()
+        dismissIncoming()
+        armOfferRecovery(src)
+        return
+      }
+
       await answerWithOffer(src)
     } catch (err) {
       // The in-app answer failed after claiming the stack — tear everything
@@ -506,6 +518,8 @@ export default function GlobalCallListener() {
         callerName: src.callerName,
         chatId: src.chatId,
       }))
+    } finally {
+      if (answeringRef.current === answerAttempt) answeringRef.current = false
     }
   }
 
@@ -524,8 +538,7 @@ export default function GlobalCallListener() {
 
     stopRing()
     stopRingtone()
-    dismissIncoming()
-    setConnecting(false)
+    setConnecting(true)
     claimCallStack?.('global')
 
     const type     = src.callType || 'voice'
@@ -562,6 +575,26 @@ export default function GlobalCallListener() {
         })
     }
 
+    if (callIdRef.current !== callId) {
+      stream?.getTracks().forEach((track) => track.stop())
+      return
+    }
+
+    if (!stream && type === 'video') {
+      stream = await navigator.mediaDevices
+        .getUserMedia({ audio: true, video: false })
+        .catch((err) => {
+          gUMError = err
+          console.error('[answerWithOffer] ❌ audio-only fallback failed:', err?.name, err?.message)
+          return null
+        })
+      if (callIdRef.current !== callId) {
+        stream?.getTracks().forEach((track) => track.stop())
+        return
+      }
+      if (stream) setNotice('Camera unavailable — continuing with audio only')
+    }
+
     if (!stream) {
       console.error('[answerWithOffer] ❌ No media stream — declining call')
       alert(gUMError?.name ? `Camera/microphone error: ${gUMError.name}` : 'Microphone/camera access denied')
@@ -573,6 +606,8 @@ export default function GlobalCallListener() {
     if (localMediaStreamRef) localMediaStreamRef.current = stream
     const myId = myUserIdRef.current
 
+    dismissIncoming()
+    setConnecting(false)
     setIncoming(null)
     incomingRef.current = null
     callStateRef.current = 'in-call'
@@ -581,7 +616,12 @@ export default function GlobalCallListener() {
 
     const earlyBuffer = drainEarlyCandidates(callId) || []
 
-    const pc = new RTCPeerConnection(ICE_SERVERS)
+    const iceServers = await ensureIceServers()
+    if (callIdRef.current !== callId) {
+      stream.getTracks().forEach((track) => track.stop())
+      return
+    }
+    const pc = new RTCPeerConnection(iceServers)
     pcRef.current = pc
 
     pc.ontrack = (e) => {
@@ -623,6 +663,21 @@ export default function GlobalCallListener() {
 
     await pc.setRemoteDescription(new RTCSessionDescription(offer))
 
+    if (myId) {
+      const { data: existingCandidates, error } = await supabase
+        .from('ice_candidates')
+        .select('candidate')
+        .eq('call_id', callId)
+        .eq('to_user', myId)
+      if (error) console.error('[answerWithOffer] existing ICE candidates query failed:', error)
+      for (const row of existingCandidates || []) {
+        try {
+          const candidate = typeof row.candidate === 'string' ? JSON.parse(row.candidate) : row.candidate
+          await pc.addIceCandidate(new RTCIceCandidate(candidate))
+        } catch (_) {}
+      }
+    }
+
     stream.getTracks().forEach((t) => pc.addTrack(t, stream))
 
     for (const c of [...earlyBuffer, ...pendingICE.current]) {
@@ -641,7 +696,9 @@ export default function GlobalCallListener() {
       callId,
     })
 
-    if (type === 'video') setIsVideo(true)
+    const hasVideo = type === 'video' && stream.getVideoTracks().length > 0
+    setIsVideo(hasVideo)
+    isVideoRef.current = hasVideo
 
     durationRef.current = 0
     setDuration(0)
@@ -787,6 +844,7 @@ async function handleSwitchCamera() {
     incomingRef.current = null
     answerWhenReadyRef.current = false
     answerCommittedRef.current = false
+    answeringRef.current = false
     setIncoming(null)
     callStateRef.current = 'idle'
     setCallState('idle')
@@ -1234,7 +1292,7 @@ async function handleSwitchCamera() {
           {connecting ? (
             <>
               <CallIcon name="loader" size={16} color="rgba(255,255,255,0.55)" />
-              Connecting… waiting for call data
+              Connecting…
             </>
           ) : (
             <>

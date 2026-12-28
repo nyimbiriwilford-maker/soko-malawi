@@ -389,6 +389,7 @@ const [installPrompt, setInstallPrompt] = useState(null)
         // call-stack claim mid-answer).
         const globalActive = sessionStorage.getItem('__globalCallActive')
         if (globalActive && String(globalActive) === String(callId)) {
+          window.dispatchEvent(new CustomEvent('sw-answer-call', { detail: { callId } }))
           return
         }
         // chatId is "callerId" or "callerId/listingId" (never the callee's self-chat)

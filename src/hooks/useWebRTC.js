@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useCall } from '../context/CallContext'
-import { ICE_SERVERS } from '../lib/webrtc'
+import { ensureIceServers } from '../lib/webrtc'
 import { supabase } from '../lib/supabase'
 import { buildReceiverChatId } from '../utils/callNotifications'
 import { isBlockedBetween } from '../lib/userBlocks'
@@ -225,8 +225,9 @@ export function useWebRTC({
     }
   }
 
-  function buildPeerConnection(role) {
-    const pc = new RTCPeerConnection(ICE_SERVERS)
+  async function buildPeerConnection(role) {
+    const iceServers = await ensureIceServers()
+    const pc = new RTCPeerConnection(iceServers)
     pcRef.current = pc
 
     pc.ontrack = (e) => {
@@ -322,7 +323,7 @@ export function useWebRTC({
     callerIdRef.current = null
     setCallUiMode?.('full')
 
-    const pc = buildPeerConnection('caller')
+    const pc = await buildPeerConnection('caller')
     stream.getTracks().forEach((t) => pc.addTrack(t, stream))
     subscribeToIceCandidates(callId, cu.id, async (candidate) => {
       try {
@@ -379,6 +380,10 @@ export function useWebRTC({
       return
     }
 
+    if (callStateRef.current === 'idle') return
+
+    callStateRef.current = 'ringing'
+    setCallState('ringing')
     playRingback()
 
     // Auto-cancel after 30s if unanswered
@@ -398,45 +403,6 @@ export function useWebRTC({
       }
     }, 30000)
 
-    let pushError
-    try {
-      const result = await supabase.functions.invoke('send-call-push', {
-        body: {
-          targetUserId: target,
-          callerName: fromName,
-          callerAvatar: cu.user_metadata?.avatar_url || null,
-          callType: type,
-          callId,
-          chatId,
-        },
-      })
-      pushError = result.error
-    } catch (error) {
-      pushError = error
-    }
-    if (pushError) {
-      console.error('[push] invoke error:', pushError)
-      try {
-        if (await isBlockedBetween(cu.id, target)) {
-          onCallBlocked?.("You can't contact this user")
-          endCallLocally()
-          return
-        }
-      } catch (error) {
-        console.error('[call] could not verify permission after push rejection:', error)
-        onCallBlocked?.('Could not check whether you can contact this user')
-        endCallLocally()
-        return
-      }
-    }
-
-    if (callStateRef.current === 'idle') return
-
-    // Ack that remote is ringing (caller UI can show "Ringing…")
-    callStateRef.current = 'ringing'
-    setCallState('ringing')
-
-    // The offer row must pass RLS before either notification or ring is sent.
     await ctxSendSignal(target, 'ring', {
       offer: pc.localDescription.toJSON(),
       callType: type,
@@ -444,6 +410,42 @@ export function useWebRTC({
       fromName,
       callId,
       chatId,
+    })
+
+    void (async () => {
+      let pushError
+      try {
+        const result = await supabase.functions.invoke('send-call-push', {
+          body: {
+            targetUserId: target,
+            callerName: fromName,
+            callerAvatar: cu.user_metadata?.avatar_url || null,
+            callType: type,
+            callId,
+            chatId,
+          },
+        })
+        pushError = result.error
+      } catch (error) {
+        pushError = error
+      }
+      if (!pushError || !sameCallId(callIdRef.current, callId)) return
+
+      console.error('[push] invoke error:', pushError)
+      try {
+        if (await isBlockedBetween(cu.id, target)) {
+          onCallBlocked?.("You can't contact this user")
+          await ctxSendSignal(target, 'cancel', { callId })
+          if (sameCallId(callIdRef.current, callId)) endCallLocally()
+        }
+      } catch (error) {
+        console.error('[call] could not verify permission after push rejection:', error)
+        onCallBlocked?.('Could not check whether you can contact this user')
+        await ctxSendSignal(target, 'cancel', { callId })
+        if (sameCallId(callIdRef.current, callId)) endCallLocally()
+      }
+    })().catch((error) => {
+      console.error('[push] background error handling failed:', error)
     })
   }
 
@@ -493,15 +495,9 @@ export function useWebRTC({
 
     setCallUiMode?.('full')
     const myId = currentUserRef.current?.id
-    const pc = buildPeerConnection('callee')
+    const pc = await buildPeerConnection('callee')
 
     await pc.setRemoteDescription(new RTCSessionDescription(incomingOfferRef.current))
-
-    stream.getTracks().forEach((t) => pc.addTrack(t, stream))
-    for (const c of pendingCandidates.current) {
-      try { await pc.addIceCandidate(new RTCIceCandidate(c)) } catch (_) {}
-    }
-    pendingCandidates.current = []
 
     if (myId) {
       subscribeToIceCandidates(callId, myId, async (candidate) => {
@@ -517,6 +513,27 @@ export function useWebRTC({
         }
       }, 'chat')
     }
+
+    if (myId) {
+      const { data: existingCandidates, error } = await supabase
+        .from('ice_candidates')
+        .select('candidate')
+        .eq('call_id', callId)
+        .eq('to_user', myId)
+      if (error) console.error('[callee] existing ICE candidates query failed:', error)
+      for (const row of existingCandidates || []) {
+        try {
+          const candidate = typeof row.candidate === 'string' ? JSON.parse(row.candidate) : row.candidate
+          await pc.addIceCandidate(new RTCIceCandidate(candidate))
+        } catch (_) {}
+      }
+    }
+
+    stream.getTracks().forEach((t) => pc.addTrack(t, stream))
+    for (const c of pendingCandidates.current) {
+      try { await pc.addIceCandidate(new RTCIceCandidate(c)) } catch (_) {}
+    }
+    pendingCandidates.current = []
 
     const answer = await pc.createAnswer()
     await pc.setLocalDescription(answer)
@@ -685,6 +702,21 @@ export function useWebRTC({
         pcRef.current
           .setRemoteDescription(new RTCSessionDescription(payload.answer))
           .then(async () => {
+            const myId = currentUserRef.current?.id
+            if (myId) {
+              const { data: existingCandidates, error } = await supabase
+                .from('ice_candidates')
+                .select('candidate')
+                .eq('call_id', answerCallKey)
+                .eq('to_user', myId)
+              if (error) console.error('[caller] existing ICE candidates query failed:', error)
+              for (const row of existingCandidates || []) {
+                try {
+                  const candidate = typeof row.candidate === 'string' ? JSON.parse(row.candidate) : row.candidate
+                  await pcRef.current?.addIceCandidate(new RTCIceCandidate(candidate))
+                } catch (_) {}
+              }
+            }
             for (const c of pendingCandidates.current) {
               try { await pcRef.current?.addIceCandidate(new RTCIceCandidate(c)) } catch (_) {}
             }
