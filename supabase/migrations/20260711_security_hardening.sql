@@ -630,22 +630,26 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- ice_candidates
-DO $$ BEGIN
+-- ice_candidates: only the two people in a call
+DO $$
+DECLARE p record;
+BEGIN
   IF public._soko_table_exists('ice_candidates') THEN
     ALTER TABLE public.ice_candidates ENABLE ROW LEVEL SECURITY;
-    DROP POLICY IF EXISTS "ice_candidates_auth" ON public.ice_candidates;
-    IF public._soko_column_exists('ice_candidates', 'from_user')
-       AND public._soko_column_exists('ice_candidates', 'to_user') THEN
-      CREATE POLICY "ice_candidates_auth" ON public.ice_candidates
-        FOR ALL TO authenticated
-        USING (from_user = auth.uid() OR to_user = auth.uid() OR auth.uid() IS NOT NULL)
-        WITH CHECK (from_user = auth.uid() OR to_user = auth.uid() OR auth.uid() IS NOT NULL);
-    ELSE
-      CREATE POLICY "ice_candidates_auth" ON public.ice_candidates
-        FOR ALL TO authenticated
-        USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
-    END IF;
+    FOR p IN SELECT policyname FROM pg_policies
+             WHERE schemaname = 'public' AND tablename = 'ice_candidates'
+    LOOP
+      EXECUTE format('DROP POLICY %I ON public.ice_candidates', p.policyname);
+    END LOOP;
+    CREATE POLICY "ice_select_participants" ON public.ice_candidates
+      FOR SELECT TO authenticated
+      USING (auth.uid()::text IN (from_user::text, to_user::text));
+    CREATE POLICY "ice_insert_own" ON public.ice_candidates
+      FOR INSERT TO authenticated
+      WITH CHECK (auth.uid()::text = from_user::text);
+    CREATE POLICY "ice_delete_participants" ON public.ice_candidates
+      FOR DELETE TO authenticated
+      USING (auth.uid()::text IN (from_user::text, to_user::text));
   END IF;
 END $$;
 
