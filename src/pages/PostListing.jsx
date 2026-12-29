@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { uploadToR2 } from '../lib/r2'
-import { ArrowLeft, ArrowRight, Save } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Save, X } from 'lucide-react'
 import SokoNav from '../components/SokoNav'
 import { FEATURED_PRICE_MWK, FEATURED_DURATION_DAYS } from '../constants/featuredPricing'
 import { getListingType, buildAttributes, fieldErrors } from '../config/listingFields'
@@ -70,6 +70,17 @@ export default function PostListing() {
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState('')
   const [toast, setToast] = useState(null)
+  const [typing, setTyping] = useState(false) // a text field is in use: get the dock out of the way
+
+  const onFocus = (e) => {
+    const el = e.target
+    if (!el.matches('textarea, input:not([type=file]):not([type=checkbox]):not([type=radio])')) return
+    setTyping(true)
+    setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300) // after the keyboard opens
+  }
+  // Delay so the dock does not flash when moving between two fields
+  const onBlur = () => setTimeout(() => setTyping(!!document.activeElement?.matches('.pl-page input:not([type=file]):not([type=checkbox]), .pl-page textarea')), 150)
+  const reveal = (find) => setTimeout(() => find()?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120)
   const [loading, setLoading] = useState(!!editId)
   const [rowStatus, setRowStatus] = useState(null)
   const [pendingDraft, setPendingDraft] = useState(null)
@@ -456,7 +467,7 @@ export default function PostListing() {
     setPendingDraft(null)
   }
 
-  if (loading) return <div className="pl-page"><p className="pl-wrap">Loading…</p></div>
+  if (loading) return <div className={`pl-page${typing ? ' pl-typing' : ''}`} onFocus={onFocus} onBlur={onBlur}><p className="pl-wrap">Loading…</p></div>
 
   const row = user ? buildRow() : { category: '', attributes: {} }
   const cover = images[0]?.url
@@ -465,11 +476,12 @@ export default function PostListing() {
 
   return (
     <div className="pl-page">
-      <SokoNav user={user} navigate={navigate} activePillar="marketplace" ctaLabel="Sell Now" onCta={() => goTo(0)} />
+      <div className="pl-nav"><SokoNav user={user} navigate={navigate} activePillar="marketplace" ctaLabel="Sell Now" onCta={() => goTo(0)} /></div>
       {toast && <div className={`pl-toast${toast.ok ? ' ok' : ''}`} role="status">{toast.message}</div>}
 
       <div className="pl-wrap">
         <main>
+          <div className="pl-top">
           <div className="pl-progress">
             {STEPS.map((s, i) => (
               <button type="button" key={s} aria-label={s} className={i <= step ? 'on' : ''} disabled={i >= step} onClick={() => goTo(i)} />
@@ -480,10 +492,18 @@ export default function PostListing() {
             <small>{isLive ? 'Edit listing' : 'New listing'} · Step {step + 1} of {STEPS.length}{step > 0 && form.subcategory ? ` · ${form.subcategory}` : ''}</small>
             <h1>{STEPS[step]}</h1>
           </header>
+          </div>
 
-          <section className="pl-card" key={step}>
+          <section className="pl-card" key={step} onClick={(e) => {
+            // Picking a single-choice option (like Condition) moves to the next field
+            const chip = e.target.closest('.pl-chip')
+            if (chip && step === 2 && chip.parentElement.querySelectorAll('.pl-chip').length <= 3) reveal(() => chip.closest('.pl-field')?.nextElementSibling)
+          }}>
             {step === 0 && (
-              <CategoryStep form={form} errors={errors} onCategory={chooseCategory} onSubcategory={(v) => {
+              <CategoryStep form={form} errors={errors} onCategory={(c) => {
+                  chooseCategory(c)
+                  reveal(() => document.querySelector('.pl-card .pl-field')) // jump to subcategories
+                }} onSubcategory={(v) => {
                   chooseSubcategory(v)
                   if (!isLive && !v.startsWith('Other')) setTimeout(() => goTo(1), 250) // one tap moves on
                 }}
@@ -507,6 +527,7 @@ export default function PostListing() {
 
       <div className="pl-bar">
         <div>
+          {step === 0 && <button type="button" className="pl-btn" onClick={() => navigate('/')} aria-label="Close"><X size={18} /></button>}
           {step > 0 && <button type="button" className="pl-btn" disabled={!!busy} onClick={() => goTo(step - 1)} aria-label="Back"><ArrowLeft size={18} /></button>}
           {isLive && !last && <button type="button" className="pl-btn" disabled={!!busy} onClick={publish}>Save changes</button>}
           <button type="button" className="pl-btn pl-primary" disabled={!!busy} onClick={last ? publish : next}>
