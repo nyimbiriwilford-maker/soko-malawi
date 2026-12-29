@@ -19,6 +19,7 @@ import useProfileDashboard, {
   parseDeviceFromUserAgent,
 } from '../hooks/useProfileDashboard'
 import VerificationModal from '../components/VerificationModal'
+import PhoneListings from '../components/profile/PhoneListings'
 import useVerificationAttention from '../hooks/useVerificationAttention'
 import SellerVerificationBanner from '../components/SellerVerificationBanner'
 import PendingVerificationCard from '../components/PendingVerificationCard'
@@ -2595,7 +2596,7 @@ export default function Profile() {
   const invFeaturedCount = featuredListings.length
 
   return (
-    <div className={`mp-page${meOpen ? ' me-open' : ''}`}>
+    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}`}>
       <style>{css}</style>
 
       {/* Branded top bar — full width on all devices */}
@@ -2823,6 +2824,20 @@ export default function Profile() {
 
       {/* ═══ STEP 4 — Premium marketplace hero (UI only) ═══ */}
       <button type="button" className="me-back" onClick={() => (window.history.state?.me ? window.history.back() : setMeOpen(false))}>‹ Profile</button>
+
+      {meOpen && activeGroup === 'selling' && (
+        <PhoneListings
+          items={sellingTab === 'sold' ? soldListings : activeListing}
+          sold={sellingTab === 'sold'}
+          onTab={(sold) => {
+            setSellingTab(sold ? 'sold' : 'active')
+            setInvStatus(sold ? 'sold' : 'active')
+            setNavKey(sold ? 'sold' : 'selling')
+          }}
+          onToggleSold={toggleSold}
+          onDelete={setDeleteConfirm}
+        />
+      )}
 
       <section className="me-head" aria-label="My profile">
         <button type="button" className="me-view" onClick={() => navigate('/profile/' + user.id)}>View as buyer</button>
@@ -16371,6 +16386,9 @@ const css = `
   @media (max-width: 767px) {
     .mp-page:not(.me-open) .mp-topbar, .mp-page:not(.me-open) .mp-shell { display: none !important; }
     .mp-page:not(.me-open) .me-head { padding-top: 8px; }
+    /* me-space */
+    .mp-page:not(.me-open) { min-height: 0; padding-bottom: 0; background: #fff; }
+    .mp-page:not(.me-open) .me-list { border-bottom: 0; }
     .mp-page.me-open .me-head, .mp-page.me-open .me-list { display: none !important; }
     .mp-page.me-open .me-back { display: block; min-height: 44px; padding: 0 20px; border: 0; background: none; color: #0B6B3E; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
   }
