@@ -1415,19 +1415,6 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                       : requireDocs ? 'Clear photos or PDFs. Your files are private.' : 'Optional for now.'}
                   </p>
 
-                  <ul className="vw-req-list" aria-label="Required documents">
-                    {requiredDocs.map((t) => {
-                      const has = !!docsByType[t]?.length
-                      return (
-                        <li key={t} className={has ? 'is-ok' : 'is-miss'}>
-                          <span aria-hidden="true">{has ? '✓' : '○'}</span>
-                          {docTypeLabel(t)}
-                          {has ? ' · uploaded' : ' · required'}
-                        </li>
-                      )
-                    })}
-                  </ul>
-
                   {rejectedDocs.length > 0 && (
                     <div className="vw-alert is-action" role="status">
                       <strong>Documents to replace</strong>
@@ -1453,81 +1440,37 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                     </div>
                   )}
 
-                  <label className="vw-notes" style={{ marginBottom: 12 }}>
-                    <span>Document type</span>
-                    <select
-                      className="vw-input"
-                      value={selectedDocType || missingDocs[0] || requiredDocs[0] || 'other'}
-                      onChange={(e) => setSelectedDocType(e.target.value)}
-                    >
-                      {requiredDocs.map((t) => (
-                        <option key={t} value={t}>
-                          {docTypeLabel(t)}{docsByType[t]?.length ? ' (uploaded)' : ' (required)'}
-                        </option>
-                      ))}
-                      <option value="other">Other</option>
-                    </select>
-                  </label>
-
-                  <div className="vw-upload-zone">
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,application/pdf"
-                      className="vw-file"
-                      onChange={handleUpload}
-                      disabled={uploadBusy || !user?.id}
-                      aria-label="Upload verification document"
-                    />
-                    <button
-                      type="button"
-                      className="vw-btn-secondary"
-                      disabled={uploadBusy}
-                      onClick={() => fileRef.current?.click()}
-                    >
-                      {uploadBusy ? 'Uploading…' : 'Choose file'}
-                    </button>
-                    <p className="vw-fine">JPEG, PNG, WebP, or PDF · max 10 MB</p>
-                  </div>
-
-                  {activeDocs.length > 0 && (
-                    <ul className="vw-doc-list" aria-label="Uploaded documents">
-                      {activeDocs.map((d) => (
-                        <li key={d.id} className="vw-doc-item">
-                          <div>
-                            <strong>{docTypeLabel(d.doc_type)}</strong>
-                            <span>{d.file_name || d.storage_path}{d.status ? ` · ${statusLabel(d.status)}` : ''}</span>
-                          </div>
-                          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                            {needsMoreInfo && (
-                              <button
-                                type="button"
-                                className="vw-btn-secondary"
-                                style={{ padding: '6px 10px', fontSize: '0.72rem' }}
-                                onClick={() => {
-                                  setReplaceDocId(d.id)
-                                  setSelectedDocType(d.doc_type)
-                                  fileRef.current?.click()
-                                }}
-                                disabled={uploadBusy}
-                              >
-                                Replace
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="vw-doc-remove"
-                              onClick={() => handleRemoveDoc(d)}
-                              disabled={uploadBusy}
-                              aria-label={`Remove ${d.file_name || 'document'}`}
-                            >
-                              Remove
+                  <input ref={fileRef} type="file" className="vw-file" accept="image/jpeg,image/png,image/webp,application/pdf"
+                    onChange={handleUpload} disabled={uploadBusy || !user?.id} aria-label="Upload verification document" />
+                  <ul className="vw-slots">
+                    {[...new Set([...requiredDocs, ...activeDocs.map((x) => x.doc_type), 'other'])].map((t) => {
+                      const files = docsByType[t] || []
+                      const pick = (replaceId) => { setReplaceDocId(replaceId); setSelectedDocType(t); fileRef.current?.click() }
+                      const name = t === 'other' ? 'Other document' : docTypeLabel(t).replace(/\bId\b/, 'ID')
+                      return (
+                        <li key={t} className={'vw-slot' + (files.length ? ' is-done' : '')}>
+                          <div className="vw-slot-head">
+                            <span className="vw-slot-mark" aria-hidden="true">{files.length ? '✓' : '+'}</span>
+                            <div className="vw-slot-name">
+                              <strong>{name}</strong>
+                              <span>{files.length ? 'Uploaded' : requiredDocs.includes(t) && requireDocs ? 'Required' : 'Optional'}</span>
+                            </div>
+                            <button type="button" className="vw-slot-btn" disabled={uploadBusy} onClick={() => pick(null)}>
+                              {uploadBusy && selectedDocType === t ? 'Uploading…' : files.length ? (needsMoreInfo ? 'Replace' : 'Add') : 'Upload'}
                             </button>
                           </div>
+                          {files.map((x) => (
+                            <div key={x.id} className="vw-slot-file">
+                              <span>{x.file_name || x.storage_path}</span>
+                              {needsMoreInfo && <button type="button" className="vw-linkish" disabled={uploadBusy} onClick={() => pick(x.id)}>Replace</button>}
+                              <button type="button" className="vw-doc-remove" disabled={uploadBusy} onClick={() => handleRemoveDoc(x)}>Remove</button>
+                            </div>
+                          ))}
                         </li>
-                      ))}
-                    </ul>
-                  )}
+                      )
+                    })}
+                  </ul>
+                  <p className="vw-fine">JPG, PNG, WebP or PDF, up to 10 MB</p>
                 </section>
               )}
 
@@ -2431,7 +2374,7 @@ const vwCss = `
   .vw-type-name { font-size: 1rem; }
   .vw-type-desc { font-size: 0.82rem; line-height: 1.45; }
   .vw-type-fee { font-style: normal; font-weight: 800; font-size: 0.95rem; color: #0f1410; margin-top: 4px; }
-  .vw-type-docs { display: none; }
+  .vw-type-docs { display: block; margin-top: 8px; padding-top: 10px; border-top: 1px solid #e6ebe8; font-size: 0.78rem; color: #3f5247; }
   .vw-type-card.is-active .vw-type-docs { display: block; margin-top: 8px; padding-top: 10px; border-top: 1px solid #d5eadd; font-size: 0.78rem; color: #3f5247; }
 
   /* footer buttons */
@@ -2447,4 +2390,26 @@ const vwCss = `
     .vw-footer .vw-btn-ghost { width: 52px; padding: 0 !important; font-size: 0 !important; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; }
     .vw-footer .vw-btn-ghost::before { content: "←"; font-size: 1.25rem !important; line-height: 1; }
   }
+
+  /* document slots */
+  .vw-file { display: none; }
+  .vw-slots { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px; }
+  .vw-slot { border: 1.5px dashed #cfdcd4; border-radius: 16px; padding: 14px; }
+  .vw-slot.is-done { border-style: solid; background: #f6faf8; }
+  .vw-slot-head { display: flex; align-items: center; gap: 12px; }
+  .vw-slot-mark { flex: none; width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: #f1f4f2; font-weight: 800; }
+  .vw-slot.is-done .vw-slot-mark { background: #0F9D58; color: #fff; }
+  .vw-slot-name { flex: 1; min-width: 0; }
+  .vw-slot-name strong { display: block; font-size: 0.9rem; }
+  .vw-slot-name span { font-size: 0.75rem; color: #637068; }
+  .vw-slot-btn { flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: #e8f5ee; color: #0a7a44; font-weight: 700; cursor: pointer; }
+  .vw-slot-btn:disabled { opacity: .5; }
+  .vw-slot-file { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e1ebe5; font-size: 0.78rem; }
+  .vw-slot-file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* fit screen */
+  .vw-body { overflow-x: hidden; }
+  .vw-panel, .vw-slot, .vw-slot-head, .vw-slot-file { min-width: 0; }
+  .vw-slots { grid-template-columns: minmax(0, 1fr); }
+  .vw-slot-name strong { overflow-wrap: anywhere; }
 `
