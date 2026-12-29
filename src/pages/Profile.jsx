@@ -19,6 +19,7 @@ import useProfileDashboard, {
   parseDeviceFromUserAgent,
 } from '../hooks/useProfileDashboard'
 import VerificationModal from '../components/VerificationModal'
+import PhoneEdit from '../components/profile/PhoneEdit'
 import PhoneBuying from '../components/profile/PhoneBuying'
 import PhoneNetwork from '../components/profile/PhoneNetwork'
 import PhoneTrust from '../components/profile/PhoneTrust'
@@ -2599,7 +2600,7 @@ export default function Profile() {
   const invFeaturedCount = featuredListings.length
 
   return (
-    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && (activeGroup === 'trust' || activeGroup === 'network' || activeGroup === 'buying') ? ' me-phone' : ''}`}>
+    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && (activeGroup === 'trust' || activeGroup === 'network' || activeGroup === 'buying' || (activeGroup === 'settings' && navKey === 'profile')) ? ' me-phone' : ''}`}>
       <style>{css}</style>
 
       {/* Branded top bar — full width on all devices */}
@@ -2859,6 +2860,18 @@ export default function Profile() {
 
       {meOpen && activeGroup === 'buying' && (
         <PhoneBuying items={BUYING_ITEMS} badge={buyerBadge} Icon={MpIcon} />
+      )}
+
+      {meOpen && activeGroup === 'settings' && navKey === 'profile' && (
+        <PhoneEdit
+          form={form}
+          setForm={setForm}
+          cities={CITIES}
+          saving={saving}
+          message={saveMsg}
+          onSave={saveProfile}
+          onOpen={() => setForm({ full_name: profile.full_name || '', city: profile.city || '', phone: profile.phone || '' })}
+        />
       )}
 
       <section className="me-head" aria-label="My profile">
