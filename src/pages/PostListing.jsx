@@ -551,7 +551,7 @@ export default function PostListing() {
         <div className="pl-modal">
           <div role="dialog" aria-modal="true" aria-label="Continue your draft">
             <h2>Continue your draft?</h2>
-            <p className="pl-hint">{pendingDraft.title ? `“${pendingDraft.title}” is not published yet.` : 'You have an unfinished listing.'}</p>
+            <p className="pl-hint">{pendingDraft.title ? `“${pendingDraft.title}” is not published yet.` : 'You have an unfinished listing.'}<br />{draftAge(pendingDraft)}</p>
             <div data-draft-actions className="pl-row">
               <button type="button" className="pl-btn pl-grow" onClick={discardDraft}>Delete and start new</button>
               <button type="button" className="pl-btn pl-primary pl-grow" onClick={resumeDraft}>Continue</button>
@@ -561,4 +561,14 @@ export default function PostListing() {
       )}
     </div>
   )
+}
+
+function draftAge(draft) {
+  const time = draft.updated_at || draft.created_at
+  if (!time) return ''
+  const word = draft.updated_at ? 'Saved' : 'Started'
+  const s = (Date.now() - new Date(time).getTime()) / 1000
+  if (s < 60) return `${word} just now`
+  const [n, unit] = s < 3600 ? [s / 60, 'minute'] : s < 86400 ? [s / 3600, 'hour'] : [s / 86400, 'day']
+  return `${word} ${new Intl.RelativeTimeFormat('en').format(-Math.floor(n), unit)}`
 }
