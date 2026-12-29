@@ -2804,6 +2804,21 @@ export default function Profile() {
       </header>
 
       {/* ═══ STEP 4 — Premium marketplace hero (UI only) ═══ */}
+      <section className="me-head" aria-label="My profile">
+        <button type="button" className="me-view" onClick={() => navigate('/profile/' + user.id)}>View as buyer</button>
+        <button type="button" className="me-photo" onClick={() => fileRef.current?.click()} disabled={uploadingAvatar}>
+          <span className="me-circle">
+            {profile.avatar_url
+              ? <img src={profile.avatar_url} alt="" />
+              : (profile.full_name || user.email || 'U')[0].toUpperCase()}
+          </span>
+          {uploadingAvatar ? 'Uploading…' : 'Edit photo'}
+        </button>
+        <h2>{profile.full_name || 'Add your name'}</h2>
+        <p className={profile.is_verified ? 'me-ok' : 'me-no'}>{profile.is_verified ? '✓ Verified seller' : 'Not verified yet'}</p>
+        <button type="button" className="me-sell" onClick={() => navigate('/post')}>+ Sell an item</button>
+      </section>
+
       <section className="mp-hero-premium" aria-label="Profile identity">
         {/* Media stage: cover + overlays only (no empty content zone) */}
         <div className={`mp-hero-media${profile.cover_url ? ' has-photo' : ''}`}>
@@ -16268,5 +16283,21 @@ const css = `
       gap: 22px 28px;
     }
     .mp-action-grid { grid-template-columns: 1fr 1fr 1fr; }
+  }
+
+  .me-head { display: none; }
+  @media (max-width: 767px) {
+    .mp-hero-premium { display: none !important; }
+    .me-head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 24px 18px; background: #fff; border-bottom: 8px solid #E8ECE9; text-align: center; }
+    .me-head button { font-family: inherit; cursor: pointer; }
+    .me-view { align-self: flex-end; min-height: 44px; border: 0; background: none; color: #0B6B3E; font-weight: 600; }
+    .me-photo { display: flex; flex-direction: column; align-items: center; gap: 8px; border: 0; background: none; color: #0B6B3E; font-weight: 600; }
+    .me-circle { width: 128px; height: 128px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #DCEFE4; font-size: 40px; font-weight: 800; }
+    .me-circle img { width: 100%; height: 100%; object-fit: cover; }
+    .me-head h2 { margin: 6px 0 0; font-size: 22px; color: #13201A; overflow-wrap: anywhere; }
+    .me-head p { margin: 0; font-size: 14px; font-weight: 600; }
+    .me-ok { color: #0B6B3E; }
+    .me-no { color: #54625A; }
+    .me-sell { width: 100%; max-width: 360px; min-height: 48px; margin-top: 8px; border: 0; border-radius: 99px; background: #0B6B3E; color: #fff; font-size: 15px; font-weight: 800; }
   }
 `
