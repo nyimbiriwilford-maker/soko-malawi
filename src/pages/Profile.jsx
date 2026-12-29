@@ -2822,6 +2822,21 @@ export default function Profile() {
       </section>
 
       <div className="me-list">
+        {/* me-selling */}
+        {[
+          ['package', 'My listings', activeListing.length + ' active', () => openGroup('selling')],
+          ['checkCircle', 'Sold items', soldListings.length + ' sold', () => openGroup('sold')],
+          ['store', 'My shop', shop ? shop.name : 'Create your shop', () => navigate(shopPath)],
+        ].map(([icon, title, sub, open]) => (
+          <button type="button" className="me-row" key={title} onClick={open}>
+            <MpIcon name={icon} size={22} />
+            <span>
+              <strong>{title}</strong>
+              <em>{sub}</em>
+            </span>
+            <b aria-hidden="true">›</b>
+          </button>
+        ))}
         <button
           type="button"
           className={`me-row${verifyAlert?.show ? ' is-alert' : ''}`}
