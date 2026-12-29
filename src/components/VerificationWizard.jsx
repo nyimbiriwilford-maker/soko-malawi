@@ -45,8 +45,11 @@ import {
   getIssuesForRequest,
   PAYMENT_STATUSES,
 } from '../lib/verification'
+import PaymentStep from './PaymentStep'
 
 const STEP_IDS = WIZARD_STEPS.map((s) => s.id)
+
+const allowedMethod = (c) => c === 'pachangu' || c === 'airtel_money'
 
 function issueChipStyle(status) {
   const map = {
@@ -104,6 +107,9 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
   const [notes, setNotes] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('pachangu')
   const [manualTxRef, setManualTxRef] = useState('')
+  const [payerName, setPayerName] = useState('')
+  const [paidAmount, setPaidAmount] = useState('')
+  const [payOpen, setPayOpen] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -136,8 +142,9 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
   const enabled = settings?.is_enabled !== false
 
   const activePayMethods = useMemo(() => {
-    if (payMethods?.length) return payMethods
-    const codes = settings?.supported_payment_methods || ['pachangu', 'airtel_money', 'tnm_mpamba']
+    const allowed = ['pachangu', 'airtel_money']
+    if (payMethods?.length) return payMethods.filter((m) => allowed.includes(m.code))
+    const codes = allowed
     return codes.map((code) => ({
       code,
       name: docTypeLabel(code),
@@ -150,6 +157,9 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
     () => activePayMethods.find((m) => m.code === paymentMethod) || activePayMethods[0],
     [activePayMethods, paymentMethod]
   )
+  useEffect(() => {
+    if (!allowedMethod(paymentMethod)) setPaymentMethod('pachangu')
+  }, [paymentMethod])
   const isGatewayPay = selectedPayMethod?.supports_auto_confirm || paymentMethod === 'pachangu'
 
   // Prefer confirmed payment for display (not a newer open row)
@@ -755,15 +765,11 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
       setStep('type')
       return
     }
-    const ref = manualTxRef.trim()
-    if (ref.length < 3) {
-      setError('Enter your transaction / reference ID (at least 3 characters).')
-      return
-    }
-    if (!paymentMethod) {
-      setError('Select a payment method (Airtel Money, Mpamba, or Bank).')
-      return
-    }
+    const ref = manualTxRef.trim().toUpperCase()
+    const paid = Number(paidAmount.replace(/[,\s]/g, ''))
+    if (payerName.trim().length < 3) return setError('Enter the name on your Airtel Money account.')
+    if (!(paid >= Number(feeAmount || 0) && paid > 0)) return setError(`Enter the amount you deposited. The fee is ${feeLabel}.`)
+    if (!/^[A-Z0-9.]{6,30}$/.test(ref)) return setError('Enter the transaction ID exactly as it appears in your SMS.')
 
     setBusy(true)
     setError('')
@@ -795,33 +801,21 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
         currency: settings?.fee_currency || 'MWK',
         transactionReference: ref,
         gateway: 'manual',
+        gatewayPayload: { payer_name: payerName.trim(), amount_deposited: paid },
         status: PAYMENT_STATUSES.INITIATED,
       })
-      await refreshPayments(req.id)
-      const active = await getActivePaymentForRequest(req.id)
-      if (active) payment = active
-
-      // Manual methods require transaction ref + payment proof
-      if (!payment?.receipt_path) {
-        setError(
-          'Upload payment proof (receipt image or PDF), then click “Submit payment proof” again. Transaction reference and method are required.'
-        )
-        setBusy(false)
-        return
-      }
 
       payment = await submitPaymentProof({
         paymentId: payment.id,
         transactionReference: ref,
         receiptPath: payment.receipt_path,
         receiptFileName: payment.receipt_file_name,
-        requireReceipt: true,
       })
 
       await refreshPayments(req.id)
       const latest = await getLatestVerificationRequest(user.id)
       if (latest) setRequest(latest)
-      setSaveFlash('Payment proof submitted — awaiting admin confirmation')
+      setSaveFlash('Payment sent. Waiting for admin approval')
       setTimeout(() => setSaveFlash(''), 2500)
       // Do NOT treat as verified
       setStep('documents')
@@ -1181,14 +1175,9 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
       >
         {/* Header */}
         <header className="vw-header">
-          <div className="vw-brand">
-            <span className="vw-brand-mark" aria-hidden="true">✓</span>
-            <div>
-              <h2 id={titleId} className="vw-title">Seller verification</h2>
-              <p id={descId} className="vw-sub">
-                Secure · PayChangu · Review ~{reviewHours}h
-              </p>
-            </div>
+          <div>
+            <h2 id={titleId} className="vw-title">Seller verification</h2>
+            <p id={descId} className="vw-sub">Reviewed in about {reviewHours} hours</p>
           </div>
           <div className="vw-header-right">
             {(saving || saveFlash) && (
@@ -1394,11 +1383,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
 
               {step === 'payment' && (
                 <section className="vw-panel" aria-labelledby="vw-pay-h">
-                  <h3 id="vw-pay-h" className="vw-h">Payment</h3>
-                  <p className="vw-lead">
-                    Pay <strong>{feeLabel}</strong> using a supported method. Gateway payments confirm automatically when the provider reports success;
-                    mobile money / bank / card proofs are confirmed by an administrator.
-                  </p>
+                  <h3 id="vw-pay-h" className="ps-sr">Payment</h3>
 
                   {latestPayment?.payment_status === PAYMENT_STATUSES.CONFIRMED
                     || request?.status === VERIFICATION_STATUSES.UNDER_REVIEW
@@ -1415,97 +1400,20 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                       </button>
                     </div>
                   ) : (
-                    <>
-                      <div className="vw-pay-card">
-                        <div className="vw-pay-row">
-                          <span>Verification type</span>
-                          <strong>{selectedType?.name || typeCode}</strong>
-                        </div>
-                        <div className="vw-pay-row">
-                          <span>Amount due</span>
-                          <strong className="vw-pay-amt">{feeLabel}</strong>
-                        </div>
-                        {latestPayment && (
-                          <div className="vw-pay-row">
-                            <span>Payment status</span>
-                            <strong>{paymentStatusLabel(latestPayment.payment_status)}</strong>
-                          </div>
-                        )}
-                      </div>
-
-                      <fieldset className="vw-fieldset">
-                        <legend>Payment method</legend>
-                        <div className="vw-methods">
-                          {activePayMethods.map((m) => {
-                            const code = m.code || m
-                            const name = m.name || docTypeLabel(code)
-                            return (
-                              <label key={code} className={`vw-method${paymentMethod === code ? ' is-on' : ''}`}>
-                                <input
-                                  type="radio"
-                                  name="vw-pay-method"
-                                  value={code}
-                                  checked={paymentMethod === code}
-                                  onChange={() => setPaymentMethod(code)}
-                                />
-                                <span>{name}</span>
-                              </label>
-                            )
-                          })}
-                        </div>
-                        {selectedPayMethod?.instructions && (
-                          <p className="vw-fine" style={{ marginTop: 10 }}>{selectedPayMethod.instructions}</p>
-                        )}
-                      </fieldset>
-
-                      {isGatewayPay ? (
-                        <p className="vw-fine">
-                          You will be redirected to a secure checkout. After payment, your request moves to <strong>under review</strong> — not approved yet.
-                        </p>
-                      ) : (
-                        <div className="vw-manual-pay">
-                          <label className="vw-notes">
-                            <span>Transaction / reference ID</span>
-                            <input
-                              type="text"
-                              className="vw-input"
-                              value={manualTxRef}
-                              onChange={(e) => setManualTxRef(e.target.value)}
-                              placeholder="e.g. MP2501… or bank ref"
-                              autoComplete="off"
-                            />
-                          </label>
-                          <div className="vw-upload-zone" style={{ marginTop: 12 }}>
-                            <input
-                              ref={receiptRef}
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp,application/pdf"
-                              className="vw-file"
-                              onChange={handleReceiptUpload}
-                              disabled={uploadBusy || !latestPayment?.id}
-                              aria-label="Upload payment receipt"
-                            />
-                            <button
-                              type="button"
-                              className="vw-btn-secondary"
-                              disabled={uploadBusy}
-                              onClick={() => receiptRef.current?.click()}
-                            >
-                              {uploadBusy ? 'Uploading…' : 'Upload payment proof (required)'}
-                            </button>
-                            <p className="vw-fine">
-                              Manual payments need: payment method, transaction reference, and receipt (JPEG/PNG/PDF).
-                              Admin will confirm or reject — you can retry if rejected.
-                            </p>
-                            {latestPayment?.receipt_path && (
-                              <p className="vw-fine" style={{ color: '#0a7a44', marginTop: 6 }}>
-                                ✓ Proof attached — enter reference and submit
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </>
+                    <PaymentStep
+                      methods={activePayMethods}
+                      method={paymentMethod}
+                      open={payOpen}
+                      onOpen={(c) => { setPaymentMethod(c); setError(''); setPayOpen(true) }}
+                      onBack={() => { setPayOpen(false); setError('') }}
+                      feeLabel={feeLabel}
+                      name={payerName}
+                      onName={setPayerName}
+                      amount={paidAmount}
+                      onAmount={setPaidAmount}
+                      transId={manualTxRef}
+                      onTransId={setManualTxRef}
+                    />
                   )}
                 </section>
               )}
@@ -2023,7 +1931,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                   Continue →
                 </button>
               )}
-              {step === 'payment' && !(
+              {step === 'payment' && payOpen && !(
                 latestPayment?.payment_status === PAYMENT_STATUSES.CONFIRMED
                 || latestPayment?.payment_status === PAYMENT_STATUSES.AWAITING_CONFIRMATION
                 || request?.status === VERIFICATION_STATUSES.UNDER_REVIEW
@@ -2032,21 +1940,10 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                 || paymentSatisfied
               ) && (
                 <>
-                  <button
-                    type="button"
-                    className="vw-btn-secondary"
-                    onClick={() => {
-                      setError('Payment is required before final submission. You can upload documents now and pay before submitting.')
-                      nextStep()
-                    }}
-                    disabled={busy}
-                  >
-                    Upload docs first
-                  </button>
                   <button type="button" className="vw-btn-primary" onClick={handlePay} disabled={busy || !enabled || !profileReady}>
                     {busy
                       ? (isGatewayPay ? 'Redirecting…' : 'Submitting…')
-                      : (isGatewayPay ? `Pay ${feeLabel} →` : 'Submit payment proof')}
+                      : (isGatewayPay ? `Pay ${feeLabel} →` : 'Submit for verification')}
                   </button>
                 </>
               )}
@@ -2513,4 +2410,23 @@ const vwCss = `
     .vw-footer-right { margin-left: 0; }
     .vw-btn-primary, .vw-btn-secondary { flex: 1; }
   }
+
+  /* 2026 frame */
+  .vw-dialog { width: min(520px, 100%); border: 0; border-radius: 20px; }
+  .vw-header { padding: 16px 18px; border-bottom: 1px solid #e8ede9; }
+  .vw-title { font: 700 1.05rem 'DM Sans', system-ui, sans-serif; letter-spacing: 0; }
+  .vw-close { background: transparent; color: #0f1410; font-size: 1.6rem; }
+  .vw-stepper, .vw-progress { display: none; }
+  @media (max-width: 600px) {
+    .vw-overlay { padding: 0; align-items: flex-end; }
+    .vw-dialog { width: 100%; max-height: 94dvh; border-radius: 20px 20px 0 0; }
+  }
+  .vw-overlay { z-index: 10000; } /* above the floating chat button */
+  .vw-dialog .vw-footer { flex-direction: row; align-items: center; gap: 8px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .vw-dialog .vw-footer-left { width: auto; flex: none; }
+  .vw-dialog .vw-footer-right { width: auto; flex: 1; justify-content: flex-end; margin-left: 0; }
+  .vw-dialog .vw-footer button { flex: none; min-height: 38px; padding: 8px 14px; font-size: 13.5px; border-radius: 9px; box-shadow: none; }
+  .vw-dialog .vw-footer-right { min-width: 0; }
+  .vw-dialog .vw-footer-right button { flex: 0 1 auto; min-width: 0; }
+  .vw-dialog .vw-footer-left button { white-space: nowrap; padding-inline: 6px; }
 `

@@ -992,6 +992,8 @@ export default function AdminVerificationDetail({
                           value={`${pay.currency || 'MWK'} ${Number(pay.payment_amount || 0).toLocaleString()}`}
                         />
                         <InfoRow label="Reference" value={pay.transaction_reference || '—'} />
+                        <InfoRow label="Payer name" value={pay.gateway_payload?.payer_name || '—'} />
+                        <InfoRow label="Amount declared" value={pay.gateway_payload?.amount_deposited ? `MWK ${Number(pay.gateway_payload.amount_deposited).toLocaleString()}` : '—'} />
                         <InfoRow label="Status" value={paymentStatusLabel(pay.payment_status)} />
                         <InfoRow
                           label="Payment date"
