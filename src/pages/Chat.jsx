@@ -1,4 +1,5 @@
 ﻿import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { decryptRows } from '../utils/e2e'
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import {
   resolveChatSource,
@@ -873,8 +874,8 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     const channelName = `chat_${[myId, userId].sort().join('_')}_${source || 'direct'}_${ctxId || 'none'}`
     const channel = supabase
       .channel(channelName)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
-        const msg = payload.new
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async payload => {
+        const msg = await decryptRows(payload.new)
         if (!isRelevantMessage(msg, myId, source, ctxId)) return
         const isIncoming = msg.from_user !== myId
         const pendingMsg = msg
@@ -912,8 +913,8 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
           supabase.from('messages').update({ read: true }).eq('id', msg.id).then(() => {})
         }
       })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, payload => {
-        const msg = payload.new
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, async payload => {
+        const msg = await decryptRows(payload.new)
         if (!isRelevantMessage(msg, myId, source, ctxId)) return
         setMessages(prev => {
           const next = prev.map(m => (m.id === msg.id ? { ...m, ...msg, _status: undefined } : m))
@@ -1085,6 +1086,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       reporter_id: myId,
       reason,
       note: note || null,
+      reporter_text: msg.body || null, // admins cannot decrypt, so the reporter shares it
     })
     if (error) {
       console.warn('[Chat] report message:', error.message)
