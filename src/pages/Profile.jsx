@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useMemo } from 'react'
-import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
+import { useNavigate, useLocation, useSearchParams, useNavigationType } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { AUTH_PROFILE_SELECT, fetchMyContact, fetchMyProfilePrivate } from '../lib/profilePrivacy'
 import { uploadToR2, getR2Url, deleteFromR2 } from '../lib/r2'
@@ -839,6 +839,17 @@ export default function Profile() {
   const [editMode, setEditMode] = useState(false)
   const [form, setForm] = useState({ full_name: '', city: '', phone: '' })
   const [activeGroup, setActiveGroup] = useState('overview')
+  // me-menu: on phones, show the menu first and open one section at a time
+  const [meOpen, setMeOpen] = useState(false)
+  const navigationType = useNavigationType()
+  useEffect(() => {
+    if (navigationType === 'PUSH') setMeOpen(false)
+  }, [location.key, navigationType])
+  useEffect(() => {
+    const onBack = (e) => { if (!e.state?.me) setMeOpen(false) }
+    window.addEventListener('popstate', onBack)
+    return () => window.removeEventListener('popstate', onBack)
+  }, [])
   const [navKey, setNavKey] = useState('overview') // UI highlight key (sold/profile/account etc.)
   const [sellingTab, setSellingTab] = useState('active') // 'active' | 'sold' — UI only within Selling
   const [invSearch, setInvSearch] = useState('')
@@ -996,6 +1007,11 @@ export default function Profile() {
       setInvStatus('active')
     }
 
+    // so the phone's Back button returns to the menu
+    if (!meOpen && !window.location.search && window.matchMedia('(max-width: 767px)').matches) {
+      window.history.pushState({ ...window.history.state, me: true }, '')
+    }
+    setMeOpen(true)
     setActiveGroup(next)
     setNavKey(key)
     setMobileDetail(true)
@@ -2579,7 +2595,7 @@ export default function Profile() {
   const invFeaturedCount = featuredListings.length
 
   return (
-    <div className="mp-page">
+    <div className={`mp-page${meOpen ? ' me-open' : ''}`}>
       <style>{css}</style>
 
       {/* Branded top bar — full width on all devices */}
@@ -2806,6 +2822,8 @@ export default function Profile() {
       </header>
 
       {/* ═══ STEP 4 — Premium marketplace hero (UI only) ═══ */}
+      <button type="button" className="me-back" onClick={() => (window.history.state?.me ? window.history.back() : setMeOpen(false))}>‹ Profile</button>
+
       <section className="me-head" aria-label="My profile">
         <button type="button" className="me-view" onClick={() => navigate('/profile/' + user.id)}>View as buyer</button>
         <button type="button" className="me-photo" onClick={() => fileRef.current?.click()} disabled={uploadingAvatar}>
@@ -2857,6 +2875,26 @@ export default function Profile() {
               : profile.is_verified ? 'Verified' : 'Get verified'}</em>
           </span>
           <b aria-hidden="true">›</b>
+        </button>
+        {[
+          ['shieldCheck', 'Trust and reputation', 'Vouches and deals', () => openGroup('trust')],
+          ['users', 'Followers and following', followerCount + ' followers', () => openGroup('network')],
+          ['shoppingBag', 'Buying and discover', 'Messages, requests, shops', () => openGroup('buying')],
+          ['user', 'Edit profile', 'Name, phone and city', () => openGroup('profile', { edit: true })],
+          ['settings', 'Account and security', 'Password and sign-in', () => openGroup('account')],
+          ['shieldCheck', 'Safety centre', 'Help to stay safe', () => navigate('/safety')],
+        ].map(([icon, title, sub, open]) => (
+          <button type="button" className="me-row" key={title} onClick={open}>
+            <MpIcon name={icon} size={22} />
+            <span>
+              <strong>{title}</strong>
+              <em>{sub}</em>
+            </span>
+            <b aria-hidden="true">›</b>
+          </button>
+        ))}
+        <button type="button" className="me-row" onClick={confirmSignOut}>
+          <span><strong>Log out</strong></span>
         </button>
       </div>
 
@@ -16328,6 +16366,13 @@ const css = `
   }
 
   .me-head, .me-list { display: none; }
+  .me-back { display: none; }
+  @media (max-width: 767px) {
+    .mp-page:not(.me-open) .mp-topbar, .mp-page:not(.me-open) .mp-shell { display: none !important; }
+    .mp-page:not(.me-open) .me-head { padding-top: 8px; }
+    .mp-page.me-open .me-head, .mp-page.me-open .me-list { display: none !important; }
+    .mp-page.me-open .me-back { display: block; min-height: 44px; padding: 0 20px; border: 0; background: none; color: #0B6B3E; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+  }
   /* me-polish */
   @media (max-width: 767px) {
     .mp-page .me-head { gap: 4px; padding: 0 20px 20px; }
