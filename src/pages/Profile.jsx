@@ -2882,7 +2882,7 @@ export default function Profile() {
           ['shoppingBag', 'Buying and discover', 'Messages, requests, shops', () => openGroup('buying')],
           ['user', 'Edit profile', 'Name, phone and city', () => openGroup('profile', { edit: true })],
           ['settings', 'Account and security', 'Password and sign-in', () => openGroup('account')],
-          ['shieldCheck', 'Safety centre', 'Help to stay safe', () => navigate('/safety')],
+          ['info', 'Safety centre', 'Help to stay safe', () => navigate('/safety')],
         ].map(([icon, title, sub, open]) => (
           <button type="button" className="me-row" key={title} onClick={open}>
             <MpIcon name={icon} size={22} />
@@ -2894,6 +2894,7 @@ export default function Profile() {
           </button>
         ))}
         <button type="button" className="me-row" onClick={confirmSignOut}>
+          <MpIcon name="logOut" size={22} />
           <span><strong>Log out</strong></span>
         </button>
       </div>
