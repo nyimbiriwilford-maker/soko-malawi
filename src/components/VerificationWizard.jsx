@@ -1580,11 +1580,11 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                       <div
                         className={`vw-status-hero is-${displayStatus || request.status}`}
                         style={needsMoreInfo ? { background: '#ffedd5', borderColor: '#fdba74' } : (
-                          paymentConfirmed ? { background: '#eff6ff', borderColor: '#93c5fd' } : undefined
+                          paymentConfirmed && !['rejected', 'approved'].includes(request?.status) ? { background: '#eff6ff', borderColor: '#93c5fd' } : undefined
                         )}
                       >
                         <strong style={needsMoreInfo ? { color: '#c2410c' } : (
-                          paymentConfirmed && !needsMoreInfo ? { color: '#1d4ed8' } : undefined
+                          paymentConfirmed && !needsMoreInfo && !['rejected', 'approved'].includes(request?.status) ? { color: '#1d4ed8' } : undefined
                         )}>
                           {needsMoreInfo
                             ? 'Additional information required'
@@ -1598,7 +1598,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                               : displayStatus === VERIFICATION_STATUSES.APPROVED
                                 ? 'Your badge is active.'
                                 : displayStatus === VERIFICATION_STATUSES.REJECTED
-                                  ? (request.rejection_reason || 'Your request was not approved. You may start a new application later.')
+                                  ? (request.rejection_reason ? 'Reason: ' + request.rejection_reason : 'Your application was not approved.')
                                   : displayStatus === VERIFICATION_STATUSES.ADDITIONAL_INFO_REQUIRED
                                     ? 'Your verification needs more information. Update the missing items and resubmit.'
                                     : paymentConfirmed
@@ -1895,7 +1895,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                       {needsMoreInfo ? 'Upload documents' : (paymentConfirmed ? 'Continue application' : 'Continue application')}
                     </button>
                   )}
-                  {paymentConfirmed && !needsMoreInfo && (
+                  {paymentConfirmed && !needsMoreInfo && !['rejected', 'approved'].includes(request?.status) && (
                     <button
                       type="button"
                       className="vw-btn-primary"
@@ -2412,4 +2412,9 @@ const vwCss = `
   .vw-panel, .vw-slot, .vw-slot-head, .vw-slot-file { min-width: 0; }
   .vw-slots { grid-template-columns: minmax(0, 1fr); }
   .vw-slot-name strong { overflow-wrap: anywhere; }
+
+  /* status screen */
+  .vw-footer-right > button { flex: 1 1 140px; justify-content: center; }
+  .vw-status-hero.is-rejected { background: #fef2f2; border-color: #fecaca; }
+  .vw-status-hero.is-rejected strong { color: #b42318; }
 `
