@@ -19,6 +19,7 @@ import useProfileDashboard, {
   parseDeviceFromUserAgent,
 } from '../hooks/useProfileDashboard'
 import VerificationModal from '../components/VerificationModal'
+import PhoneTrust from '../components/profile/PhoneTrust'
 import PhoneListings from '../components/profile/PhoneListings'
 import useVerificationAttention from '../hooks/useVerificationAttention'
 import SellerVerificationBanner from '../components/SellerVerificationBanner'
@@ -2596,7 +2597,7 @@ export default function Profile() {
   const invFeaturedCount = featuredListings.length
 
   return (
-    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}`}>
+    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && activeGroup === 'trust' ? ' me-phone' : ''}`}>
       <style>{css}</style>
 
       {/* Branded top bar — full width on all devices */}
@@ -2836,6 +2837,17 @@ export default function Profile() {
           }}
           onToggleSold={toggleSold}
           onDelete={setDeleteConfirm}
+        />
+      )}
+
+      {meOpen && activeGroup === 'trust' && (
+        <PhoneTrust
+          userId={user?.id}
+          verified={!!profile.is_verified}
+          status={verifyAlert?.show ? verifyAlert.headline : null}
+          deals={dealCount || 0}
+          vouches={vouchesIn?.length || 0}
+          onVerify={() => setShowVerify(true)}
         />
       )}
 
