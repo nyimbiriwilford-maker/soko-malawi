@@ -152,3 +152,18 @@ textarea.pl-input{resize:vertical}
 .pl-input{transition:border-color .15s,box-shadow .15s}
 .pl-input:focus{box-shadow:0 0 0 4px rgba(26,122,74,.14)}
 .pl-chip[aria-pressed=true]{box-shadow:0 4px 12px rgba(26,122,74,.22)}
+
+/* Progress stays visible while scrolling */
+.pl-nav{display:contents}
+.pl-top{position:sticky;top:64px;z-index:20;background:var(--bg);padding:4px 0 8px;margin-bottom:8px}
+.pl-top .pl-progress{margin-bottom:2px}
+.pl-top .pl-head{margin-bottom:0}
+.pl-card .pl-field{scroll-margin-top:170px}
+@media(max-width:768px){
+  .pl-nav{display:none} /* focused posting screen: the dock has Close and Back */
+  .pl-top{top:0;margin:-12px -12px 10px;padding:calc(6px + env(safe-area-inset-top,0px)) 12px 8px;box-shadow:0 4px 12px rgba(15,20,16,.05)}
+  .pl-top .pl-head h1{font-size:19px}
+  .pl-card .pl-field{scroll-margin-top:100px}
+  .pl-typing .pl-bar{display:none}
+  .pl-typing{padding-bottom:45vh} /* room to scroll the last field above the keyboard */
+}
