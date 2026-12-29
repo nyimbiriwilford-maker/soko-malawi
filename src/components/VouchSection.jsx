@@ -125,247 +125,45 @@ export default function VouchSection({ targetUserId, viewerUserId, embedded = fa
         <TrustBadge trustScore={trustScore} dealCount={dealCount} />
       )}
 
-      {/* Personal connection signal (highest trust for viewer) */}
-      {!isOwnProfile && vouchChain && (
-        <VouchChainBanner vouchChain={vouchChain} loading={false} />
+      {!isOwnProfile && !alreadyVouched && vouchChain?.degree === 2 && (
+        <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: '#0B6B3E' }}>Someone you vouched for also vouches for this seller.</p>
       )}
-
-      {/* Social proof — real vouchers */}
-      {count > 0 ? (
-        <div style={{
-          background: '#fff',
-          border: '1px solid #E5E7EB',
-          borderRadius: 16,
-          overflow: 'hidden',
-          boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
-        }}>
-          {/* Proof header */}
-          <div style={{
-            padding: '14px 14px 12px',
-            background: 'linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 100%)',
-            borderBottom: '1px solid #F3F4F6',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                {vouchesIn.slice(0, 4).map((v, i) => (
-                  <div
-                    key={v.id}
-                    style={{
-                      marginLeft: i === 0 ? 0 : -10,
-                      zIndex: 5 - i,
-                      boxShadow: '0 0 0 2px #fff',
-                      borderRadius: '50%',
-                    }}
-                  >
-                    <Avatar profile={v.profiles} size={36} />
-                  </div>
-                ))}
-                {count > 4 && (
-                  <div style={{
-                    marginLeft: -10,
-                    zIndex: 0,
-                    width: 36,
-                    height: 36,
-                    borderRadius: '50%',
-                    background: '#ECFDF5',
-                    border: '2px solid #fff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: '#065F46',
-                  }}>
-                    +{count - 4}
-                  </div>
-                )}
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{
-                  fontSize: 14,
-                  fontWeight: 700,
-                  color: '#111827',
-                  letterSpacing: '-0.02em',
-                  lineHeight: 1.25,
-                }}>
-                  {socialLine}
-                </div>
-                <div style={{
-                  fontSize: 12,
-                  color: '#6B7280',
-                  marginTop: 3,
-                  lineHeight: 1.4,
-                  fontWeight: 500,
-                }}>
-                  Independent vouchers after real marketplace activity
+      {count === 0 ? (
+        <p style={{ margin: 0, fontSize: 13, color: '#54625A' }}>No vouches yet.</p>
+      ) : (
+        <div style={{ border: '1px solid #E2E8E4', borderRadius: 14, padding: '12px 14px', display: 'grid', gap: 12 }}>
+          <strong style={{ fontSize: 15 }}>{count === 1 ? '1 person vouches' : count + ' people vouch'} for this seller</strong>
+          {visibleVouches.map((v) => (
+            <div key={v.id} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Avatar profile={v.profiles} size={36} />
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>{v.profiles?.full_name || 'Community member'}</div>
+                <div style={{ fontSize: 12, color: '#54625A' }}>
+                  Vouched {new Date(v.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}
                 </div>
               </div>
             </div>
-
-            {/* Trust metrics strip */}
-            <div style={{
-              display: 'flex',
-              gap: 8,
-              marginTop: 12,
-              flexWrap: 'wrap',
-            }}>
-              <span style={metricPill}>
-                <strong style={{ color: '#065F46' }}>{count}</strong>
-                &nbsp;{count === 1 ? 'vouch' : 'vouches'}
-              </span>
-              {(dealCount || 0) > 0 && (
-                <span style={metricPill}>
-                  <strong style={{ color: '#065F46' }}>{dealCount}</strong>
-                  &nbsp;confirmed deal{dealCount === 1 ? '' : 's'}
-                </span>
-              )}
-              <span style={{ ...metricPill, background: '#FFFBEB', borderColor: '#FDE68A', color: '#92400E' }}>
-                Verified by community
-              </span>
-            </div>
-          </div>
-
-          {/* Endorsement list */}
-          <div>
-            {visibleVouches.map((v, i) => {
-              const name = v.profiles?.full_name || 'Community member'
-              const when = new Date(v.created_at).toLocaleDateString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              })
-              return (
-                <div
-                  key={v.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 12,
-                    padding: '12px 14px',
-                    borderBottom: i < visibleVouches.length - 1 ? '1px solid #F3F4F6' : 'none',
-                    background: i % 2 === 0 ? '#fff' : '#FAFFFE',
-                  }}
-                >
-                  <Avatar profile={v.profiles} size={40} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      flexWrap: 'wrap',
-                    }}>
-                      <span style={{ fontSize: 13.5, fontWeight: 700, color: '#111827' }}>
-                        {name}
-                      </span>
-                      <span style={{
-                        fontSize: 10,
-                        fontWeight: 700,
-                        color: '#15803d',
-                        background: '#ECFDF5',
-                        border: '1px solid #A7F3D0',
-                        borderRadius: 999,
-                        padding: '2px 8px',
-                      }}>
-                        Stands behind this member
-                      </span>
-                    </div>
-                    <p style={{
-                      margin: '6px 0 0',
-                      fontSize: 13,
-                      color: '#4B5563',
-                      lineHeight: 1.45,
-                      fontWeight: 500,
-                    }}>
-                      “I trust this member on SokoMw.”
-                    </p>
-                    <div style={{
-                      marginTop: 6,
-                      fontSize: 11,
-                      color: '#9CA3AF',
-                      fontWeight: 500,
-                    }}>
-                      Vouched {when}
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
+          ))}
           {count > 3 && (
-            <button
-              type="button"
-              onClick={() => setExpanded((v) => !v)}
-              style={{
-                width: '100%',
-                border: 'none',
-                borderTop: '1px solid #F3F4F6',
-                background: '#FAFAFA',
-                padding: '11px 14px',
-                fontSize: 13,
-                fontWeight: 700,
-                color: '#0F9D58',
-                cursor: 'pointer',
-              }}
-            >
-              {expanded ? 'Show fewer vouchers' : `See all ${count} vouchers`}
+            <button type="button" onClick={() => setExpanded((x) => !x)}
+              style={{ minHeight: 44, border: 0, background: 'none', color: '#0B6B3E', fontWeight: 700, cursor: 'pointer' }}>
+              {expanded ? 'Show fewer' : 'See all ' + count}
             </button>
           )}
         </div>
-      ) : (
-        <div style={{
-          background: 'linear-gradient(180deg, #F9FAFB 0%, #fff 100%)',
-          border: '1px solid #E5E7EB',
-          borderRadius: 16,
-          padding: '16px 14px',
-          textAlign: 'left',
-        }}>
-          <div style={{ fontSize: 13.5, fontWeight: 700, color: '#111827', marginBottom: 4 }}>
-            Building community trust
-          </div>
-          <div style={{ fontSize: 12.5, color: '#6B7280', lineHeight: 1.5, fontWeight: 500 }}>
-            No public vouches yet. Vouches come from real people after marketplace activity —
-            when they appear here, you can buy with more confidence.
-          </div>
-        </div>
       )}
-
-      {/* Why vouches matter */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: '1fr 1fr',
-        gap: 8,
-      }}>
-        {[
-          { t: 'Real people', d: 'Named profiles, not anonymous reviews' },
-          { t: 'Accountable', d: 'Vouchers risk their own reputation' },
-        ].map((item) => (
-          <div
-            key={item.t}
-            style={{
-              background: '#FAFAFA',
-              border: '1px solid #E5E7EB',
-              borderRadius: 12,
-              padding: '10px 11px',
-            }}
-          >
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#111827' }}>{item.t}</div>
-            <div style={{ fontSize: 11, color: '#6B7280', marginTop: 3, lineHeight: 1.35 }}>{item.d}</div>
-          </div>
-        ))}
-      </div>
-
+      <p style={{ margin: 0, fontSize: 12, color: '#54625A' }}>A vouch is a member's personal word, not a guarantee by SokoMW.</p>
       {/* Vouch CTA */}
       {!isOwnProfile && viewerUserId && (
         <div>
-          {canVouch ? (
+          {canVouch || alreadyVouched ? (
             <button
               type="button"
               onClick={handleVouch}
               disabled={working}
               style={{
                 width: '100%',
-                background: alreadyVouched ? '#fff' : '#0F9D58',
+                background: alreadyVouched ? '#fff' : '#0B6B3E',
                 color: alreadyVouched ? '#DC2626' : '#fff',
                 border: alreadyVouched ? '1.5px solid #FECACA' : 'none',
                 borderRadius: 12,
@@ -380,8 +178,8 @@ export default function VouchSection({ targetUserId, viewerUserId, embedded = fa
               {working
                 ? 'Working…'
                 : alreadyVouched
-                  ? 'Withdraw your vouch'
-                  : 'Vouch for this member'}
+                  ? 'Remove my vouch'
+                  : 'Vouch for this seller'}
             </button>
           ) : (
             <div style={{

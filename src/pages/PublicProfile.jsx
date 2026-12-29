@@ -93,7 +93,8 @@ export default function PublicProfile() {
   const [shareToast, setShareToast] = useState('')
   const [showAllSold, setShowAllSold] = useState(false)
   const [coverFailed, setCoverFailed] = useState(false)
-  const { trustScore, dealCount, loading: trustLoading } = useVouchData(id, currentUserId)
+  const [tab, setTab] = useState('listings')
+  const { trustScore, dealCount, vouchesIn, loading: trustLoading } = useVouchData(id, currentUserId)
   const trustScoreTotal = trustScore != null ? (Number(trustScore.total_score) || 0) : null
 
   useEffect(() => { load() }, [id])
@@ -337,6 +338,8 @@ export default function PublicProfile() {
           )}
       </header>
 
+      <div className="pp-layout">
+        <aside className="pp-side">
       {/* 1. Cover + Identity */}
       <div className="pp-card">
         <div className={`pp-cover${!profile.cover_url || coverFailed ? ' pp-cover--empty' : ''}`}>
@@ -366,6 +369,11 @@ export default function PublicProfile() {
           >
             {sellerLevel}
           </div>
+          {vouchesIn?.length > 0 && (
+            <button type="button" className="pp-vouched" onClick={() => setTab('trust')}>
+              🤝 Vouched for by {vouchesIn.length === 1 ? '1 person' : vouchesIn.length + ' people'} ›
+            </button>
+          )}
           <div className="pp-meta-col">
             {profile.city && (
               <span>{profile.city}, Malawi</span>
@@ -415,102 +423,6 @@ export default function PublicProfile() {
         </div>
       </div>
 
-      {/* 3. Trust & Vouches — unified premium panel */}
-      <div className="pp-section">
-        <div className="pp-trust-panel">
-          <div className="pp-trust-panel-head">
-            <div>
-              <p className="pp-trust-panel-title">Trust &amp; Vouches</p>
-              <p className="pp-trust-panel-sub">Reputation signals buyers check first</p>
-            </div>
-            {!trustLoading && trustScoreTotal != null && (
-              <div className="pp-trust-score-pill">
-                <span className="pp-trust-score-n">{Math.round(trustScoreTotal)}</span>
-                <span className="pp-trust-score-l">Score</span>
-              </div>
-            )}
-          </div>
-
-          {/* Highlights as premium chips */}
-          <div className="pp-trust-panel-block">
-            <p className="pp-trust-panel-label">Highlights</p>
-            {!trustLoading && trustHighlights.length > 0 ? (
-              <div className="pp-trust-chips">
-                {trustHighlights.map((h) => (
-                  <span key={h.key} className="pp-trust-chip">
-                    <span className="pp-trust-chip-check" aria-hidden="true">✓</span>
-                    {h.label}
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p className="pp-trust-empty">
-                {trustLoading ? 'Loading trust signals…' : 'New seller building trust on SokoMw.'}
-              </p>
-            )}
-          </div>
-
-          <div className="pp-trust-panel-divider" />
-
-          {/* Vouches — social proof designed to raise buyer confidence */}
-          <div className="pp-trust-panel-block">
-            <p className="pp-trust-panel-label">Who stands behind this member</p>
-            <div className="pp-vouch-embed">
-              <VouchSection
-                targetUserId={id}
-                viewerUserId={currentUserId}
-                embedded
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Achievements */}
-      {unlockedAchievements.length > 0 && (
-        <div className="pp-section">
-          <p className="pp-ach-head">Achievements</p>
-          <div className="pp-ach-grid">
-            {unlockedAchievements.map((a) => (
-              <div key={a.id} className="pp-ach-card">
-                <div className="pp-ach-badge" aria-hidden="true">
-                  {ACHIEVEMENT_ICONS[a.id]}
-                </div>
-                <p className="pp-ach-label">{a.label}</p>
-                <p className="pp-ach-hint">{a.hint}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 5. Statistics */}
-      <div className="pp-section">
-        <div className="pp-stats-wrap">
-          <p className="pp-stats-title">Statistics</p>
-          <div className="pp-stats pp-stats--4">
-            <div className="pp-stat">
-              <div className="pp-stat-n">{listings.length}</div>
-              <div className="pp-stat-l">Listings</div>
-            </div>
-            <div className="pp-stat">
-              <div className="pp-stat-n">{soldCount}</div>
-              <div className="pp-stat-l">Sold</div>
-            </div>
-            <div className="pp-stat">
-              <div className="pp-stat-n">{followerCount}</div>
-              <div className="pp-stat-l">Followers</div>
-            </div>
-            <div className="pp-stat">
-              <div className="pp-stat-n">
-                {trustScoreTotal != null && !trustLoading ? Math.round(trustScoreTotal) : '—'}
-              </div>
-              <div className="pp-stat-l">Trust Score</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Owner-only followers manager */}
       {isOwnProfile && (
         <div className="pp-section">
@@ -554,6 +466,14 @@ export default function PublicProfile() {
         </div>
       )}
 
+        </aside>
+        <main className="pp-main">
+          <div className="pp-tabs">
+            {[['listings', 'Listings'], ['trust', 'Trust'], ['stats', 'Stats']].map(([key, name]) => (
+              <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{name}</button>
+            ))}
+          </div>
+          <div hidden={tab !== 'listings'}>
       {/* 7. Active Listings */}
       <div className="pp-section">
         <p className="pp-active-head">Active Listings ({listings.length})</p>
@@ -564,7 +484,7 @@ export default function PublicProfile() {
             {listings.map((l) => {
               const thumb = l.images?.[0] || null
               const isFeatured = isListingFeatured(l)
-              const loc = l.district || l.city || l.area || null
+              const loc = [...new Set([l.area, l.city || l.district].map((x) => x?.trim()).filter(Boolean))].join(', ') || null
               const views = l.view_count ?? l.views ?? null
               const posted = l.created_at
                 ? new Date(l.created_at).toLocaleDateString(undefined, {
@@ -632,6 +552,65 @@ export default function PublicProfile() {
           )}
         </div>
       )}
+          </div>
+          <div hidden={tab !== 'trust'}>
+            <div className="pp-section">
+              <section className="pp-tr-card">
+                <h2>Can you trust this seller?</h2>
+                <ul>
+                  {[
+                    [!!profile.is_verified,
+                      profile.is_verified ? 'Identity verified' : 'Identity not verified yet',
+                      profile.is_verified ? 'SokoMW has verified who this seller is.' : 'SokoMW has not confirmed who this seller is.'],
+                    [dealCount > 0,
+                      trustLoading ? 'Checking deals…' : dealCount > 0 ? dealCount + (dealCount === 1 ? ' completed deal' : ' completed deals') : 'No completed deals yet',
+                      'Deals confirmed on SokoMW.'],
+                  ].map(([ok, title, note]) => (
+                    <li key={note} className={ok ? 'is-ok' : ''}>
+                      <i aria-hidden="true">{ok ? '✓' : '–'}</i>
+                      <div><strong>{title}</strong><span>{note}</span></div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+              <section className="pp-tr-card">
+                <h2>What other members say</h2>
+                <VouchSection targetUserId={id} viewerUserId={currentUserId} embedded />
+              </section>
+              <p className="pp-tr-safe"><strong>Stay safe:</strong> see the item before you pay.</p>
+            </div>
+          </div>
+          <div hidden={tab !== 'stats'}>
+      {/* 5. Statistics */}
+      <div className="pp-section">
+        <div className="pp-stats-wrap">
+          <p className="pp-stats-title">Statistics</p>
+          <div className="pp-stats pp-stats--4">
+            <div className="pp-stat">
+              <div className="pp-stat-n">{listings.length}</div>
+              <div className="pp-stat-l">Listings</div>
+            </div>
+            <div className="pp-stat">
+              <div className="pp-stat-n">{soldCount}</div>
+              <div className="pp-stat-l">Sold</div>
+            </div>
+            <div className="pp-stat">
+              <div className="pp-stat-n">{followerCount}</div>
+              <div className="pp-stat-l">Followers</div>
+            </div>
+            <div className="pp-stat">
+              <div className="pp-stat-n">
+                {trustScoreTotal != null && !trustLoading ? Math.round(trustScoreTotal) : '—'}
+              </div>
+              <div className="pp-stat-l">Trust Score</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+          </div>
+        </main>
+      </div>
     </div>
   )
 }
@@ -781,4 +760,67 @@ const PP_CSS = `
 
 .pp-empty{text-align:center;padding:32px 16px;color:#9ca3af;font-size:13.5px;background:#fff;border-radius:14px;border:1px solid #ebebeb}
 .pp-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 20px;border-radius:999px;font-size:13px;font-weight:600;box-shadow:0 4px 20px rgba(0,0,0,.18);z-index:100}
+
+.pp-layout{display:grid;grid-template-columns:minmax(0,1fr)}
+.pp-side,.pp-main{min-width:0}
+.pp-tabs{display:flex;gap:8px;margin:0 14px 12px}
+.pp-tabs button{min-height:44px;padding:0 18px;border-radius:99px;border:1px solid #E2E8E4;background:#fff;color:#54625A;font:600 14px inherit;font-family:inherit;cursor:pointer}
+.pp-tabs button[aria-pressed="true"]{background:#0B6B3E;border-color:#0B6B3E;color:#fff}
+.pp-btn-message{background:#0B6B3E;min-height:48px}
+.pp-btn-call,.pp-btn-share{min-height:48px}
+.pp-active-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pp-alc-foot{display:none}
+.pp-alc-btn{min-height:44px}
+@media (min-width:900px){
+  .pp-page{max-width:1100px}
+  .pp-layout{grid-template-columns:360px minmax(0,1fr);align-items:start}
+  .pp-main{padding-top:12px}
+  .pp-active-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.pp-vouched{min-height:44px;border:0;background:none;color:#0B6B3E;font:600 13px inherit;font-family:inherit;cursor:pointer}
+
+/* follow-fix */
+.pp-actions-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pp-actions-row > *{min-width:0;width:100%}
+.pp-actions-row button{box-sizing:border-box;white-space:nowrap;padding-left:4px!important;padding-right:4px!important;font-size:13px!important}
+.pp-btn-follow-wrap{display:flex}
+.pp-btn-follow-wrap *{min-width:0!important;max-width:100%}
+.pp-btn-follow-wrap button{width:100%!important}
+
+/* card-standard */
+.pp-active-grid{align-items:stretch}
+.pp-alc{height:100%;min-width:0}
+.pp-alc-media{position:relative;width:100%;height:auto!important;aspect-ratio:1/1;overflow:hidden}
+.pp-alc-media img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pp-alc-body{display:flex;flex-direction:column;flex:1;gap:4px;padding:10px!important;min-width:0}
+.pp-alc-title,.pp-alc-price,.pp-alc-meta{margin:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp-alc-title{font-size:14px!important}
+.pp-alc-price{font-size:14px!important;color:#0B6B3E!important}
+.pp-alc-meta{display:block!important;font-size:12px!important;min-height:18px;line-height:18px}
+.pp-alc-meta span{margin-right:6px}
+.pp-alc-btn{margin-top:auto!important;white-space:nowrap;min-height:44px;padding:0 8px!important}
+
+/* card-location */
+.pp-alc-meta{min-height:36px}
+.pp-alc-meta span{display:block;margin:0;overflow:hidden;text-overflow:ellipsis}
+.pp-tr-card{background:#fff;border:1px solid #E2E8E4;border-radius:16px;padding:16px;margin-bottom:12px}
+.pp-tr-card h2{margin:0 0 12px;font-size:16px;color:#13201A}
+.pp-tr-card ul{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.pp-tr-card li{display:flex;gap:12px;align-items:flex-start}
+.pp-tr-card li i{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#EEF1EF;color:#54625A;font-style:normal;font-weight:700}
+.pp-tr-card li.is-ok i{background:#0B6B3E;color:#fff}
+.pp-tr-card li strong{display:block;font-size:14px;color:#13201A}
+.pp-tr-card li span{display:block;font-size:13px;line-height:1.45;color:#54625A}
+.pp-tr-safe{margin:0;padding:12px 16px;border-radius:14px;background:#FFF6DD;font-size:13px;color:#13201A}
+
+/* sticky-side */
+@media (min-width:900px){
+  .pp-side{position:sticky;top:72px;align-self:start;max-height:calc(100vh - 80px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+}
+
+/* sticky-tabs */
+@media (min-width:900px){
+  .pp-main{padding-top:0}
+  .pp-tabs{position:sticky;top:54px;z-index:5;margin:0 0 4px;padding:12px 14px;background:#f7f8fa}
+}
 `
