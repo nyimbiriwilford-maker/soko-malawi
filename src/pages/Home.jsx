@@ -51,7 +51,7 @@ import {
   ALL_CATEGORIES,
 } from '../constants/homeConstants'
 import {
-  isFlashActive, isListingFeatured, isListingActive, isJobListing, getBannerCta, prioritizeFeatured, rotateFeaturedFairly,
+  isFlashActive, isListingFeatured, isListingActive, isJobListing, getBannerCta, parseBannerLink, getBannerBackground, prioritizeFeatured, rotateFeaturedFairly,
   sortProductsSmart, trackSearch, imageUrlLoaded, markImageUrlLoaded,
 } from '../utils/homeUtils'
 import { buildChatPath } from '../utils/chatSources'
@@ -2281,7 +2281,13 @@ function LookingForSection({ navigate, requests, loading, userLat, userLng, acti
           .lf-home-title {
             font-family: Sora, system-ui, sans-serif; font-size: 20px; font-weight: 800;
             color: #0f172a; letter-spacing: -0.4px; margin: 0; line-height: 1.2;
-            min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere;
+          }
+          @media (max-width: 420px) {
+            .lf-home-head { gap: 8px; }
+            .lf-home-title { font-size: 17px; letter-spacing: -0.2px; }
+            .lf-home-actions { gap: 4px; }
+            .lf-home-seeall { font-size: 13px; padding: 0 4px; gap: 2px; }
           }
           @media (min-width: 1100px) { .lf-home-title { font-size: 22px; } }
           .lf-home-actions {
@@ -4036,7 +4042,8 @@ function resolveBannerImageUrl(url) {
   return url
 }
 
-function mapBanner(row) {
+export function mapBanner(row) {
+  const background = getBannerBackground(row)
   return {
     id: row.id,
     title: row.title,
@@ -4053,9 +4060,16 @@ function mapBanner(row) {
     desktopImage: resolveBannerImageUrl(row.desktop_image_url || row.image_url || row.mobile_image_url),
     mobileImage: resolveBannerImageUrl(row.mobile_image_url || row.image_url || row.desktop_image_url),
     imagePos: row.image_pos || 'center center',
-    cta: row.button_text || 'Learn More',
+    cta: row.button_text || '',
     path: row.button_link || '/',
     accent: row.accent || '#0F9D58',
+    backgroundColor: background.solid,
+    backgroundSecond: background.second,
+    backgroundStyle: background.style,
+    backgroundMode: background.mode,
+    backgroundDirection: background.direction,
+    backgroundStops: background.stops,
+    textColor: row.text_color === 'light' ? 'light' : 'dark',
     badge: row.badge || '',
     badgeIcon: row.badge_icon || '',
     priority: row.priority ?? 5,
@@ -4079,89 +4093,24 @@ function getActiveSlides(slides) {
     .sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999))
 }
 
-function HeroBanner({ navigate, onSearch, onNotify, slides: externalSlides }) {
+export function HeroBanner({ navigate, slides: externalSlides, previewMode = null, pickMode = false, onPreviewImageClick = null }) {
   const [fetchedSlides, setFetchedSlides] = useState([])
   const [dbLoaded, setDbLoaded] = useState(false)
-  const [imgFailed, setImgFailed] = useState(false)
-  const [searchFocused, setSearchFocused] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [liveResults, setLiveResults] = useState(null)
-  const [liveLoading, setLiveLoading] = useState(false)
-  const searchRef = useRef(null)
-  const searchInputRef = useRef(null)
-
-  const POPULAR_SEARCHES = ['Phones', 'Clothes', 'Cars', 'Farm products', 'Electronics']
-  const SEARCH_CATEGORIES = [
-    { key: 'Electronics', label: 'Electronics' },
-    { key: 'Clothing', label: 'Fashion' },
-    { key: 'Vehicles', label: 'Vehicles' },
-    { key: 'Agriculture', label: 'Agriculture' },
-    { key: 'Services', label: 'Services' },
-  ]
-
-  const handleSearchSubmit = (val) => {
-    if (onSearch && val.trim()) onSearch(val.trim())
-    setSearchFocused(false)
-  }
-
-  const handleSuggestionClick = (term) => {
-    setSearchQuery(term)
-    if (onSearch) onSearch(term)
-    setSearchFocused(false)
-  }
-
-  const handleCategoryClick = (catKey) => {
-    if (onSearch) onSearch('', { category: catKey })
-    setSearchQuery('')
-    setSearchFocused(false)
-  }
-
-  // Debounced live search
-  useEffect(() => {
-    if (!searchQuery.trim() || !searchFocused) {
-      setLiveResults(null)
-      setLiveLoading(false)
-      return
-    }
-    const q = searchQuery.trim().toLowerCase()
-    setLiveLoading(true)
-    const timer = setTimeout(async () => {
-      try {
-        const [listingsData, shopsData] = await Promise.all([
-          supabase.from('listings')
-            .select('id,title,price,images,city')
-            .in('status', ['published', 'active'])
-            .ilike('title', `%${q}%`)
-            .order('created_at', { ascending: false })
-            .limit(5),
-          supabase.from('shops')
-            .select('id,name,slug,logo_url,city')
-            .eq('is_active', true)
-            .ilike('name', `%${q}%`)
-            .limit(3),
-        ])
-        setLiveResults({
-          listings: (listingsData.data || []).filter(l => !isJobListing(l)),
-          shops: shopsData.data || [],
-        })
-      } catch (e) {
-        console.error('Live search error:', e)
-        setLiveResults({ listings: [], shops: [] })
-      }
-      setLiveLoading(false)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [searchQuery, searchFocused])
-
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (searchRef.current && !searchRef.current.contains(e.target)) {
-        setSearchFocused(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+  const [idx, setIdx] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const [mediaErrors, setMediaErrors] = useState({})
+  const [mobileIdx, setMobileIdx] = useState(0)
+  const [mobilePaused, setMobilePaused] = useState(false)
+  const [mobileFallbacks, setMobileFallbacks] = useState({})
+  const [reducedMotion, setReducedMotion] = useState(() => (
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  ))
+  const mobileTrackRef = useRef(null)
+  const touchStartRef = useRef(null)
+  const touchMovedRef = useRef(false)
+  const touchResetTimerRef = useRef(null)
 
   const fetchBanners = useCallback(async () => {
     try {
@@ -4187,7 +4136,6 @@ function HeroBanner({ navigate, onSearch, onNotify, slides: externalSlides }) {
           .or(`end_date.is.null,end_date.gte.${now}`)
           .order('priority', { ascending: true })
         data = res2.data || []
-        // Batched fetch linked listings
         const ids = [...new Set((data || []).map(b => b.listing_id).filter(Boolean))]
         let listingMap = {}
         if (ids.length) {
@@ -4203,48 +4151,109 @@ function HeroBanner({ navigate, onSearch, onNotify, slides: externalSlides }) {
     setDbLoaded(true)
   }, [])
 
-  useEffect(() => {
-    fetchBanners()
-  }, [fetchBanners])
+  const hasExternalSlides = !!externalSlides
 
-  // Refetch when the user returns to the tab (e.g. after saving in admin)
   useEffect(() => {
+    if (hasExternalSlides) return
+    fetchBanners()
+  }, [fetchBanners, hasExternalSlides])
+
+  useEffect(() => {
+    if (hasExternalSlides) return
     const onShow = () => { fetchBanners() }
     document.addEventListener('visibilitychange', onShow)
     return () => document.removeEventListener('visibilitychange', onShow)
-  }, [fetchBanners])
+  }, [fetchBanners, hasExternalSlides])
 
   const source = externalSlides || fetchedSlides
   const slides = getActiveSlides(source)
   const n = slides.length
-  const [idx, setIdx] = useState(0)
-  const [paused, setPaused] = useState(false)
-  const [fade, setFade] = useState('in')
-
-  const goTo = (i) => {
-    if (fade === 'out') return
-    setFade('out')
-    setTimeout(() => {
-      setIdx(i)
-      setFade('in')
-    }, 400)
-  }
 
   useEffect(() => {
-    if (paused || searchFocused || n < 2) return
+    if (idx >= n) setIdx(0)
+  }, [idx, n])
+
+  useEffect(() => {
+    if (paused || n < 2) return
+    const t = setInterval(() => setIdx(i => (i + 1) % n), 5000)
+    return () => clearInterval(t)
+  }, [paused, n])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onChange = (e) => setReducedMotion(e.matches)
+    if (mq.addEventListener) mq.addEventListener('change', onChange)
+    else if (mq.addListener) mq.addListener(onChange)
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', onChange)
+      else if (mq.removeListener) mq.removeListener(onChange)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (mobileIdx >= n) {
+      setMobileIdx(0)
+      const track = mobileTrackRef.current
+      if (track) track.scrollLeft = 0
+    }
+  }, [mobileIdx, n])
+
+  useEffect(() => {
+    if (n < 2 || reducedMotion || mobilePaused) return
     const t = setInterval(() => {
-      setFade('out')
-      setTimeout(() => {
-        setIdx(i => (i + 1) % n)
-        setFade('in')
-      }, 400)
+      const next = (mobileIdx + 1) % n
+      const track = mobileTrackRef.current
+      if (track && track.clientWidth > 0) {
+        track.scrollTo({ left: next * track.clientWidth, behavior: 'smooth' })
+      }
+      setMobileIdx(next)
     }, 5000)
     return () => clearInterval(t)
-  }, [paused, searchFocused, n])
+  }, [n, reducedMotion, mobilePaused, mobileIdx])
 
-  // Track banner impressions (only for DB-sourced slides)
+  useEffect(() => () => {
+    if (touchResetTimerRef.current) clearTimeout(touchResetTimerRef.current)
+  }, [])
+
+  const handleMobileScroll = () => {
+    const track = mobileTrackRef.current
+    if (!track || track.clientWidth <= 0) return
+    const next = Math.max(0, Math.min(n - 1, Math.round(track.scrollLeft / track.clientWidth)))
+    setMobileIdx(prev => (prev === next ? prev : next))
+  }
+
+  const handleMobileTouchStart = (e) => {
+    const touch = e.touches?.[0]
+    touchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null
+    touchMovedRef.current = false
+    if (touchResetTimerRef.current) {
+      clearTimeout(touchResetTimerRef.current)
+      touchResetTimerRef.current = null
+    }
+    setMobilePaused(true)
+  }
+
+  const handleMobileTouchMove = (e) => {
+    const start = touchStartRef.current
+    const touch = e.touches?.[0]
+    if (!start || !touch) return
+    if (Math.abs(touch.clientX - start.x) > 8 || Math.abs(touch.clientY - start.y) > 8) {
+      touchMovedRef.current = true
+    }
+  }
+
+  const handleMobileTouchEnd = () => {
+    touchStartRef.current = null
+    setMobilePaused(false)
+    touchResetTimerRef.current = window.setTimeout(() => {
+      touchMovedRef.current = false
+      touchResetTimerRef.current = null
+    }, 350)
+  }
+
   const trackedImpression = useRef(null)
-  const isDbSource = !externalSlides && dbLoaded
+  const isDbSource = !hasExternalSlides && dbLoaded
   const currentSlideId = slides[idx]?.id
   useEffect(() => {
     if (!isDbSource || !currentSlideId) return
@@ -4254,592 +4263,343 @@ function HeroBanner({ navigate, onSearch, onNotify, slides: externalSlides }) {
       p_banner_id: currentSlideId,
       p_metric: 'impression',
     }).then(() => {}).catch(() => {})
-  }, [idx, isDbSource, fetchedSlides, currentSlideId])
+  }, [idx, isDbSource, currentSlideId])
 
   const slide = slides[idx]
-  const [imgLoaded, setImgLoaded] = useState(false)
-  const [lowRatio, setLowRatio] = useState(false)
-  const [imgAttempt, setImgAttempt] = useState(0)
-  const [allFailed, setAllFailed] = useState(false)
-  const phoneImageUrls = [slide?.mobileImage, slide?.image, slide?.desktopImage].filter(Boolean)
-  useEffect(() => { setImgFailed(false); setImgLoaded(false); setLowRatio(false); setImgAttempt(0); setAllFailed(false) }, [idx, slide?.id])
-  const handleImgLoad = (e) => {
-    setImgLoaded(true)
-    const nw = e?.target?.naturalWidth
-    const nh = e?.target?.naturalHeight
-    if (nw && nh && nw / nh < 1.3) setLowRatio(true)
-  }
-  const handleImgError = () => {
-    setImgLoaded(true)
-    if (imgAttempt < phoneImageUrls.length - 1) {
-      setImgAttempt(a => a + 1)
-      setImgLoaded(false)
-    } else {
-      setAllFailed(true)
+  const desktopMediaRef = useRef(null)
+  const desktopImageRef = useRef(null)
+  const [desktopGeometry, setDesktopGeometry] = useState({
+    cardHeight: 0,
+    mediaWidth: 0,
+    imageWidth: 0,
+    imageHeight: 0,
+  })
+  const updateDesktopGeometry = useCallback(() => {
+    const media = desktopMediaRef.current
+    if (!media) return
+    const image = desktopImageRef.current
+    const next = {
+      cardHeight: media.clientHeight,
+      mediaWidth: media.clientWidth,
+      imageWidth: image?.naturalWidth || 0,
+      imageHeight: image?.naturalHeight || 0,
+    }
+    setDesktopGeometry(prev => (
+      prev.cardHeight === next.cardHeight &&
+      prev.mediaWidth === next.mediaWidth &&
+      prev.imageWidth === next.imageWidth &&
+      prev.imageHeight === next.imageHeight
+    ) ? prev : next)
+  }, [])
+  useEffect(() => { setMediaErrors({}) }, [idx, slide?.id])
+  const desktopSrc = slide ? (
+    mediaErrors.desktop
+      ? (slide.mobileImage || slide.image)
+      : (slide.desktopImage || slide.mobileImage || slide.image)
+  ) : ''
+  useLayoutEffect(() => {
+    updateDesktopGeometry()
+    const media = desktopMediaRef.current
+    if (!media) return undefined
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateDesktopGeometry) : null
+    if (observer) {
+      observer.observe(media)
+      if (desktopImageRef.current) observer.observe(desktopImageRef.current)
+    }
+    window.addEventListener('resize', updateDesktopGeometry)
+    return () => {
+      if (observer) observer.disconnect()
+      window.removeEventListener('resize', updateDesktopGeometry)
+    }
+  }, [updateDesktopGeometry, slide?.id, desktopSrc, previewMode])
+
+  if (!slide) return null
+
+  const listing = slide.listing && isListingActive(slide.listing) ? slide.listing : null
+  const ctaLabel = String(slide.cta || '').trim()
+    || (listing ? getBannerCta(listing, slide.cta_label) : '')
+
+  const background = getBannerBackground({
+    background_mode: slide.backgroundMode,
+    background_color: slide.backgroundColor,
+    background_color_2: slide.backgroundSecond,
+    background_direction: slide.backgroundDirection,
+    background_stops: slide.backgroundStops,
+  }, {
+    cardHeight: desktopGeometry.cardHeight,
+    mediaWidth: desktopGeometry.mediaWidth,
+    imageWidth: desktopGeometry.imageWidth,
+    imageHeight: desktopGeometry.imageHeight,
+    imagePosition: slide.imagePos,
+  })
+  const bg = background.style || '#FFFFFF'
+  const lightText = slide.textColor === 'light'
+  const titleColor = lightText ? '#ffffff' : '#111827'
+  const descColor = lightText ? 'rgba(255,255,255,0.82)' : '#4b5563'
+
+  const getBannerAction = (targetSlide) => {
+    const targetListing = targetSlide?.listing && isListingActive(targetSlide.listing) ? targetSlide.listing : null
+    const rawLink = String(targetSlide?.path || '').trim() || (targetListing ? `/listing/${targetListing.id}` : '/')
+    const parsed = parseBannerLink(rawLink)
+    return {
+      type: parsed.type === 'invalid' ? 'internal' : parsed.type,
+      href: parsed.type === 'invalid' ? '/listings' : parsed.href,
     }
   }
-  if (!slide || imgFailed) return null
+
+  const handleActivate = (targetSlide) => {
+    if (previewMode) return
+    const target = targetSlide || slide
+    if (!target) return
+    if (isDbSource && target.id) {
+      supabase.rpc('increment_banner_metric', {
+        p_banner_id: target.id,
+        p_metric: 'click',
+      }).then(() => {}).catch(() => {})
+    }
+    const action = getBannerAction(target)
+    if (action.type === 'external') {
+      window.open(action.href, '_blank', 'noopener,noreferrer')
+    } else {
+      navigate(action.href)
+    }
+  }
+
+  const getMobileSrc = (s) => {
+    if (mobileFallbacks[s.id]) return s.desktopImage || s.image
+    return s.mobileImage || s.desktopImage || s.image
+  }
 
   return (
-    <div className="hero-banner-wrap" style={{ width: '100%', boxSizing: 'border-box', position: 'relative', zIndex: 0 }}>
-      <section className="hero-banner" style={{
-        position: 'relative', zIndex: 1,
-        background: 'transparent',
-        borderRadius: 0,
-        margin: '0 auto',
-        maxWidth: 1400,
-        border: 'none',
-        boxShadow: 'none',
-      }}>
+    <div className={'hero-banner-wrap' + (previewMode ? ` hero-view-${previewMode}` : '')} style={{ width: '100%', boxSizing: 'border-box', position: 'relative', zIndex: 0 }}>
       <style>{`
-        @keyframes heroFadeSlide {
-          from { opacity: 0; transform: translateY(20px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes heroScaleIn {
-          from { opacity: 0; transform: scale(0.98); }
-          to { opacity: 1; transform: scale(1); }
-        }
-        @keyframes spinner {
-          to { transform: rotate(360deg); }
-        }
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-        .hero-banner, .hero-inner, .hero-visual, .hero-image-wrapper, .hero-content, .hero-dots {
-          background: transparent !important;
-          border: none !important;
-          box-shadow: none !important;
-        }
-        .hero-banner {
-          border-radius: 0 !important;
-          overflow: visible;
-        }
-        @media (min-width: 1100px) {
-          .hero-banner { border-radius: 18px !important; }
-          .hero-visual, .hero-image-wrapper, .hero-image-wrapper img, .hero-visual img { border-radius: 18px !important; }
-          .hero-visual { height: 260px; }
-          .hero-image-wrapper { height: 100%; }
-        }
-        .hero-banner-wrap {
-          padding: 0 14px !important;
-          margin-top: 12px !important;
-          margin-bottom: 0 !important;
-        }
+        .hero-banner-wrap { padding: 0 !important; margin: 0 !important; }
+        .hero-banner { width: 100%; max-width: 1400px; margin: 0 auto; }
         @media (min-width: 768px) {
-          .hero-banner-wrap {
-            padding: 0 14px !important;
-            margin-top: 16px !important;
-            margin-bottom: 0 !important;
-          }
+          .hero-banner-wrap { padding: 0 14px !important; margin-top: 16px !important; }
         }
         @media (min-width: 1100px) {
-          .hero-banner-wrap {
-            padding: 0 24px !important;
-            margin-top: 20px !important;
-            margin-bottom: 0 !important;
-          }
+          .hero-banner-wrap { padding: 0 24px !important; margin-top: 20px !important; }
         }
-        .hero-inner {
-          background: transparent !important;
+        .hero-banner-wrap.hero-view-desktop { padding: 0 !important; margin-top: 0 !important; }
+        .hero-banner-wrap.hero-view-mobile { padding: 0 !important; margin-top: 0 !important; }
+        .hero-banner-wrap.hero-view-desktop .hero-desktop-card { width: 100%; height: 320px; }
+        .hero-banner-wrap.hero-view-desktop .hero-card-content { padding: 28px 16px 28px 36px; }
+        .hero-banner-wrap.hero-view-desktop .hero-card-title { font-size: 30px; }
+        .hero-mobile-carousel { display: block; }
+        .hero-mobile-track {
+          display: flex; width: 100%;
+          overflow-x: auto; overflow-y: hidden;
+          scroll-snap-type: x mandatory;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none; -ms-overflow-style: none;
+          overscroll-behavior-x: contain;
+        }
+        .hero-mobile-track::-webkit-scrollbar { display: none; }
+        .hero-mobile-slide-item {
+          flex: 0 0 100%; width: 100%; box-sizing: border-box;
+          padding: 12px 12px 20px;
+          display: flex; justify-content: center;
+          scroll-snap-align: center; scroll-snap-stop: always;
+        }
+        .hero-mobile-slide {
+          display: block; width: 100%; padding: 0; border: 0; margin: 0;
+          background: #eef2f0; cursor: pointer; overflow: hidden;
           border-radius: 16px;
+          box-shadow: 0 4px 14px rgba(0,0,0,0.10);
         }
-        .hero-inner {
-          display: grid;
-          grid-template-columns: 1.1fr 0.9fr;
-          min-height: 420px;
-          max-height: 560px;
-          gap: 0;
-          align-items: stretch;
+        .hero-mobile-slide img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+        .hero-mobile-dots {
+          display: flex; align-items: center; justify-content: center; gap: 6px;
+          padding: 0; margin: -12px 0 0;
+        }
+        .hero-mobile-dot {
+          width: 6px; height: 6px; border-radius: 999px; border: none; padding: 0;
+          background: #cfd8d3; cursor: pointer; transition: all 0.2s ease;
+        }
+        .hero-mobile-dot.is-active { width: 20px; height: 6px; background: #0F9D58; }
+        .hero-desktop-card {
+          position: relative;
+          display: none;
+          height: 320px;
+          border-radius: 18px;
+          overflow: hidden;
+          cursor: pointer;
+          outline: none;
+          transition: box-shadow 0.2s ease;
+          animation: heroCardIn 0.35s ease both;
+        }
+        .hero-desktop-card:hover { box-shadow: 0 10px 30px rgba(15,23,42,0.12); }
+        .hero-desktop-card:focus-visible { box-shadow: 0 0 0 3px rgba(15,157,88,0.35); }
+        .hero-card-content {
+          position: relative; z-index: 1;
+          width: 40%; max-width: 40%; height: 100%; box-sizing: border-box;
+          display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
+          padding: 28px 16px 28px clamp(24px, 3vw, 40px);
+          min-width: 0; overflow: hidden;
+        }
+        .hero-card-title {
+          margin: 0; font-family: ${T.fontDisplay};
+          font-size: clamp(24px, 2.5vw, 34px); font-weight: 800; line-height: 1.15;
+          letter-spacing: -0.5px; white-space: pre-line; overflow-wrap: anywhere;
+          display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        .hero-card-desc {
+          margin: 10px 0 0; font-size: 14px; line-height: 1.5;
+          display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+          overflow-wrap: anywhere;
+        }
+        .hero-card-btn {
+          display: inline-flex; align-items: center; max-width: 100%;
+          margin-top: 18px; padding: 11px 22px; border-radius: 12px;
+          font-size: 14px; font-weight: 700; color: #fff;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
           box-sizing: border-box;
         }
-        .hero-content {
-          animation: heroFadeSlide 0.6s ease both;
-          max-width: 520px;
-          padding: 48px 0 40px 48px;
-          display: flex;
-          flex-direction: column;
-          gap: 0;
+        .hero-card-media {
+          position: absolute; top: 0; right: 0; height: 100%; width: 60%; max-width: 60%;
+          display: flex; align-items: center; justify-content: flex-end;
         }
-        .hero-visual {
-          animation: heroScaleIn 0.6s ease 0.05s both;
-          position: absolute;
-          inset: 0;
-          left: 55%;
-          border-radius: 0 24px 24px 0;
-          overflow: hidden;
+        .hero-card-media img {
+          display: block; height: 100%; width: auto; max-width: 100%;
+          object-fit: contain; object-position: right center;
+          margin-left: auto;
         }
-        .hero-visual img {
-          width: 100%; height: 100%;
-          object-fit: cover;
-          display: block;
+        @keyframes heroCardIn { from { transform: translateY(6px); } to { transform: translateY(0); } }
+        .hero-dots { display: none; align-items: center; justify-content: center; gap: 6px; padding: 12px 0 0; }
+        .hero-dot { width: 7px; height: 7px; border-radius: 999px; border: none; padding: 0; cursor: pointer; background: #cfd8d3; transition: all 0.2s ease; }
+        .hero-dot.is-active { width: 24px; background: #0F9D58; }
+        @media (min-width: 768px) {
+          .hero-mobile-carousel { display: none; }
+          .hero-mobile-slide { display: none; }
+          .hero-desktop-card { display: block; }
+          .hero-dots { display: flex; }
         }
-        .hero-search {
-          display: flex;
-          align-items: center;
-          gap: 0;
-          background: #fff;
-          height: 60px;
-          border-radius: 16px;
-          transition: box-shadow 0.3s ease;
-          box-shadow: 0 10px 30px rgba(0,0,0,0.08);
-        }
-        .hero-search:focus-within {
-          box-shadow: 0 10px 30px rgba(0,0,0,0.08), 0 0 0 3px rgba(15,157,88,0.12);
-        }
-        .hero-search-input {
-          flex: 1;
-          border: none;
-          outline: none;
-          padding: 0 16px;
-          font-size: 14px;
-          font-family: inherit;
-          color: #111827;
-          background: transparent;
-          min-width: 0;
-        }
-        .hero-search-input::placeholder { color: #9CA3AF; }
-        .hero-entrance-badge { animation: heroFadeSlide 0.5s cubic-bezier(0.22,1,0.36,1) 0.05s both; }
-        .hero-entrance-title { animation: heroFadeSlide 0.5s cubic-bezier(0.22,1,0.36,1) 0.15s both; }
-        .hero-entrance-desc  { animation: heroFadeSlide 0.5s cubic-bezier(0.22,1,0.36,1) 0.25s both; }
-        .hero-desc { font-size: 14px; line-height: 1.45; color: #5f6368; margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; min-width: 0; }
-        .hero-desc.has-price { margin-top: 6px; }
-        .hero-price { font-size: 13px; font-weight: 800; color: #0F9D58; margin-top: 8px; white-space: nowrap; }
-        .hero-loc { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: #5f6368; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
-        .hero-loc.has-price { margin-top: 6px; }
-        @media (min-width: 1100px) {
-          .hero-loc { font-size: 14px; margin-top: 10px; }
-          .hero-loc.has-price { margin-top: 8px; }
-        }
-        .hero-search-wrap { margin-top: 16px; }
-        .hero-btn-wrap { margin-top: 12px; align-self: flex-start; }
-        @media (min-width: 1100px) {
-          .hero-desc { font-size: 15px; margin-top: 10px; }
-          .hero-desc.has-price { margin-top: 8px; }
-          .hero-price { font-size: 14px; margin-top: 10px; }
-          .hero-search-wrap { margin-top: 20px; }
-          .hero-btn-wrap { margin-top: 14px; }
-        }
-        .hero-entrance-search { animation: heroFadeSlide 0.55s cubic-bezier(0.22,1,0.36,1) 0.35s both; }
-        .hero-entrance-image { animation: heroScaleIn 0.6s cubic-bezier(0.22,1,0.36,1) 0.1s both; }
-        .hero-dots {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 5px;
-          padding: 10px 0 0;
-          margin: 0;
-        }
-        .hero-dot {
-          width: 6px;
-          height: 6px;
-          border-radius: 999px;
-          border: none;
-          padding: 0;
-          cursor: pointer;
-          background: #cfd8d3;
-          transition: all 0.25s ease;
-        }
-        .hero-dot.is-active {
-          width: 22px;
-          height: 6px;
-          border-radius: 999px;
-          background: #0F9D58;
-        }
-        @media (max-width: 900px) {
-          .hero-banner { width: 100%; }
-          .hero-inner {
-            grid-template-columns: 1fr;
-            min-height: auto;
-            height: auto;
-            padding: 0;
-            align-items: start;
-          }
-          .hero-content { position: relative; z-index: 1; max-width: 100%; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 0; }
-          .hero-content h1 { font-size: 32px !important; line-height: 1.15 !important; overflow-wrap: break-word; word-break: break-word; hyphens: auto; }
-          .hero-content p { font-size: 15px !important; line-height: 1.5 !important; overflow-wrap: break-word; word-break: break-word; hyphens: auto; }
-          .hero-visual {
-            position: relative;
-            inset: auto;
-            left: auto;
-            border-radius: 16px;
-            overflow: hidden;
-            margin-top: 12px;
-            width: 100%;
-            height: 160px;
-          }
-          .hero-visual img { width: 100%; height: 100%; object-fit: contain !important; object-position: center !important; display: block; border-radius: 16px; }
-          .hero-image-wrapper {
-            overflow: hidden;
-            border-radius: 16px;
-            background: #f8f9fa !important;
-            width: 100%;
-            height: 100%;
-            box-shadow: 0 4px 14px rgba(16,24,40,0.08);
-            position: relative;
-          }
-           .hero-image-wrapper img { width: 100%; height: 100%; object-fit: contain !important; object-position: center !important; display: block; border-radius: 16px; }
-           .hero-image-wrapper img.hb-contain { object-fit: contain !important; object-position: center !important; max-width: 100%; max-height: 100%; width: auto; height: auto; margin: auto; }
-           .hb-shimmer { position: absolute; inset: 0; background: #f8f9fa; }
-          .hb-blur { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(24px) saturate(1.1); transform: scale(1.15); opacity: .9; z-index: 0; }
-          .hero-image-wrapper img { position: relative; z-index: 1; }
-          .hero-dots { padding: 10px 0 0; }
-          .hero-search { max-width: 100% !important; height: 56px; border-radius: 16px; }
-          .hero-search-input { width: 100%; }
-          .hero-dots { padding: 10px 16px 0; }
-        }
-         @media (min-width: 768px) and (max-width: 1099px) {
-           .hero-visual { height: 200px; border-radius: 16px; }
-           .hero-visual img { width: 100%; height: 100%; object-fit: contain !important; object-position: center !important; display: block; border-radius: 16px; }
-           .hero-image-wrapper { max-height: 340px; border-radius: 16px; background: #f8f9fa !important; }
-           .hero-image-wrapper img { width: 100%; height: 100%; object-fit: contain !important; object-position: center !important; display: block; border-radius: 16px; }
-         }
-        @media (max-width: 375px) {
-          .hero-visual { height: 230px; }
-        }
+        .hero-banner-wrap.hero-view-desktop .hero-mobile-carousel { display: none !important; }
+        .hero-banner-wrap.hero-view-desktop .hero-mobile-slide { display: none !important; }
+        .hero-banner-wrap.hero-view-desktop .hero-desktop-card { display: block !important; }
+        .hero-banner-wrap.hero-view-desktop .hero-dots { display: flex !important; }
+        .hero-banner-wrap.hero-view-mobile .hero-mobile-carousel { display: block !important; }
+        .hero-banner-wrap.hero-view-mobile .hero-mobile-slide { display: block !important; }
+        .hero-banner-wrap.hero-view-mobile .hero-desktop-card { display: none !important; }
+        .hero-banner-wrap.hero-view-mobile .hero-dots { display: none !important; }
       `}</style>
-
-      <div className="hero-inner" style={{
-        position: 'relative',
-        opacity: fade === 'in' ? 1 : 0,
-        transition: 'opacity 0.4s ease',
-      }}>
-        <div className="hero-content">
-          {slide.badge && (
-            <div className="hero-entrance-badge" style={{
-              display: 'inline-flex', alignItems: 'center', gap: 4,
-              fontSize: 10, fontWeight: 800, letterSpacing: 0.5,
-              color: slide.accent, background: `${slide.accent}12`,
-              borderRadius: 999, padding: '3px 10px 3px 8px', marginBottom: 10,
-              textTransform: 'uppercase',
-            }}>
-              <span style={{ fontSize: 11 }}>{slide.badgeIcon}</span>
-              {slide.badge}
-            </div>
-          )}
-          <h1 className="hero-entrance-title" style={{
-            margin: 0,
-            fontFamily: T.fontDisplay,
-            fontSize: 'clamp(24px, 3.2vw, 36px)',
-            fontWeight: 800,
-            color: '#111827',
-            lineHeight: 1.2,
-            letterSpacing: '-0.5px',
-            whiteSpace: 'pre-line',
-            overflowWrap: 'anywhere',
-            minWidth: 0,
-          }}>
-            {slide.title}
-          </h1>
-          {slide?.listing && isListingActive(slide?.listing) && slide?.listing?.price != null && (
-            <div className="hero-price">Price: {formatPrice(slide.listing.price)}</div>
-          )}
-          {(() => {
-            const l = slide?.listing
-            if (!l || !isListingActive(l)) return null
-            const part1 = l.area || l.district
-            const parts = [part1, l.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i)
-            const text = parts.join(', ')
-            if (!text) return null
-            const hasPrice = l.price != null
-            return (
-              <div className={'hero-loc' + (hasPrice ? ' has-price' : '')} title={text}>
-                <MapPin size={14} color="#0F9D58" strokeWidth={2.2} aria-hidden="true" style={{ flexShrink: 0 }} />
-                {text}
-              </div>
-            )
-          })()}
-          {(slide.description || slide.desc) ? (
-            <p className={'hero-entrance-desc hero-desc' + ((slide?.listing && isListingActive(slide?.listing) && (slide.listing.price != null || slide.listing.area || slide.listing.district || slide.listing.city)) ? ' has-price' : '')} style={{ margin: 0 }}>
-              {slide.description || slide.desc}
-            </p>
-          ) : null}
-
-          {onSearch && (
-            <div ref={searchRef} className="hero-entrance-search hero-search-wrap" style={{ maxWidth: 420, position: 'relative', zIndex: 100 }}>
-              <div className="hero-search">
-                <div style={{ display: 'flex', alignItems: 'center', height: '100%', borderRadius: 16, overflow: 'hidden', width: '100%' }}>
-                  <input
-                    ref={searchInputRef}
-                    className="hero-search-input"
-                    type="text"
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    placeholder="Search products, services, shops..."
-                    onFocus={() => setSearchFocused(true)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') handleSearchSubmit(searchQuery)
-                    }}
-                    aria-label="Search marketplace"
-                  />
+      <section className="hero-banner" aria-label="Promoted banners">
+        <div className="hero-mobile-carousel">
+          <div
+            className="hero-mobile-track"
+            ref={mobileTrackRef}
+            onScroll={handleMobileScroll}
+            onTouchStart={handleMobileTouchStart}
+            onTouchMove={handleMobileTouchMove}
+            onTouchEnd={handleMobileTouchEnd}
+            onTouchCancel={handleMobileTouchEnd}
+          >
+            {slides.map((s) => {
+              const src = getMobileSrc(s)
+              const sListing = s.listing && isListingActive(s.listing) ? s.listing : null
+              const sCta = String(s.cta || '').trim() || (sListing ? getBannerCta(sListing, s.cta_label) : '')
+              return (
+                <div className="hero-mobile-slide-item" key={s.id}>
                   <button
                     type="button"
-                    onClick={() => handleSearchSubmit(searchQuery)}
-                    style={{
-                      border: 'none', background: '#0F9D58', color: '#fff',
-                      padding: '0 22px', cursor: 'pointer', fontFamily: 'inherit',
-                      fontSize: 14, fontWeight: 700, whiteSpace: 'nowrap',
-                      height: '100%',
-                      display: 'flex', alignItems: 'center', gap: 6,
-                      letterSpacing: 0.3, flexShrink: 0,
-                    }}
+                    className="hero-mobile-slide"
+                    onClick={() => { if (touchMovedRef.current) return; handleActivate(s) }}
+                    aria-label={s.title || sCta || 'Open banner'}
                   >
-                    Search
+                    {src ? (
+                      <img
+                        src={src}
+                        alt={s.title || ''}
+                        loading="eager"
+                        fetchPriority="high"
+                        onClick={pickMode && onPreviewImageClick ? (e) => { e.stopPropagation(); onPreviewImageClick(e) } : undefined}
+                        style={{ cursor: pickMode ? 'crosshair' : undefined }}
+                        onError={() => setMobileFallbacks(prev => prev[s.id] ? prev : { ...prev, [s.id]: true })}
+                      />
+                    ) : (
+                      <span style={{ display: 'block', width: '100%', aspectRatio: '16 / 9' }} />
+                    )}
                   </button>
                 </div>
-              </div>
-              {searchFocused && (
-                <div style={{
-                  position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 100,
-                  background: '#fff', borderRadius: 16, marginTop: 6,
-                  boxShadow: '0 12px 40px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.04)',
-                  padding: '12px 0', maxHeight: 400, overflowY: 'auto',
-                }}>
-                  {!searchQuery.trim() ? (
-                    <>
-                      <div style={{ padding: '0 16px 10px', fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                        Popular searches
-                      </div>
-                      {POPULAR_SEARCHES.map(term => (
-                        <button key={term} type="button" onClick={() => handleSuggestionClick(term)}
-                          style={{
-                            display: 'block', width: '100%', textAlign: 'left',
-                            padding: '8px 16px', border: 'none', background: 'transparent',
-                            fontSize: 13.5, fontWeight: 500, color: '#374151', cursor: 'pointer',
-                            fontFamily: 'inherit', transition: 'background 0.1s',
-                          }}
-                          onMouseEnter={e => e.currentTarget.style.background = '#F3F4F6'}
-                          onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-                        >{term}</button>
-                      ))}
-                      <div style={{ borderTop: '1px solid #F3F4F6', margin: '8px 16px 0' }} />
-                      <div style={{ padding: '10px 16px 4px', fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                        Browse categories
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '8px 16px 4px' }}>
-                        {SEARCH_CATEGORIES.map(cat => (
-                          <button key={cat.key} type="button" onClick={() => handleCategoryClick(cat.key)}
-                            style={{
-                              padding: '5px 12px', borderRadius: 8, border: '1px solid #E5E7EB',
-                              background: '#F9FAFB', fontSize: 12, fontWeight: 600, color: '#374151',
-                              cursor: 'pointer', fontFamily: 'inherit',
-                            }}
-                          >{cat.label}</button>
-                        ))}
-                      </div>
-                    </>
-                  ) : liveLoading ? (
-                    <div style={{ padding: '16px 16px 12px' }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 12 }}>
-                        Searching products...
-                      </div>
-                      {[1, 2, 3].map(i => (
-                        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0' }}>
-                          <div className="skeleton" style={{ width: 32, height: 32, borderRadius: 8, flexShrink: 0, background: '#E5E7EB' }} />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div className="skeleton" style={{ width: `${60 + i * 10}%`, height: 12, borderRadius: 4, marginBottom: 6, background: '#E5E7EB' }} />
-                            <div className="skeleton" style={{ width: `${30 + i * 5}%`, height: 10, borderRadius: 4, background: '#E5E7EB' }} />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : liveResults ? (
-                    <>
-                      {liveResults.listings.length > 0 && (
-                        <>
-                          <div style={{ padding: '0 16px 8px', fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                            Products
-                          </div>
-                          {liveResults.listings.map(item => (
-                            <button key={item.id} type="button" onClick={() => handleSuggestionClick(item.title)}
-                              style={{
-                                display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left',
-                                padding: '7px 16px', border: 'none', background: 'transparent',
-                                cursor: 'pointer', fontFamily: 'inherit', transition: 'background 0.1s',
-                              }}
-                              onMouseEnter={e => e.currentTarget.style.background = '#F3F4F6'}
-                              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-                            >
-                              <div style={{ width: 32, height: 32, borderRadius: 8, background: '#F3F4F6', overflow: 'hidden', flexShrink: 0 }}>
-                                {item.images?.[0] && <img src={item.images[0]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-                              </div>
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ fontSize: 13, fontWeight: 600, color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</div>
-                                <div style={{ fontSize: 11, color: '#6B7280' }}>
-                                  {item.price ? `MK ${Number(item.price).toLocaleString()}` : ''}{item.city ? ` · ${item.city}` : ''}
-                                </div>
-                              </div>
-                            </button>
-                          ))}
-                        </>
-                      )}
-                      {liveResults.shops.length > 0 && (
-                        <>
-                          <div style={{ borderTop: liveResults.listings.length > 0 ? '1px solid #F3F4F6' : 'none', padding: '8px 16px 8px', fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                            Shops
-                          </div>
-                          {liveResults.shops.map(shop => (
-                            <button key={shop.id} type="button" onClick={() => handleSuggestionClick(shop.name)}
-                              style={{
-                                display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left',
-                                padding: '7px 16px', border: 'none', background: 'transparent',
-                                cursor: 'pointer', fontFamily: 'inherit', transition: 'background 0.1s',
-                              }}
-                              onMouseEnter={e => e.currentTarget.style.background = '#F3F4F6'}
-                              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-                            >
-                              <div style={{ width: 32, height: 32, borderRadius: 8, background: '#F3F4F6', overflow: 'hidden', flexShrink: 0 }}>
-                                {shop.logo_url && <img src={shop.logo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-                              </div>
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ fontSize: 13, fontWeight: 600, color: '#111827' }}>{shop.name}</div>
-                                <div style={{ fontSize: 11, color: '#6B7280' }}>{shop.city || 'Shop'}</div>
-                              </div>
-                            </button>
-                          ))}
-                        </>
-                      )}
-                      {liveResults.listings.length === 0 && liveResults.shops.length === 0 && (
-                        <div style={{ padding: '20px 16px 16px' }}>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: '#374151', marginBottom: 4 }}>
-                            No products found for "{searchQuery.trim()}"
-                          </div>
-                          <div style={{ fontSize: 11, fontWeight: 600, color: '#9CA3AF', marginBottom: 12 }}>
-                            Try:
-                          </div>
-                          <ul style={{ margin: '0 0 14px', padding: '0 0 0 16px', fontSize: 11, color: '#6B7280', lineHeight: 1.8 }}>
-                            <li>Different spelling</li>
-                            <li>Browse categories</li>
-                            <li>View latest listings</li>
-                          </ul>
-                          <button type="button" onClick={() => { setSearchFocused(false); onNotify?.(searchQuery.trim()) }}
-                            style={{
-                              width:'100%', border:'none', background:'#0F9D58', borderRadius:8,
-                              padding:'9px 12px', fontSize:12, fontWeight:800, color:'#fff',
-                              cursor:'pointer', fontFamily:'inherit', marginBottom:10,
-                              display:'flex', alignItems:'center', justifyContent:'center', gap:6,
-                            }}>
-                            🔔 Notify me when &ldquo;{searchQuery.trim()}&rdquo; is available
-                          </button>
-                          <div style={{ display: 'flex', gap: 8 }}>
-                            <button type="button" onClick={() => { setSearchFocused(false); navigate?.('/search') }}
-                              style={{
-                                flex: 1, border: '1px solid #D1D5DB', background: '#fff', borderRadius: 8,
-                                padding: '8px 12px', fontSize: 11, fontWeight: 700, color: '#374151',
-                                cursor: 'pointer', fontFamily: 'inherit',
-                              }}
-                            >Explore Categories</button>
-                            <button type="button" onClick={() => { setSearchFocused(false); navigate?.('/search?sort=newest') }}
-                              style={{
-                                flex: 1, border: 'none', background: '#374151', borderRadius: 8,
-                                padding: '8px 12px', fontSize: 11, fontWeight: 700, color: '#fff',
-                                cursor: 'pointer', fontFamily: 'inherit',
-                              }}
-                            >View Latest Products</button>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  ) : null}
-                </div>
-              )}
+              )
+            })}
+          </div>
+          {n > 1 && (
+            <div className="hero-mobile-dots" role="tablist" aria-label="Banner slides">
+              {slides.map((s, i) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={'hero-mobile-dot' + (i === mobileIdx ? ' is-active' : '')}
+                  role="tab"
+                  aria-selected={i === mobileIdx}
+                  aria-label={`Open banner ${i + 1} of ${n}`}
+                  onClick={() => handleActivate(s)}
+                />
+              ))}
             </div>
           )}
-
-          <div className="hero-btn-wrap">
-            <button
-              type="button"
-              aria-label={slide?.listing && isListingActive(slide?.listing) ? `Open ${slide.listing.title}` : undefined}
-              onClick={() => {
-                if (isDbSource && slide) {
-                  supabase.rpc('increment_banner_metric', {
-                    p_banner_id: slide.id,
-                    p_metric: 'click',
-                  }).then(() => {}).catch(() => {})
-                }
-                if (slide?.listing && isListingActive(slide?.listing)) {
-                  navigate('/listing/' + slide.listing.id)
-                } else {
-                  navigate(slide?.button_link || slide?.path || '/listings')
-                }
-              }}
-              style={{
-                border: 'none', borderRadius: 12,
-                padding: '12px 24px',
-                fontSize: 14, fontWeight: 700,
-                maxWidth: 260,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-                background: slide.accent, color: '#fff',
-                cursor: 'pointer', fontFamily: 'inherit',
-                transition: 'transform 0.15s, box-shadow 0.15s',
-                boxShadow: `0 4px 14px ${slide.accent}33`,
-              }}
-              onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = `0 6px 20px ${slide.accent}44` }}
-              onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = `0 4px 14px ${slide.accent}33` }}
-            >
-              {getBannerCta(slide?.listing && isListingActive(slide?.listing) ? slide.listing : null, slide?.cta_label)}
-            </button>
-          </div>
         </div>
-
-        <div className="hero-visual">
-          <div className="hero-image-wrapper">
-            {!imgLoaded && !allFailed && <div className="hb-shimmer" />}
-            {allFailed && (
-              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, textAlign: 'center', color: '#374151', fontSize: 14, fontWeight: 600, background: '#eceff1' }}>
-                {slide.title}
-              </div>
+        <div
+          className="hero-desktop-card"
+          style={{ background: bg }}
+          role="link"
+          tabIndex={0}
+          onClick={() => handleActivate()}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleActivate() } }}
+          onMouseEnter={() => setPaused(true)}
+          onMouseLeave={() => setPaused(false)}
+          aria-label={slide.title || ctaLabel || 'Open banner'}
+        >
+          <div className="hero-card-content">
+            {slide.title && (
+              <h1 className="hero-card-title" style={{ color: titleColor }}>{slide.title}</h1>
             )}
-            {!allFailed && lowRatio && (
+            {(slide.description || slide.desc) && (
+              <p className="hero-card-desc" style={{ color: descColor }}>{slide.description || slide.desc}</p>
+            )}
+            {ctaLabel && (
+              <span className="hero-card-btn" style={{ background: slide.accent }}>{ctaLabel}</span>
+            )}
+          </div>
+          <div className="hero-card-media" ref={desktopMediaRef}>
+            {desktopSrc && (
               <img
-                className="hb-blur"
-                src={phoneImageUrls[imgAttempt] || slide.image}
+                ref={desktopImageRef}
+                key={slide.id + '-desktop'}
+                src={desktopSrc}
                 alt=""
-                aria-hidden="true"
-                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', filter: 'blur(24px) saturate(1.1)', transform: 'scale(1.15)', opacity: 0.9, zIndex: 1 }}
+                width="1600"
+                height="700"
+                loading="eager"
+                fetchPriority="high"
+                onClick={pickMode && onPreviewImageClick ? (e) => { e.stopPropagation(); onPreviewImageClick(e) } : undefined}
+                onLoad={updateDesktopGeometry}
+                style={{ objectPosition: `right ${String(slide.imagePos || 'center center').split(' ')[1] || 'center'}`, cursor: pickMode ? 'crosshair' : undefined }}
+                onError={() => setMediaErrors(e => ({ ...e, desktop: true }))}
               />
             )}
-            {!allFailed && (
-              <picture style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 2 }}>
-                {slide.desktopImage && <source media="(min-width: 768px)" srcSet={slide.desktopImage} />}
-                {slide.mobileImage && <source media="(max-width: 767px)" srcSet={slide.mobileImage} />}
-                <img
-                  key={slide.id + '-img-' + imgAttempt}
-                  src={phoneImageUrls[imgAttempt] || ''}
-                  alt=""
-                  aria-hidden="true"
-                  width="1600"
-                  height="700"
-                  fetchPriority="high"
-                  loading="eager"
-                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: lowRatio ? 'contain' : 'cover', objectPosition: slide.imagePos || 'center center', opacity: 1, filter: 'none', display: 'block', zIndex: 2 }}
-                  onLoad={handleImgLoad}
-                  onError={handleImgError}
-                />
-              </picture>
-            )}
           </div>
         </div>
-      </div>
-
-      {n > 1 && (
-        <div className="hero-dots" role="tablist" aria-label="Hero slides">
-          {slides.map((s, i) => (
-            <button
-              key={s.id}
-              type="button"
-              className={'hero-dot' + (i === idx ? ' is-active' : '')}
-              role="tab"
-              aria-selected={i === idx}
-              aria-label={`Slide ${i + 1} of ${n}`}
-              onClick={() => { goTo(i); setPaused(true); setTimeout(() => setPaused(false), 3000) }}
-            />
-          ))}
-        </div>
-      )}
-    </section>
+        {n > 1 && (
+          <div className="hero-dots" role="tablist" aria-label="Hero slides">
+            {slides.map((s, i) => (
+              <button
+                key={s.id}
+                type="button"
+                className={'hero-dot' + (i === idx ? ' is-active' : '')}
+                role="tab"
+                aria-selected={i === idx}
+                aria-label={`Slide ${i + 1} of ${n}`}
+                onClick={() => { setIdx(i); setPaused(true); setTimeout(() => setPaused(false), 3000) }}
+                onMouseEnter={() => setPaused(true)}
+                onMouseLeave={() => setPaused(false)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   )
 }

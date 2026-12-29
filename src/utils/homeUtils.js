@@ -441,3 +441,110 @@ export function getBannerCta(linked, customLabel) {
   if (linked.budget != null) return 'View request'
   return 'View product'
 }
+
+export const BANNER_BG_DIRECTIONS = [
+  'to bottom', 'to top', 'to right', 'to left',
+  'to bottom right', 'to bottom left', 'to top right', 'to top left',
+]
+
+export function normalizeBannerHex(value) {
+  const raw = String(value || '').trim()
+  if (/^#[0-9a-f]{6}$/i.test(raw)) return raw.toUpperCase()
+  if (/^#[0-9a-f]{3}$/i.test(raw)) return '#' + raw.slice(1).split('').map(c => c + c).join('').toUpperCase()
+  return ''
+}
+
+export function parseBannerStops(value) {
+  let arr = value
+  if (typeof value === 'string') {
+    try { arr = JSON.parse(value) } catch { arr = [] }
+  }
+  if (!Array.isArray(arr)) return []
+  const parsed = arr.map((entry) => {
+    let color = ''
+    let position = null
+    if (typeof entry === 'string') {
+      color = normalizeBannerHex(entry)
+    } else if (entry && typeof entry === 'object') {
+      color = normalizeBannerHex(entry.color ?? entry.hex ?? entry.value)
+      const rawPosition = entry.position ?? entry.offset ?? entry.at
+      const numeric = typeof rawPosition === 'string' ? Number.parseFloat(rawPosition) : Number(rawPosition)
+      if (Number.isFinite(numeric)) position = Math.max(0, Math.min(100, numeric))
+    }
+    if (!color) return null
+    return { color, position }
+  }).filter(Boolean)
+  if (!parsed.length) return []
+  return parsed.map((stop, index) => ({
+    color: stop.color,
+    position: stop.position == null
+      ? (parsed.length === 1 ? 0 : (index / (parsed.length - 1)) * 100)
+      : stop.position,
+  })).sort((a, b) => a.position - b.position)
+}
+
+function parseVerticalObjectPosition(value) {
+  const parts = String(value || '').trim().split(/\s+/).filter(Boolean)
+  const vertical = parts[1] || 'center'
+  if (vertical === 'top') return 0
+  if (vertical === 'bottom') return 1
+  if (vertical === 'center') return 0.5
+  if (vertical.endsWith('%')) {
+    const pct = Number.parseFloat(vertical)
+    if (Number.isFinite(pct)) return Math.max(0, Math.min(1, pct / 100))
+  }
+  return 0.5
+}
+
+function buildAutoBackgroundStyle(stops, geometry) {
+  if (stops.length === 1) return stops[0].color
+  if (stops.length < 2) return null
+  const defaultStops = stops.map(s => `${s.color} ${s.position.toFixed(2)}%`).join(', ')
+  const cardHeight = Number(geometry?.cardHeight)
+  const mediaWidth = Number(geometry?.mediaWidth)
+  const imageWidth = Number(geometry?.imageWidth)
+  const imageHeight = Number(geometry?.imageHeight)
+  if (!(cardHeight > 0 && mediaWidth > 0 && imageWidth > 0 && imageHeight > 0)) {
+    return `linear-gradient(to bottom, ${defaultStops})`
+  }
+  const scale = Math.min(mediaWidth / imageWidth, cardHeight / imageHeight)
+  const displayHeight = imageHeight * scale
+  const verticalPosition = parseVerticalObjectPosition(geometry?.imagePosition)
+  const displayTop = Math.max(0, (cardHeight - displayHeight) * verticalPosition)
+  const topPct = (displayTop / cardHeight) * 100
+  const heightPct = (displayHeight / cardHeight) * 100
+  const mapped = stops.map(s => `${s.color} ${(topPct + (s.position / 100) * heightPct).toFixed(2)}%`)
+  const first = stops[0].color
+  const last = stops[stops.length - 1].color
+  return `linear-gradient(to bottom, ${first} 0%, ${mapped.join(', ')}, ${last} 100%)`
+}
+
+export function getBannerBackground(row = {}, geometry = null) {
+  const solid = normalizeBannerHex(row.background_color) || '#FFFFFF'
+  const second = normalizeBannerHex(row.background_color_2) || solid
+  const mode = ['auto', 'solid', 'gradient'].includes(row.background_mode) ? row.background_mode : 'auto'
+  const direction = BANNER_BG_DIRECTIONS.includes(row.background_direction) ? row.background_direction : 'to bottom'
+  const stops = parseBannerStops(row.background_stops)
+  let style = solid
+  if (mode === 'gradient') {
+    style = `linear-gradient(${direction}, ${solid}, ${second})`
+  } else if (mode === 'auto') {
+    style = buildAutoBackgroundStyle(stops, geometry) || solid
+  }
+  return {
+    style,
+    solid,
+    second,
+    mode,
+    direction,
+    stops,
+  }
+}
+
+export function parseBannerLink(raw) {
+  const value = String(raw ?? '').trim()
+  if (!value) return { type: 'internal', href: '/' }
+  if (value.startsWith('/') && !value.startsWith('//')) return { type: 'internal', href: value }
+  if (/^https:\/\//i.test(value)) return { type: 'external', href: value }
+  return { type: 'invalid', href: '' }
+}

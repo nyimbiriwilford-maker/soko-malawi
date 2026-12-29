@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { fetchAdminProfilePrivate, fetchMyProfilePrivate } from '../lib/profilePrivacy'
-import { isListingFeatured, isListingActive, isJobListing, getBannerCta } from '../utils/homeUtils'
+import { isListingFeatured, isJobListing, BANNER_BG_DIRECTIONS, normalizeBannerHex, parseBannerStops, getBannerBackground } from '../utils/homeUtils'
 import {
   adminTransitionVerification,
   ADMIN_ACTIONABLE_STATUSES,
@@ -23,6 +23,7 @@ import AdminVerificationHub from '../components/AdminVerificationHub'
 import AdminVerificationAnomalies from '../components/AdminVerificationAnomalies'
 import { uploadToR2, getR2Url, deleteFromR2, r2PathFromUrl } from '../lib/r2'
 import MessageReports from '../components/admin/MessageReports'
+import { HeroBanner, mapBanner } from './Home'
 
 // Module-level throttle for the lazy anomaly scan (≥5 min between runs, no pg_cron)
 let _lastAnomalyScanAt = 0
@@ -68,17 +69,11 @@ export default function Admin() {
   const [selectedUsers, setSelectedUsers] = useState([])
   const [banners, setBanners] = useState([])
   const [bannerLoading, setBannerLoading] = useState(false)
-  const [bannerEditor, setBannerEditor] = useState(null) // editing banner obj or null for new
-  const [bannerMode, setBannerMode] = useState('custom')
-  const [bannerChooserOpen, setBannerChooserOpen] = useState(false)
-  const newBannerBtnRef = useRef(null)
-  useEffect(() => {
-    if (!bannerChooserOpen) return
-    const onKey = (e) => { if (e.key === 'Escape') setBannerChooserOpen(false) }
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('keydown', onKey); newBannerBtnRef.current?.focus() }
-  }, [bannerChooserOpen])
+  const [bannerEditor, setBannerEditor] = useState(null)
   const [bannerSaving, setBannerSaving] = useState(false)
+  const [bannerDeleteId, setBannerDeleteId] = useState(null)
+  const [bannerDeletingId, setBannerDeletingId] = useState(null)
+  const [bannerOrderSaving, setBannerOrderSaving] = useState(false)
   const [bannerAnalytics, setBannerAnalytics] = useState([])
   const [bannerAnalyticsLoading, setBannerAnalyticsLoading] = useState(false)
   const [anomalyCount, setAnomalyCount] = useState(0)
@@ -218,29 +213,29 @@ export default function Admin() {
   async function saveBanner(b) {
     setBannerSaving(true)
     const isNew = !b.id
+    const nextPriority = banners.reduce((max, row) => Math.max(max, Number(row.priority) || 0), 0) + 1
+    const desktopUrl = b.desktop_image_url || b.image_url || ''
+    const desktopKey = r2PathFromUrl(desktopUrl) || b.desktop_image_key || null
+    const mobileUrl = b.mobile_image_url || null
+    const mobileKey = mobileUrl ? (r2PathFromUrl(mobileUrl) || b.mobile_image_key || null) : null
     const payload = {
       title: b.title || '',
       description: b.description || '',
-      image_url: b.image_url,
-      image_key: r2PathFromUrl(b.image_url) || b.image_key || null,
-      desktop_image_url: b.desktop_image_url || null,
-      desktop_image_key: r2PathFromUrl(b.desktop_image_url) || b.desktop_image_key || null,
-      mobile_image_url: b.mobile_image_url || null,
-      mobile_image_key: r2PathFromUrl(b.mobile_image_url) || b.mobile_image_key || null,
-      button_text: b.listing_id
-        ? (b.ctaTouched ? (b.cta_label || 'View product') : 'View product')
-        : (b.button_text || 'Explore Marketplace'),
-      button_link: b.listing_id ? `/listing/${b.listing_id}` : (b.button_link || '/'),
-      listing_id: b.listing_id || null,
-      cta_label: b.ctaTouched ? (b.cta_label || null) : null,
-      priority: b.priority ?? 5,
-      status: b.status || 'draft',
-      accent: b.accent || '#0F9D58',
-      image_pos: b.image_pos || 'center center',
-      badge: b.badge || '',
-      badge_icon: b.badge_icon || '',
-      start_date: b.start_date ? `${b.start_date}T00:00:00Z` : null,
-      end_date: b.end_date ? `${b.end_date}T23:59:59.999Z` : null,
+      image_url: desktopUrl,
+      image_key: desktopKey,
+      desktop_image_url: desktopUrl || null,
+      desktop_image_key: desktopKey,
+      mobile_image_url: mobileUrl,
+      mobile_image_key: mobileKey,
+      button_text: String(b.button_text ?? '').trim(),
+      button_link: String(b.button_link || '').trim(),
+      background_mode: BANNER_BG_MODES.includes(b.background_mode) ? b.background_mode : 'auto',
+      background_color: b.background_color || '#FFFFFF',
+      background_color_2: b.background_color_2 || b.background_color || '#FFFFFF',
+      background_direction: BANNER_BG_DIRECTIONS.includes(b.background_direction) ? b.background_direction : 'to bottom',
+      background_stops: Array.isArray(b.background_stops) && b.background_stops.length ? b.background_stops : null,
+      text_color: b.text_color === 'light' ? 'light' : 'dark',
+      ...(isNew ? { status: 'active', priority: nextPriority } : {}),
       ...(isNew && adminUserId ? { created_by: adminUserId } : {}),
     }
     const missingColumn = (err) => {
@@ -254,55 +249,103 @@ export default function Admin() {
       return null
     }
 
-    const REQUIRED = new Set(['image_url', 'title', 'status', 'priority'])
-    let attemptPayload = { ...payload }
     try {
-      for (let attempt = 0; attempt < 6; attempt++) {
-        let error = null
-        if (isNew) {
-          const res = await supabase.from('home_banners').insert(attemptPayload)
-          error = res.error
-        } else {
-          const res = await supabase.from('home_banners').update(attemptPayload).eq('id', b.id)
-          error = res.error
-        }
-        if (!error) break
-        const col = missingColumn(error)
-        if (col && Object.prototype.hasOwnProperty.call(attemptPayload, col) && !REQUIRED.has(col)) {
-          if (import.meta.env.DEV) console.warn('Dropping missing column:', col)
-          delete attemptPayload[col]
-          continue
-        }
-        throw error
+      if (isNew) {
+        const res = await supabase.from('home_banners').insert(payload).select('id').single()
+        if (res.error) throw res.error
+        if (!res.data) throw new Error('Banner was not created.')
+      } else {
+        const res = await supabase.from('home_banners').update(payload).eq('id', b.id).select('id')
+        if (res.error) throw res.error
+        if (!res.data?.length) throw new Error('Banner was not updated. Check admin permissions or whether the banner still exists.')
       }
       await loadBanners()
       loadBannerAnalytics()
       setBannerEditor(null)
-      showToast(isNew ? 'Banner created' : 'Banner updated')
+      showToast(isNew ? 'Banner published' : 'Banner updated')
     } catch (err) {
+      const col = missingColumn(err)
+      const message = col
+        ? `Database column "${col}" is missing from home_banners. Apply supabase/migrations/20261228_banner_colors.sql and supabase/migrations/20261228_banner_background_modes.sql, then reload the schema cache.`
+        : (err?.message || String(err))
       console.error('saveBanner failed:', err)
-      showToast(`Failed: ${err?.message || err}`)
+      showToast(`Failed: ${message}`)
+      throw new Error(message)
     } finally {
       setBannerSaving(false)
     }
   }
 
   async function deleteBanner(id) {
-    if (!confirm('Delete this banner permanently?')) return
     const banner = banners.find(b => b.id === id)
-    for (const field of ['image_url', 'mobile_image_url']) {
-      const key = banner?.[field] ? r2PathFromUrl(banner[field]) : null
-      if (key) { try { await deleteFromR2(key) } catch (e) { console.error('deleteFromR2 failed:', e) } }
-    }
+    setBannerDeletingId(id)
     try {
       const { error } = await supabase.from('home_banners').delete().eq('id', id)
       if (error) throw error
+      let remaining = banners.filter(b => b.id !== id)
+      try {
+        const { data: currentRows } = await supabase
+          .from('home_banners')
+          .select('image_url,desktop_image_url,mobile_image_url,image_key,desktop_image_key,mobile_image_key')
+        if (Array.isArray(currentRows)) remaining = currentRows
+      } catch (e) {
+        console.error('Banner usage check failed, using loaded list:', e)
+      }
+      const removedKeys = new Set()
+      const usedKeys = new Set()
+      const collectKeys = (row, target) => {
+        for (const field of ['image_url', 'desktop_image_url', 'mobile_image_url']) {
+          if (!row?.[field]) continue
+          const key = r2PathFromUrl(row[field])
+          if (key) target.add(key)
+        }
+        for (const field of ['image_key', 'desktop_image_key', 'mobile_image_key']) {
+          if (row?.[field]) target.add(row[field])
+        }
+      }
+      collectKeys(banner, removedKeys)
+      remaining.forEach(row => collectKeys(row, usedKeys))
+      for (const key of removedKeys) {
+        if (usedKeys.has(key)) continue
+        try { await deleteFromR2(key) } catch (e) { console.error('deleteFromR2 failed:', e) }
+      }
+      setBannerDeleteId(null)
       await loadBanners()
       loadBannerAnalytics()
       showToast('Banner deleted')
     } catch (err) {
       console.error('deleteBanner failed:', err)
       showToast(`Failed: ${err?.message || err}`)
+    } finally {
+      setBannerDeletingId(null)
+    }
+  }
+
+  async function moveBanner(id, direction) {
+    if (bannerOrderSaving) return
+    const ordered = [...banners].sort((a, b) => (Number(a.priority) || 0) - (Number(b.priority) || 0))
+    const index = ordered.findIndex(b => b.id === id)
+    const targetIndex = index + direction
+    if (index < 0 || targetIndex < 0 || targetIndex >= ordered.length) return
+    const reordered = [...ordered]
+    ;[reordered[index], reordered[targetIndex]] = [reordered[targetIndex], reordered[index]]
+    const originalPriority = new Map(ordered.map(b => [b.id, Number(b.priority) || 0]))
+    const updates = reordered
+      .map((b, i) => ({ id: b.id, priority: i + 1 }))
+      .filter(u => originalPriority.get(u.id) !== u.priority)
+    setBannerOrderSaving(true)
+    try {
+      const results = await Promise.all(updates.map(u => supabase.from('home_banners').update({ priority: u.priority }).eq('id', u.id)))
+      const failed = results.find(r => r.error)
+      if (failed) throw failed.error
+      await loadBanners()
+      loadBannerAnalytics()
+      showToast('Banner order updated')
+    } catch (err) {
+      console.error('moveBanner failed:', err)
+      showToast(`Failed: ${err?.message || err}`)
+    } finally {
+      setBannerOrderSaving(false)
     }
   }
 
@@ -1097,6 +1140,7 @@ async function loadUsers() {
       <div style={S.main}>
 
         {/* Topbar */}
+        {tab !== 'Banners' && (
         <div style={S.topbar}>
           <div>
             <div style={S.topbarTitle}>{tab}</div>
@@ -1105,8 +1149,6 @@ async function loadUsers() {
               {tab === 'Featured' && 'Control homepage spotlight'}
               {tab === 'Listings' && `${filteredListings.length} listings`}
               {tab === 'Users' && `${stats.users} accounts`}
-
-              {tab === 'Banners' && `${banners.length} banners`}
               {tab === 'Verifications' && 'Review seller applications'}
               {tab === 'Verify Settings' && 'Fees, docs, methods & analytics'}
             </div>
@@ -1136,57 +1178,29 @@ async function loadUsers() {
               </select>
             </div>
         )}
+        </div>
+        )}
 
         {tab === 'Banners' && (
-          <div style={S.content}>
-            {bannerChooserOpen && (
-              <div onClick={() => setBannerChooserOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
-                <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" style={{ background: '#fff', borderRadius: 16, maxWidth: 560, width: '100%', padding: 20, boxShadow: '0 20px 60px rgba(0,0,0,0.2)' }}>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: '#0f1410', marginBottom: 16 }}>New banner</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-                    <button type="button" onClick={() => { setBannerEditor({}); setBannerMode('custom'); setBannerChooserOpen(false) }}
-                      style={{ textAlign: 'left', padding: 18, borderRadius: 16, border: '1px solid #e8eaed', background: '#fff', cursor: 'pointer' }}>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: '#0f1410', marginBottom: 4 }}>Custom banner</div>
-                      <div style={{ fontSize: 13, color: '#5f6368' }}>Upload your own image, text and link.</div>
-                    </button>
-                    <button type="button" onClick={() => { setBannerEditor({}); setBannerMode('product'); setBannerChooserOpen(false) }}
-                      style={{ textAlign: 'left', padding: 18, borderRadius: 16, border: '1px solid #e8eaed', background: '#fff', cursor: 'pointer' }}>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: '#0f1410', marginBottom: 4 }}>Product banner</div>
-                      <div style={{ fontSize: 13, color: '#5f6368' }}>Pick a posted product. Photo, price and button fill in automatically.</div>
-                    </button>
-                  </div>
-                  <div style={{ marginTop: 16, textAlign: 'center' }}>
-                    <button type="button" onClick={() => setBannerChooserOpen(false)} style={{ border: 'none', background: 'transparent', color: '#5f6368', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
-                  </div>
+          <div style={{ flex: 1, height: '100dvh', overflowY: 'auto', padding: 24, animation: 'fadeUp 0.25s ease' }}>
+            <div style={{ width: '100%', maxWidth: 1100, margin: '0 auto' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: '#0f1410', letterSpacing: '-0.3px' }}>Banners</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: '#9ca3af' }}>/ {banners.length} banners</div>
                 </div>
+                <button type="button"
+                  onClick={() => setBannerEditor({})}
+                  style={{
+                    height: 40, background: '#1a7a4a', color: '#fff', border: 'none',
+                    borderRadius: 10, padding: '0 16px', fontSize: 13, fontWeight: 700,
+                    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
+                    fontFamily: "'DM Sans', system-ui, sans-serif", whiteSpace: 'nowrap',
+                  }}
+                >
+                  + New Banner
+                </button>
               </div>
-            )}
-            {bannerEditor !== null ? (
-              <BannerEditor
-                banner={bannerEditor}
-                mode={bannerMode}
-                listings={listings}
-                adminUserId={adminUserId}
-                onSave={saveBanner}
-                onCancel={() => setBannerEditor(null)}
-                onChangeMode={() => { if (window.confirm('Switch banner type? Unsaved changes may be lost.')) setBannerChooserOpen(true) }}
-                saving={bannerSaving}
-              />
-            ) : (
-              <>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
-                  <button ref={newBannerBtnRef}
-                    onClick={() => setBannerChooserOpen(true)}
-                    style={{
-                      background: '#1a7a4a', color: '#fff', border: 'none',
-                      borderRadius: 10, padding: '10px 18px', fontSize: 13, fontWeight: 700,
-                      cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
-                      fontFamily: "'DM Sans', system-ui, sans-serif",
-                    }}
-                  >
-                    + New Banner
-                  </button>
-                </div>
                 <div style={S.tableCard}>
                   <div style={S.tableHeader}>
                     <div style={S.tableTitle}>Homepage Banners</div>
@@ -1196,9 +1210,10 @@ async function loadUsers() {
                   ) : banners.length === 0 ? (
                     <div style={{ padding: 40, textAlign: 'center', color: '#aaa', fontSize: 13 }}>
                       No banners yet.
-                      <div style={{ marginTop: 12, display: 'flex', gap: 8, justifyContent: 'center' }}>
-                        <button type="button" onClick={() => { setBannerEditor({}); setBannerMode('custom') }} style={{ padding: '8px 14px', borderRadius: 10, border: '1px solid #d0ddd5', background: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Custom banner</button>
-                        <button type="button" onClick={() => { setBannerEditor({}); setBannerMode('product') }} style={{ padding: '8px 14px', borderRadius: 10, border: '1px solid #d0ddd5', background: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Product banner</button>
+                      <div style={{ marginTop: 12 }}>
+                        <button type="button" onClick={() => setBannerEditor({})}
+                          style={{ padding: '8px 14px', borderRadius: 10, border: '1px solid #d0ddd5', background: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                        >Create banner</button>
                       </div>
                     </div>
                   ) : (
@@ -1206,84 +1221,98 @@ async function loadUsers() {
                       <thead>
                         <tr>
                           <th style={S.th}>Image</th>
-                          <th style={S.th}>Priority</th>
-                          <th style={S.th}>Title</th>
+                          <th style={S.th}>Order</th>
+                          <th style={S.th}>Banner</th>
                           <th style={S.th}>Status</th>
-                          <th style={S.th}>Dates</th>
                           <th style={S.th}>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {banners.map(b => (
+                        {banners.map((b, index) => (
                           <tr key={b.id} style={S.tr}>
                             <td style={S.td}>
-                              {b.image_url ? (
-                                <img src={b.image_url} alt="" style={{ width: 48, height: 32, objectFit: 'cover', borderRadius: 6 }} />
+                              {(b.desktop_image_url || b.image_url || b.mobile_image_url) ? (
+                                <img src={b.desktop_image_url || b.image_url || b.mobile_image_url} alt="" style={{ width: 76, height: 46, objectFit: 'cover', borderRadius: 8 }} />
                               ) : (
-                                <div style={{ width: 48, height: 32, background: '#f3f4f6', borderRadius: 6 }} />
+                                <div style={{ width: 76, height: 46, background: '#f3f4f6', borderRadius: 8 }} />
                               )}
                             </td>
                             <td style={S.td}>
-                              <span style={{
-                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                width: 28, height: 28, borderRadius: 8,
-                                background: '#f3f4f6', fontWeight: 800, fontSize: 13,
-                              }}>{b.priority}</span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <span style={{
+                                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                  minWidth: 24, height: 24, padding: '0 6px', borderRadius: 7,
+                                  background: '#f3f4f6', fontWeight: 800, fontSize: 12,
+                                }}>{index + 1}</span>
+                                <ActionBtn
+                                  bg="#f3f4f6" color="#555"
+                                  onClick={() => moveBanner(b.id, -1)}
+                                  disabled={index === 0 || bannerOrderSaving}
+                                  title="Move up"
+                                >↑</ActionBtn>
+                                <ActionBtn
+                                  bg="#f3f4f6" color="#555"
+                                  onClick={() => moveBanner(b.id, 1)}
+                                  disabled={index === banners.length - 1 || bannerOrderSaving}
+                                  title="Move down"
+                                >↓</ActionBtn>
+                              </div>
                             </td>
                             <td style={S.td}>
-                              <div style={{ fontSize: 13, fontWeight: 700, color: '#111', maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <div style={{ fontSize: 13, fontWeight: 700, color: '#111', maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {b.title?.replace(/\n/g, ' ')}
                               </div>
-                              <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2, maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {b.description}
                               </div>
-                              <span style={{ marginTop: 4, display: 'inline-block', fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999, background: b.listing_id ? '#e0f2fe' : '#f3f4f6', color: b.listing_id ? '#0369a1' : '#555' }}>
-                                {b.listing_id ? 'Product' : 'Custom'}
-                              </span>
-                              {b.listing_id && (
-                                <div style={{ marginTop: 6, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 999, background: '#e8f5ee', color: '#0F9D58' }}>
-                                  {(() => {
-                                    if (bannerLoading) return <span style={{ color: '#888' }}>Loading...</span>
-                                    const l = b.linked_listing
-                                    if (!l) return <span style={{ background: '#fee2e2', color: '#dc2626', padding: '2px 6px', borderRadius: 999 }}>Product unavailable</span>
-                                    if (!isListingActive(l)) return <span style={{ background: '#fee2e2', color: '#dc2626', padding: '2px 6px', borderRadius: 999 }}>Product unavailable</span>
-                                    return (
-                                      <>
-                                        {l.images?.[0] && <img src={l.images[0]} alt="" style={{ width: 18, height: 18, borderRadius: 4, objectFit: 'cover' }} />}
-                                        <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.title}</span>
-                                      </>
-                                    )
-                                  })()}
-                                </div>
+                              {isOldBanner(b) && (
+                                <span style={{ marginTop: 5, display: 'inline-block', fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: '#fef3c7', color: '#92400e' }}>
+                                  Old
+                                </span>
                               )}
                             </td>
                             <td style={S.td}>
                               <StatusBadge status={bannerStatusLabel(b)} />
                             </td>
-                            <td style={{ ...S.td, fontSize: 12, color: '#666' }}>
-                              {b.start_date ? new Date(b.start_date).toLocaleDateString() : '—'}
-                              {' → '}
-                              {b.end_date ? new Date(b.end_date).toLocaleDateString() : '∞'}
-                            </td>
                             <td style={S.td}>
-                              <div style={{ display: 'flex', gap: 6 }}>
-                                <ActionBtn
-                                  bg="#f3f4f6" color="#555"
-                                  onClick={() => { setBannerEditor(b); setBannerMode(b?.listing_id ? 'product' : 'custom') }}
-                                  title="Edit"
-                                >✏️</ActionBtn>
-                                <ActionBtn
-                                  bg={b.status === 'active' ? '#fef3c7' : '#e6f4ec'}
-                                  color={b.status === 'active' ? '#b45309' : '#1a7a4a'}
-                                  onClick={() => toggleBannerStatus(b.id, b.status)}
-                                  title={b.status === 'active' ? 'Deactivate' : 'Activate'}
-                                >{b.status === 'active' ? '⏸' : '▶'}</ActionBtn>
-                                <ActionBtn
-                                  bg="#fee2e2" color="#dc2626"
-                                  onClick={() => deleteBanner(b.id)}
-                                  title="Delete"
-                                >🗑️</ActionBtn>
-                              </div>
+                              {bannerDeleteId === b.id ? (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <span style={{ fontSize: 12, fontWeight: 700, color: '#b91c1c' }}>Delete?</span>
+                                  <button type="button"
+                                    onClick={() => deleteBanner(b.id)}
+                                    disabled={bannerDeletingId === b.id}
+                                    style={{ padding: '5px 10px', borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontSize: 12, fontWeight: 700, cursor: bannerDeletingId === b.id ? 'default' : 'pointer' }}
+                                  >{bannerDeletingId === b.id ? 'Deleting…' : 'Delete'}</button>
+                                  <button type="button"
+                                    onClick={() => setBannerDeleteId(null)}
+                                    disabled={bannerDeletingId === b.id}
+                                    style={{ padding: '5px 10px', borderRadius: 8, border: '1px solid #d0ddd5', background: '#fff', color: '#555', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                                  >Cancel</button>
+                                </div>
+                              ) : (
+                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                  <ActionBtn
+                                    bg="#f3f4f6" color="#555"
+                                    onClick={() => setBannerEditor(b)}
+                                    title="Edit"
+                                  >✏️</ActionBtn>
+                                  <button type="button"
+                                    onClick={() => toggleBannerStatus(b.id, b.status)}
+                                    title={b.status === 'active' ? 'Turn off' : 'Turn on'}
+                                    style={{
+                                      height: 30, minWidth: 42, padding: '0 9px', borderRadius: 8, border: 'none', cursor: 'pointer',
+                                      background: b.status === 'active' ? '#e6f4ec' : '#f3f4f6',
+                                      color: b.status === 'active' ? '#1a7a4a' : '#6b7280',
+                                      fontSize: 11, fontWeight: 800, fontFamily: 'inherit',
+                                    }}
+                                  >{b.status === 'active' ? 'ON' : 'OFF'}</button>
+                                  <ActionBtn
+                                    bg="#fee2e2" color="#dc2626"
+                                    onClick={() => setBannerDeleteId(b.id)}
+                                    title="Delete"
+                                  >🗑️</ActionBtn>
+                                </div>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -1355,12 +1384,22 @@ async function loadUsers() {
                     </table>
                   )}
                 </div>
-              </>
+
+            {bannerEditor !== null && (
+              <div style={{ marginTop: 16 }}>
+                <BannerEditor
+                  key={bannerEditor?.id || 'new'}
+                  banner={bannerEditor}
+                  onSave={saveBanner}
+                  onCancel={() => setBannerEditor(null)}
+                  saving={bannerSaving}
+                />
+              </div>
             )}
+            </div>
           </div>
         )}
 
-      </div>
         {/* ══ TAB: DASHBOARD ══ */}
         {tab === 'Dashboard' && (
           <div style={S.content}>
@@ -1686,7 +1725,17 @@ async function loadUsers() {
                           <ActionBtn
                             title="Feature on banner"
                             bg="#e6f4ec" color="#1a7a4a"
-                            onClick={() => { setBannerEditor({ listing_id: l.id }); setBannerMode('product') }}
+                            onClick={() => {
+                              setBannerEditor({
+                                title: l.title || '',
+                                description: l.category || '',
+                                desktop_image_url: l.images?.[0] || '',
+                                mobile_image_url: '',
+                                button_link: `/listing/${l.id}`,
+                                button_text: 'View product',
+                              })
+                              setTab('Banners')
+                            }}
                           >
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
                               <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -2572,145 +2621,717 @@ function ActionBtn({ children, bg, color, onClick, disabled, title }) {
   )
 }
 
-function BannerEditor({ banner, mode = 'custom', listings = [], adminUserId = null, onSave, onCancel, onChangeMode, saving }) {
+const BANNER_BG_MODES = ['auto', 'solid', 'gradient']
+
+function isValidBannerLink(value) {
+  const raw = String(value ?? '').trim()
+  if (!raw) return false
+  if (raw.startsWith('/') && !raw.startsWith('//')) return true
+  if (/^https:\/\//i.test(raw)) {
+    try {
+      const parsed = new URL(raw)
+      return parsed.protocol === 'https:' && !!parsed.hostname
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+function isOldBanner(b) {
+  return !b?.desktop_image_url || !!b?.listing_id
+}
+
+function hexToRgb(hex) {
+  const normalized = normalizeBannerHex(hex)
+  if (!normalized) return null
+  return [
+    parseInt(normalized.slice(1, 3), 16),
+    parseInt(normalized.slice(3, 5), 16),
+    parseInt(normalized.slice(5, 7), 16),
+  ]
+}
+
+function rgbToHex(r, g, b) {
+  return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase()
+}
+
+function relativeLuminance(hex) {
+  const rgb = hexToRgb(hex)
+  if (!rgb) return 0
+  const linear = (v) => {
+    const srgb = v / 255
+    return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2])
+}
+
+function contrastRatio(hexA, hexB) {
+  const a = relativeLuminance(hexA)
+  const b = relativeLuminance(hexB)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+function pickBannerTextColor(colors) {
+  const valid = colors.map(normalizeBannerHex).filter(Boolean)
+  if (!valid.length) return 'dark'
+  const worstWhite = Math.min(...valid.map(c => contrastRatio(c, '#FFFFFF')))
+  const worstDark = Math.min(...valid.map(c => contrastRatio(c, '#111827')))
+  return worstDark >= worstWhite ? 'dark' : 'light'
+}
+
+function medianOf(values) {
+  if (!values.length) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+
+function srgbToLinearChannel(value) {
+  const c = value / 255
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+
+function linearToSrgbChannel(value) {
+  const c = value <= 0.0031308 ? 12.92 * value : 1.055 * (Math.max(0, value) ** (1 / 2.4)) - 0.055
+  return Math.max(0, Math.min(255, Math.round(c * 255)))
+}
+
+function rgbToOklab(r, g, b) {
+  const lr = srgbToLinearChannel(r)
+  const lg = srgbToLinearChannel(g)
+  const lb = srgbToLinearChannel(b)
+  const l = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb
+  const m = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb
+  const s = 0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb
+  const lRoot = Math.cbrt(l)
+  const mRoot = Math.cbrt(m)
+  const sRoot = Math.cbrt(s)
+  return {
+    L: 0.2104542553 * lRoot + 0.793617785 * mRoot - 0.0040720468 * sRoot,
+    a: 1.9779984951 * lRoot - 2.428592205 * mRoot + 0.4505937099 * sRoot,
+    b: 0.0259040371 * lRoot + 0.7827717662 * mRoot - 0.808675766 * sRoot,
+  }
+}
+
+function oklabToRgb(lab) {
+  const lRoot = lab.L + 0.3963377774 * lab.a + 0.2158037573 * lab.b
+  const mRoot = lab.L - 0.1055613458 * lab.a - 0.0638541728 * lab.b
+  const sRoot = lab.L - 0.0894841775 * lab.a - 1.291485548 * lab.b
+  const l = lRoot ** 3
+  const m = mRoot ** 3
+  const s = sRoot ** 3
+  return {
+    r: linearToSrgbChannel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    g: linearToSrgbChannel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    b: linearToSrgbChannel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+  }
+}
+
+function oklabToHex(lab) {
+  const rgb = oklabToRgb(lab)
+  return rgbToHex(rgb.r, rgb.g, rgb.b)
+}
+
+function deltaOklab(a, b) {
+  if (!a || !b) return 0
+  return Math.hypot(a.L - b.L, a.a - b.a, a.b - b.b)
+}
+
+function lerpOklab(a, b, t) {
+  return {
+    L: a.L + (b.L - a.L) * t,
+    a: a.a + (b.a - a.a) * t,
+    b: a.b + (b.b - a.b) * t,
+  }
+}
+
+function dominantBandLab(data, stripWidth, y0, y1) {
+  const bins = new Map()
+  const height = y1 - y0
+  const xStep = Math.max(1, Math.floor(stripWidth / 96))
+  const yStep = Math.max(1, Math.floor(height / 128))
+  let opaqueCount = 0
+
+  for (let y = y0; y < y1; y += yStep) {
+    for (let x = 0; x < stripWidth; x += xStep) {
+      const idx = (y * stripWidth + x) * 4
+      if (data[idx + 3] < 128) continue
+      const lab = rgbToOklab(data[idx], data[idx + 1], data[idx + 2])
+      const key = `${Math.round(lab.L / 0.04)}|${Math.round(lab.a / 0.04)}|${Math.round(lab.b / 0.04)}`
+      let bin = bins.get(key)
+      if (!bin) {
+        bin = { count: 0, sumL: 0, sumA: 0, sumB: 0 }
+        bins.set(key, bin)
+      }
+      bin.count += 1
+      bin.sumL += lab.L
+      bin.sumA += lab.a
+      bin.sumB += lab.b
+      opaqueCount += 1
+    }
+  }
+
+  if (!opaqueCount) return null
+
+  const entries = [...bins.values()].map(bin => ({
+    count: bin.count,
+    sumL: bin.sumL,
+    sumA: bin.sumA,
+    sumB: bin.sumB,
+    lab: {
+      L: bin.sumL / bin.count,
+      a: bin.sumA / bin.count,
+      b: bin.sumB / bin.count,
+    },
+  })).sort((a, b) => b.count - a.count)
+
+  const CLUSTER_RADIUS = 0.06
+  const used = new Array(entries.length).fill(false)
+  let bestCluster = null
+
+  for (let i = 0; i < entries.length; i++) {
+    if (used[i]) continue
+    const seed = entries[i]
+    let count = 0
+    let sumL = 0
+    let sumA = 0
+    let sumB = 0
+    const members = []
+    for (let j = i; j < entries.length; j++) {
+      if (used[j]) continue
+      if (deltaOklab(entries[j].lab, seed.lab) <= CLUSTER_RADIUS) {
+        members.push(j)
+        count += entries[j].count
+        sumL += entries[j].sumL
+        sumA += entries[j].sumA
+        sumB += entries[j].sumB
+      }
+    }
+    for (const j of members) used[j] = true
+    const cluster = {
+      count,
+      lab: {
+        L: sumL / count,
+        a: sumA / count,
+        b: sumB / count,
+      },
+    }
+    if (!bestCluster || cluster.count > bestCluster.count) bestCluster = cluster
+  }
+
+  return bestCluster
+}
+
+function bandCenterX(index, bandCount) {
+  return (index + 0.5) / bandCount
+}
+
+function fitRobustTrend(points, channel, bandCount) {
+  if (points.length < 3) {
+    const level = medianOf(points.map(p => p.lab[channel]))
+    return { slope: 0, intercept: level }
+  }
+  const slopes = []
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      const dx = bandCenterX(points[j].index, bandCount) - bandCenterX(points[i].index, bandCount)
+      if (Math.abs(dx) > 1e-6) {
+        slopes.push((points[j].lab[channel] - points[i].lab[channel]) / dx)
+      }
+    }
+  }
+  const slope = slopes.length ? medianOf(slopes) : 0
+  const intercept = medianOf(points.map(p => p.lab[channel] - slope * bandCenterX(p.index, bandCount)))
+  return { slope, intercept }
+}
+
+function labAtStops(points, position) {
+  if (!points.length) return null
+  if (position <= points[0].position) return points[0].lab
+  const last = points[points.length - 1]
+  if (position >= last.position) return last.lab
+  for (let i = 1; i < points.length; i++) {
+    if (position <= points[i].position) {
+      const prev = points[i - 1]
+      const next = points[i]
+      const span = next.position - prev.position
+      return lerpOklab(prev.lab, next.lab, span > 0 ? (position - prev.position) / span : 0)
+    }
+  }
+  return last.lab
+}
+
+function analyzeBannerImage(image) {
+  const width = image.naturalWidth || image.width
+  const height = image.naturalHeight || image.height
+  if (!width || !height) throw new Error('IMAGE_EMPTY')
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
+  ctx.drawImage(image, 0, 0, width, height)
+
+  const bandCount = 24
+  const stripWidth = Math.max(1, Math.min(width, Math.ceil(width * 0.03)))
+  const stripData = ctx.getImageData(0, 0, stripWidth, height).data
+  const bands = Array.from({ length: bandCount }, (_, index) => {
+    const y0 = Math.floor((index * height) / bandCount)
+    const y1 = Math.max(y0 + 1, Math.floor(((index + 1) * height) / bandCount))
+    return dominantBandLab(stripData, stripWidth, y0, Math.min(height, y1))
+  })
+  const validBands = bands
+    .map((band, index) => (band ? { index, lab: band.lab } : null))
+    .filter(Boolean)
+
+  if (!validBands.length) {
+    return {
+      background_stops: null,
+      color: '#FFFFFF',
+      endColor: '#FFFFFF',
+      textColor: 'dark',
+      rating: 'Poor',
+      outlierCount: bandCount,
+      seamDifference: 0,
+      transparentEdge: true,
+      suggestion: "The picture's left edge is transparent, so the background falls back to white. Use Solid or a picture with an opaque, plainer left edge.",
+    }
+  }
+
+  const mainLab = {
+    L: medianOf(validBands.map(b => b.lab.L)),
+    a: medianOf(validBands.map(b => b.lab.a)),
+    b: medianOf(validBands.map(b => b.lab.b)),
+  }
+  const trend = {
+    L: fitRobustTrend(validBands, 'L', bandCount),
+    a: fitRobustTrend(validBands, 'a', bandCount),
+    b: fitRobustTrend(validBands, 'b', bandCount),
+  }
+  const bandPosition = (index) => bandCenterX(index, bandCount) * 100
+  const predictLab = (index) => {
+    const x = bandCenterX(index, bandCount)
+    return {
+      L: trend.L.intercept + trend.L.slope * x,
+      a: trend.a.intercept + trend.a.slope * x,
+      b: trend.b.intercept + trend.b.slope * x,
+    }
+  }
+  const outlierFlags = bands.map((band, index) => {
+    if (!band) return false
+    const distMain = deltaOklab(band.lab, mainLab)
+    const distTrend = deltaOklab(band.lab, predictLab(index))
+    return distTrend > 0.085 && distMain > 0.06
+  })
+  const outlierCount = outlierFlags.filter(Boolean).length
+  const goodIndices = bands
+    .map((band, index) => (band && !outlierFlags[index] ? index : -1))
+    .filter(index => index >= 0)
+
+  const filled = bands.map((band, index) => {
+    if (band && !outlierFlags[index]) return { ...band.lab }
+    let before = -1
+    let after = -1
+    for (let i = index - 1; i >= 0; i--) {
+      if (bands[i] && !outlierFlags[i]) { before = i; break }
+    }
+    for (let i = index + 1; i < bandCount; i++) {
+      if (bands[i] && !outlierFlags[i]) { after = i; break }
+    }
+    if (before >= 0 && after >= 0) {
+      const t = (index - before) / (after - before)
+      return lerpOklab(bands[before].lab, bands[after].lab, t)
+    }
+    if (before >= 0) return { ...bands[before].lab }
+    if (after >= 0) return { ...bands[after].lab }
+    return { ...mainLab }
+  })
+
+  const smoothed = filled.map((lab, index) => {
+    const prev = filled[Math.max(0, index - 1)]
+    const next = filled[Math.min(bandCount - 1, index + 1)]
+    return {
+      L: prev.L * 0.25 + lab.L * 0.5 + next.L * 0.25,
+      a: prev.a * 0.25 + lab.a * 0.5 + next.a * 0.25,
+      b: prev.b * 0.25 + lab.b * 0.5 + next.b * 0.25,
+    }
+  })
+
+  let points = smoothed.map((lab, index) => ({
+    lab,
+    position: bandPosition(index),
+    color: oklabToHex(lab),
+  }))
+  const STOP_DROP_DELTA = 0.015
+  while (points.length > 2) {
+    let bestIndex = -1
+    let bestDiff = Infinity
+    for (let i = 1; i < points.length - 1; i++) {
+      const prev = points[i - 1]
+      const current = points[i]
+      const next = points[i + 1]
+      const span = next.position - prev.position
+      const t = span > 0 ? (current.position - prev.position) / span : 0
+      const diff = deltaOklab(current.lab, lerpOklab(prev.lab, next.lab, t))
+      if (diff < bestDiff) {
+        bestDiff = diff
+        bestIndex = i
+      }
+    }
+    if (bestIndex >= 0 && bestDiff <= STOP_DROP_DELTA) {
+      points.splice(bestIndex, 1)
+    } else {
+      break
+    }
+  }
+
+  const maxRange = Math.max(...points.map(p => deltaOklab(p.lab, points[0].lab)))
+  if (maxRange < STOP_DROP_DELTA) {
+    const solid = oklabToHex(mainLab)
+    return {
+      background_stops: null,
+      color: solid,
+      endColor: solid,
+      textColor: pickBannerTextColor([solid]),
+      rating: outlierCount <= 2 ? 'Good' : outlierCount <= 6 ? 'Fair' : 'Poor',
+      outlierCount,
+      seamDifference: 0,
+      transparentEdge: false,
+      suggestion: outlierCount > 6 ? 'Poor match. Use Solid background or a picture with a plainer left edge.' : '',
+    }
+  }
+
+  const goodBands = validBands.filter(b => !outlierFlags[b.index])
+  const seamDifference = goodBands.length
+    ? goodBands.reduce((sum, b) => {
+      const position = bandPosition(b.index)
+      return sum + deltaOklab(b.lab, labAtStops(points, position))
+    }, 0) / goodBands.length
+    : 0
+  let rating = 'Good'
+  if (outlierCount > 2 || seamDifference > 0.03) rating = 'Fair'
+  if (outlierCount > 6 || seamDifference > 0.07) rating = 'Poor'
+
+  const stops = points.map(point => ({
+    color: point.color,
+    position: Number(point.position.toFixed(2)),
+  }))
+  const colors = stops.map(stop => stop.color)
+  return {
+    background_stops: stops,
+    color: stops[0].color,
+    endColor: stops[stops.length - 1].color,
+    textColor: pickBannerTextColor(colors),
+    rating,
+    outlierCount,
+    seamDifference,
+    transparentEdge: false,
+    suggestion: rating === 'Poor' ? 'Poor match. Use Solid background or a picture with a plainer left edge.' : '',
+  }
+}
+
+function loadBannerImage(url, crossOrigin = false) {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    if (crossOrigin) image.crossOrigin = 'anonymous'
+    image.decoding = 'sync'
+    image.onload = () => {
+      const finish = async () => {
+        try {
+          if (typeof image.decode === 'function') {
+            try { await image.decode() } catch {}
+          }
+          if (!image.naturalWidth || !image.naturalHeight) throw new Error('IMAGE_EMPTY')
+          resolve(image)
+        } catch (err) {
+          reject(err)
+        }
+      }
+      finish()
+    }
+    image.onerror = () => reject(new Error(crossOrigin ? 'CORS_BLOCKED' : 'IMAGE_LOAD_FAILED'))
+    image.src = url
+  })
+}
+
+async function detectBannerBackgroundFromFile(file) {
+  const url = URL.createObjectURL(file)
+  try {
+    const image = await loadBannerImage(url, false)
+    return analyzeBannerImage(image)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+async function detectBannerBackgroundFromUrl(url) {
+  let image
+  try {
+    image = await loadBannerImage(url, true)
+  } catch (err) {
+    if (err?.message === 'NO_VISIBLE_PIXELS') throw err
+    throw new Error('CORS_BLOCKED')
+  }
+  try {
+    return analyzeBannerImage(image)
+  } catch (err) {
+    if (err?.name === 'SecurityError' || err?.message === 'CORS_BLOCKED') throw new Error('CORS_BLOCKED')
+    throw err
+  }
+}
+
+function BannerPreviewFrame({ mode, maxHeight = 280, children }) {
+  const hostRef = useRef(null)
+  const innerRef = useRef(null)
+  const [hostWidth, setHostWidth] = useState(0)
+  const [innerHeight, setInnerHeight] = useState(mode === 'desktop' ? 320 : 0)
+
+  useLayoutEffect(() => {
+    const host = hostRef.current
+    if (!host) return undefined
+    const update = () => setHostWidth(host.clientWidth)
+    update()
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(update)
+      observer.observe(host)
+      return () => observer.disconnect()
+    }
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+
+  useLayoutEffect(() => {
+    const inner = innerRef.current
+    if (!inner) return undefined
+    if (mode === 'desktop') {
+      setInnerHeight(320)
+      return undefined
+    }
+    const update = () => setInnerHeight(inner.scrollHeight)
+    update()
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(update)
+      observer.observe(inner)
+      return () => observer.disconnect()
+    }
+    return undefined
+  }, [mode])
+
+  const frameWidth = mode === 'desktop' ? 1216 : 360
+  const frameHeight = mode === 'desktop' ? 320 : innerHeight
+  const maxScale = frameHeight > 0 ? maxHeight / frameHeight : 1
+  const scale = hostWidth > 0 ? Math.min(1, hostWidth / frameWidth, maxScale) : Math.min(1, maxScale)
+  const offsetLeft = Math.max(0, (hostWidth - frameWidth * scale) / 2)
+
+  return (
+    <div ref={hostRef} style={{ width: '100%', overflow: 'hidden', maxHeight }}>
+      <div style={{ width: hostWidth || '100%', height: frameHeight ? frameHeight * scale : undefined, overflow: 'hidden', margin: '0 auto' }}>
+        <div
+          ref={innerRef}
+          style={{
+            width: frameWidth,
+            height: mode === 'desktop' ? 320 : 'auto',
+            transform: `scale(${scale})`,
+            transformOrigin: 'top left',
+            marginLeft: offsetLeft,
+          }}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function BannerEditor({ banner, onSave, onCancel, saving }) {
+  const initialSolid = normalizeBannerHex(banner?.background_color) || '#FFFFFF'
+  const initialSecond = normalizeBannerHex(banner?.background_color_2) || initialSolid
+  const initialStops = parseBannerStops(banner?.background_stops)
+  const initialDesktopImage = banner?.desktop_image_url || banner?.image_url || ''
+  const initialBackgroundMode = BANNER_BG_MODES.includes(banner?.background_mode) ? banner.background_mode : 'auto'
+  const shouldAutoDetectInitial = !!banner?.id && !!initialDesktopImage && initialBackgroundMode === 'auto'
   const [form, setForm] = useState({
     title: banner?.title || '',
     description: banner?.description || '',
-    image_url: banner?.image_url || '',
-    desktop_image_url: banner?.desktop_image_url || '',
+    desktop_image_url: initialDesktopImage,
     mobile_image_url: banner?.mobile_image_url || '',
-    button_text: banner?.button_text || 'Explore Marketplace',
     button_link: banner?.button_link || '/listings',
-    priority: banner?.priority ?? 1,
-    status: banner?.status || 'active',
-    start_date: banner?.start_date ? banner.start_date.slice(0, 10) : '',
-    end_date: banner?.end_date ? banner.end_date.slice(0, 10) : '',
-    listing_id: banner?.listing_id || null,
-    cta_label: banner?.cta_label || '',
-    image_pos: banner?.image_pos || 'center center',
+    button_text: banner?.button_text || banner?.cta_label || 'Explore Marketplace',
+    background_color: initialSolid,
+    background_color_2: initialSecond,
+    background_direction: BANNER_BG_DIRECTIONS.includes(banner?.background_direction) ? banner.background_direction : 'to bottom',
+    background_mode: initialBackgroundMode,
+    background_stops: initialStops.length ? initialStops : null,
+    text_color: banner?.text_color === 'light' ? 'light' : 'dark',
   })
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const [pickerLoading, setPickerLoading] = useState(false)
-  const [pickerError, setPickerError] = useState('')
-  const [pickerItems, setPickerItems] = useState([])
-  const [pickerHasMore, setPickerHasMore] = useState(false)
-  const [pickerOffset, setPickerOffset] = useState(0)
-  const [pickerFilter, setPickerFilter] = useState('newest')
-  const [pickerMine, setPickerMine] = useState(false)
-  const [pickerCategory, setPickerCategory] = useState('')
-  const [pickerQuery, setPickerQuery] = useState('')
-  const [pickerQueryDebounced, setPickerQueryDebounced] = useState('')
-  const [pickerCache, setPickerCache] = useState(null)
-  const [pickerActiveIndex, setPickerActiveIndex] = useState(-1)
-  const [pickerNow] = useState(() => Date.now())
-  const pickerRef = useRef(null)
-  const pickerInputRef = useRef(null)
-  const pickerRequestId = useRef(0)
-  const pickerCacheRef = useRef(null)
   const [uploading, setUploading] = useState(false)
-  const [useDifferentImages, setUseDifferentImages] = useState(!!(banner?.desktop_image_url || banner?.mobile_image_url))
-  const [ctaTouched, setCtaTouched] = useState(!!banner?.cta_label)
+  const [uploadProgress, setUploadProgress] = useState(null)
   const [mobileUploading, setMobileUploading] = useState(false)
+  const [mobileUploadProgress, setMobileUploadProgress] = useState(null)
   const [uploadError, setUploadError] = useState('')
   const [mobileUploadError, setMobileUploadError] = useState('')
-  const [imageWarning, setImageWarning] = useState('')
-  const [previewMode, setPreviewMode] = useState('phone')
+  const [formError, setFormError] = useState('')
+  const [colorPickMode, setColorPickMode] = useState(false)
+  const [colorPickError, setColorPickError] = useState('')
+  const [autoDetectLoading, setAutoDetectLoading] = useState(shouldAutoDetectInitial)
+  const [autoDetectError, setAutoDetectError] = useState('')
+  const [autoDetectInfo, setAutoDetectInfo] = useState(null)
+  const [previewView, setPreviewView] = useState('desktop')
   const fileRef = useRef(null)
   const mobileFileRef = useRef(null)
-  const desktopFileRef = useRef(null)
-
-  const lastSearchRef = useRef('')
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const trimmed = pickerQuery.trim()
-      if (trimmed === lastSearchRef.current) return
-      lastSearchRef.current = trimmed
-      setPickerQueryDebounced(trimmed)
-    }, 300)
-    return () => clearTimeout(t)
-  }, [pickerQuery])
-
-  const loadPicker = useCallback(async (offset, append) => {
-    const reqId = ++pickerRequestId.current
-    setPickerLoading(true)
-    setPickerError('')
-    try {
-      const q = pickerQueryDebounced.trim()
-      const idMatch = q.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
-
-      let query = supabase.from('listings').select('id,title,price,images,category,created_at,status,seller_id,is_featured')
-      if (idMatch) {
-        query = query.eq('id', idMatch[0])
-      } else {
-        query = query.in('status', ['published', 'active'])
-        if (q) query = query.or(`title.ilike.%${q}%,category.ilike.%${q}%`)
-        if (pickerFilter === 'featured') query = query.eq('is_featured', true)
-        if (pickerMine) query = query.eq('seller_id', adminUserId)
-        if (pickerCategory) query = query.eq('category', pickerCategory)
-        query = query.order('created_at', { ascending: false })
-      }
-      const { data, error } = await query.range(offset, offset + 11)
-      if (reqId !== pickerRequestId.current) return
-      if (error) throw error
-      const rows = (data || []).filter(l => !isJobListing(l))
-      const ids = [...new Set(rows.map(r => r.seller_id).filter(Boolean))]
-      let profileMap = {}
-      if (ids.length) {
-        const { data: profs } = await supabase.from('profiles').select('id,full_name,is_verified').in('id', ids)
-        ;(profs || []).forEach(p => { profileMap[p.id] = p })
-      }
-      const enriched = rows.map(r => ({ ...r, seller_profile: profileMap[r.seller_id] || null }))
-      if (reqId !== pickerRequestId.current) return
-      if (append) setPickerItems(prev => [...prev, ...enriched])
-      else setPickerItems(enriched)
-      setPickerHasMore(rows.length === 12)
-      setPickerOffset(offset + rows.length)
-      if (offset === 0 && !q && pickerFilter === 'newest' && !pickerCategory && !pickerMine) {
-        pickerCacheRef.current = enriched
-      }
-    } catch (e) {
-      console.error('picker load failed:', e)
-      setPickerError(e?.message || String(e))
-    } finally {
-      setPickerLoading(false)
-    }
-  }, [pickerQueryDebounced, pickerFilter, pickerCategory, pickerMine, adminUserId])
-
-  useEffect(() => {
-    if (!pickerOpen) return
-    loadPicker(0, false)
-  }, [pickerOpen, pickerFilter, pickerCategory, pickerMine, pickerQueryDebounced, loadPicker])
-
-
-  // outside click
-  useEffect(() => {
-    if (!pickerOpen) return
-    const handler = (e) => {
-      if (pickerRef.current && !pickerRef.current.contains(e.target)) setPickerOpen(false)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [pickerOpen])
-
-
-  useEffect(() => {
-    if (!banner?.listing_id) return
-    const l = listings.find(x => x.id === banner.listing_id)
-    if (!l) return
-    setForm(f => ({
-      ...f,
-      title: f.title || l.title || '',
-      description: f.description || (l.category || ''),
-    }))
-  }, [banner?.listing_id, listings])
-
-  useEffect(() => {
-    if (mode === 'custom') {
-      setForm(f => ({ ...f, listing_id: null, button_link: f.button_link?.startsWith('/listing/') ? '/listings' : f.button_link }))
-    }
-  }, [mode])
+  const lastDesktopFileRef = useRef(null)
+  const lastDesktopUploadUrlRef = useRef(null)
+  const detectSeqRef = useRef(0)
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  const applyAutoBackground = (detected) => {
+    setForm(f => ({
+      ...f,
+      background_mode: 'auto',
+      background_color: detected.color,
+      background_color_2: detected.endColor,
+      background_direction: 'to bottom',
+      background_stops: detected.background_stops,
+      text_color: detected.textColor,
+    }))
+    setAutoDetectInfo({
+      rating: detected.rating || 'Fair',
+      outlierCount: detected.outlierCount ?? 0,
+      seamDifference: Number(detected.seamDifference) || 0,
+      transparentEdge: !!detected.transparentEdge,
+      suggestion: detected.suggestion || '',
+    })
+    setColorPickError('')
+    setAutoDetectError('')
+    setFormError('')
+  }
+
+  const runAutoDetect = async (imageUrl, localFile = null) => {
+    const seq = ++detectSeqRef.current
+    setAutoDetectLoading(true)
+    setAutoDetectError('')
+    setAutoDetectInfo(null)
+    setColorPickError('')
+    try {
+      const detected = localFile
+        ? await detectBannerBackgroundFromFile(localFile)
+        : await detectBannerBackgroundFromUrl(imageUrl)
+      if (seq !== detectSeqRef.current) return false
+      applyAutoBackground(detected)
+      return true
+    } catch (err) {
+      if (seq !== detectSeqRef.current) return false
+      console.error('Auto background detection failed:', err)
+      const isCors = err?.message === 'CORS_BLOCKED' || err?.name === 'SecurityError'
+      const isNoPixels = err?.message === 'NO_VISIBLE_PIXELS'
+      const message = isCors
+        ? 'This existing picture blocks canvas access (CORS), so its colours cannot be read. Re-upload the desktop picture to auto-match the background.'
+        : isNoPixels
+          ? 'No visible pixels found in this picture. Re-upload an opaque PNG, JPG or WebP picture to auto-match the background.'
+          : 'Could not read colours from this picture. Re-upload the desktop picture to auto-match the background.'
+      setAutoDetectError(message)
+      return false
+    } finally {
+      if (seq === detectSeqRef.current) setAutoDetectLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!shouldAutoDetectInitial) return
+    runAutoDetect(initialDesktopImage)
+  }, [])
+
+  const cancelAutoDetect = () => {
+    detectSeqRef.current += 1
+    setAutoDetectLoading(false)
+    setAutoDetectError('')
+    setAutoDetectInfo(null)
+  }
+
+  const setBackgroundColor = (rawValue) => {
+    const raw = String(rawValue || '').toUpperCase()
+    cancelAutoDetect()
+    setForm(f => {
+      const nextMode = f.background_mode === 'auto' ? 'solid' : f.background_mode
+      const c1 = normalizeBannerHex(raw)
+      const c2 = nextMode === 'gradient' ? (normalizeBannerHex(f.background_color_2) || c1) : c1
+      const colors = nextMode === 'gradient' ? [c1, c2].filter(Boolean) : (c1 ? [c1] : [])
+      return {
+        ...f,
+        background_mode: nextMode,
+        background_color: raw,
+        background_color_2: c2 || (nextMode === 'gradient' ? f.background_color_2 : raw),
+        background_stops: nextMode === 'auto' ? f.background_stops : null,
+        text_color: colors.length ? pickBannerTextColor(colors) : f.text_color,
+      }
+    })
+    setFormError('')
+    setColorPickError('')
+    setColorPickMode(false)
+  }
+
+  const setSecondBackgroundColor = (rawValue) => {
+    const raw = String(rawValue || '').toUpperCase()
+    cancelAutoDetect()
+    setForm(f => {
+      const c1 = normalizeBannerHex(f.background_color) || '#FFFFFF'
+      const c2 = normalizeBannerHex(raw) || c1
+      return {
+        ...f,
+        background_mode: 'gradient',
+        background_color_2: raw,
+        background_stops: null,
+        text_color: pickBannerTextColor([c1, c2]),
+      }
+    })
+    setFormError('')
+    setColorPickError('')
+  }
+
+  const selectBackgroundMode = (nextMode) => {
+    if (!BANNER_BG_MODES.includes(nextMode)) return
+    if (nextMode === 'auto') {
+      setForm(f => ({ ...f, background_mode: 'auto', background_stops: null }))
+      if (form.desktop_image_url) {
+        const localFile = lastDesktopFileRef.current && lastDesktopUploadUrlRef.current === form.desktop_image_url
+          ? lastDesktopFileRef.current
+          : null
+        runAutoDetect(form.desktop_image_url, localFile)
+      } else {
+        setAutoDetectLoading(false)
+        setAutoDetectError('')
+        setColorPickError('Upload a desktop picture to auto-match the background.')
+      }
+      return
+    }
+    cancelAutoDetect()
+    setForm(f => {
+      const c1 = normalizeBannerHex(f.background_color) || '#FFFFFF'
+      const c2 = normalizeBannerHex(f.background_color_2) || c1
+      if (nextMode === 'solid') {
+        return {
+          ...f,
+          background_mode: 'solid',
+          background_color: c1,
+          background_color_2: c1,
+          background_stops: null,
+          text_color: pickBannerTextColor([c1]),
+        }
+      }
+      return {
+        ...f,
+        background_mode: 'gradient',
+        background_color: c1,
+        background_color_2: c2,
+        background_stops: null,
+        text_color: pickBannerTextColor([c1, c2]),
+      }
+    })
+    setColorPickError('')
+    setColorPickMode(false)
+  }
 
   const compressImage = (file) => new Promise((resolve, reject) => {
     const ALLOWED = ['image/jpeg', 'image/png', 'image/webp']
@@ -2727,7 +3348,8 @@ function BannerEditor({ banner, mode = 'custom', listings = [], adminUserId = nu
     const url = URL.createObjectURL(file)
     img.onload = () => {
       URL.revokeObjectURL(url)
-      let w = img.width, h = img.height
+      let w = img.width
+      let h = img.height
       if (w > 1600) {
         const ratio = 1600 / w
         w = 1600
@@ -2750,29 +3372,12 @@ function BannerEditor({ banner, mode = 'custom', listings = [], adminUserId = nu
     img.src = url
   })
 
-
-  const handleFilePick = async (e, targetField, setUploadingFn, setUploadErrorFn) => {
+  const handleFilePick = async (e, targetField, setUploadingFn, setUploadErrorFn, setProgressFn) => {
     const file = e.target.files?.[0]
     if (!file) return
     setUploadErrorFn('')
-    setImageWarning('')
-    // dimension check
-    try {
-      const url = URL.createObjectURL(file)
-      const img = new Image()
-      await new Promise((resolve, reject) => {
-        img.onload = resolve
-        img.onerror = reject
-        img.src = url
-      })
-      URL.revokeObjectURL(url)
-      if (img.naturalWidth < 1200) setImageWarning('Image is under 1200px wide. Use a wide image (about 1600 x 700) with the subject near the center.')
-      const ratio = img.naturalWidth / img.naturalHeight
-      if (Math.abs(ratio - 21 / 9) > 0.6) setImageWarning('Aspect ratio is far from 21/9. Use a wide image (about 1600 x 700) with the subject near the center.')
-    } catch (_) {}
     setUploadingFn(true)
-
-    const oldUrl = form[targetField]
+    setProgressFn({ phase: 'compressing', percent: 0 })
     try {
       const compressed = await compressImage(file)
       const name = `banner_${Date.now()}_${Math.random().toString(36).slice(2)}.webp`
@@ -2780,443 +3385,565 @@ function BannerEditor({ banner, mode = 'custom', listings = [], adminUserId = nu
         ? compressed
         : new File([compressed], name, { type: 'image/webp' })
       const path = `banners/${Date.now()}-${Math.random().toString(36).slice(2)}.webp`
-      const url = await uploadToR2(named, path, null, { compress: false })
+      setProgressFn({ phase: 'uploading', percent: 0 })
+      const url = await uploadToR2(named, path, pct => setProgressFn({ phase: 'uploading', percent: pct }), { compress: false })
       if (!url) throw new Error('Upload failed')
-      // Remove old file from R2 (best effort)
-      if (oldUrl) {
-        const key = r2PathFromUrl(oldUrl)
-        if (key) { try { await deleteFromR2(key) } catch (err) { console.error('deleteFromR2 failed:', err) } }
-      }
       set(targetField, url)
+      if (targetField === 'desktop_image_url') {
+        lastDesktopFileRef.current = file
+        lastDesktopUploadUrlRef.current = url
+        await runAutoDetect(url, file)
+      }
     } catch (err) {
       console.error('handleFilePick failed:', err)
       setUploadErrorFn(err?.message || String(err))
     }
     setUploadingFn(false)
+    setProgressFn(null)
     if (e.target) e.target.value = ''
   }
 
+  const handleRedetect = async () => {
+    if (!form.desktop_image_url) {
+      setColorPickError('Upload a desktop picture first.')
+      return
+    }
+    const localFile = lastDesktopFileRef.current && lastDesktopUploadUrlRef.current === form.desktop_image_url
+      ? lastDesktopFileRef.current
+      : null
+    await runAutoDetect(form.desktop_image_url, localFile)
+  }
 
-  const handleSave = () => {
-    if (!form.image_url.trim()) { alert('Please upload an image'); return }
-    if (mode === 'custom') {
-      onSave({ ...form, id: banner?.id, listing_id: null, cta_label: null, ctaTouched: false })
-    } else {
-      onSave({ ...form, id: banner?.id, ctaTouched })
+  const linkValid = isValidBannerLink(form.button_link)
+  const currentBgMode = BANNER_BG_MODES.includes(form.background_mode) ? form.background_mode : 'auto'
+  const canPublish = !!form.desktop_image_url.trim()
+    && linkValid
+    && !uploading
+    && !mobileUploading
+    && !saving
+    && !(currentBgMode === 'auto' && (autoDetectLoading || autoDetectError))
+
+  const handleSave = async () => {
+    setFormError('')
+    if (!form.desktop_image_url.trim()) { setFormError('Upload a desktop picture to continue.'); return }
+    if (!linkValid) { setFormError('Link must start with / (internal path) or be a full https:// URL.'); return }
+    const bgMode = BANNER_BG_MODES.includes(form.background_mode) ? form.background_mode : 'auto'
+    if (bgMode === 'auto' && autoDetectLoading) { setFormError('Auto background is still being detected. Please wait.'); return }
+    if (bgMode === 'auto' && autoDetectError) { setFormError(autoDetectError); return }
+    const bg = normalizeBannerHex(form.background_color)
+    if (!bg) { setFormError('Background colour must be a valid hex colour, e.g. #0F9D58.'); return }
+    let bg2 = bg
+    if (bgMode === 'gradient') {
+      bg2 = normalizeBannerHex(form.background_color_2)
+      if (!bg2) { setFormError('Second gradient colour must be a valid hex colour, e.g. #FFFFFF.'); return }
+    }
+    const stops = bgMode === 'auto' ? parseBannerStops(form.background_stops) : []
+    const desktopKey = r2PathFromUrl(form.desktop_image_url) || null
+    const mobileKey = form.mobile_image_url ? (r2PathFromUrl(form.mobile_image_url) || null) : null
+    try {
+      await onSave({
+        id: banner?.id,
+        title: form.title || '',
+        description: form.description || '',
+        image_url: form.desktop_image_url,
+        image_key: desktopKey,
+        desktop_image_url: form.desktop_image_url,
+        desktop_image_key: desktopKey,
+        mobile_image_url: form.mobile_image_url || null,
+        mobile_image_key: mobileKey,
+        button_text: String(form.button_text || '').trim(),
+        button_link: String(form.button_link || '').trim(),
+        background_mode: bgMode,
+        background_color: bg,
+        background_color_2: bg2,
+        background_direction: BANNER_BG_DIRECTIONS.includes(form.background_direction) ? form.background_direction : 'to bottom',
+        background_stops: bgMode === 'auto' && stops.length >= 2 ? stops : null,
+        text_color: form.text_color === 'light' ? 'light' : 'dark',
+      })
+    } catch (err) {
+      setFormError(err?.message || 'Failed to save banner.')
     }
   }
 
+  const previewBackground = getBannerBackground({
+    background_mode: form.background_mode,
+    background_color: form.background_color,
+    background_color_2: form.background_color_2,
+    background_direction: form.background_direction,
+    background_stops: form.background_stops,
+  })
+  const previewMode = previewBackground.mode
+  const previewSolid = previewBackground.solid
+  const previewSecond = previewBackground.second
+  const previewDirection = previewBackground.direction
+  const previewStops = previewBackground.stops
+  const contrastStops = previewMode === 'gradient'
+    ? [previewSolid, previewSecond]
+    : previewMode === 'auto' && previewStops.length >= 2
+      ? previewStops.map(stop => stop.color)
+      : [previewSolid]
+  const selectedTextColor = (form.text_color || 'dark') === 'light' ? '#FFFFFF' : '#111827'
+  const selectedTextContrast = contrastStops.length
+    ? Math.min(...contrastStops.filter(Boolean).map(c => contrastRatio(c, selectedTextColor)))
+    : 0
+  const lowTextContrast = Number.isFinite(selectedTextContrast) && selectedTextContrast < 4.5
+  const previewSlide = useMemo(() => mapBanner({
+    id: banner?.id || 'preview',
+    title: form.title,
+    description: form.description,
+    image_url: form.desktop_image_url,
+    desktop_image_url: form.desktop_image_url,
+    mobile_image_url: form.mobile_image_url,
+    button_text: form.button_text,
+    button_link: form.button_link,
+    background_mode: previewMode,
+    background_color: form.background_color,
+    background_color_2: form.background_color_2,
+    background_direction: form.background_direction,
+    background_stops: form.background_stops,
+    text_color: form.text_color,
+    status: 'active',
+    priority: 1,
+  }), [banner?.id, form.title, form.description, form.desktop_image_url, form.mobile_image_url, form.button_text, form.button_link, previewMode, form.background_color, form.background_color_2, form.background_direction, form.background_stops, form.text_color])
+  const previewSlides = useMemo(() => [previewSlide], [previewSlide])
+
+  const samplePreviewColor = async (event, fit, objectPosition) => {
+    if (!colorPickMode) return
+    const imgEl = event.currentTarget
+    const rect = imgEl.getBoundingClientRect()
+    const nw = imgEl.naturalWidth
+    const nh = imgEl.naturalHeight
+    setColorPickError('')
+    if (!nw || !nh || rect.width <= 0 || rect.height <= 0) {
+      setColorPickError('Image is still loading. Try again in a moment.')
+      return
+    }
+    const localX = event.clientX - rect.left
+    const localY = event.clientY - rect.top
+    const scale = fit === 'cover'
+      ? Math.max(rect.width / nw, rect.height / nh)
+      : Math.min(rect.width / nw, rect.height / nh)
+    const drawW = nw * scale
+    const drawH = nh * scale
+    const [hPos = 'center', vPos = 'center'] = String(objectPosition || 'center center').split(' ')
+    const offsetX = hPos === 'right' ? rect.width - drawW : hPos === 'left' ? 0 : (rect.width - drawW) / 2
+    const offsetY = vPos === 'bottom' ? rect.height - drawH : vPos === 'top' ? 0 : (rect.height - drawH) / 2
+    const imageX = localX - offsetX
+    const imageY = localY - offsetY
+    if (imageX < 0 || imageY < 0 || imageX > drawW || imageY > drawH) {
+      setColorPickError('Click on the visible part of the picture to pick a colour.')
+      return
+    }
+    const px = Math.max(0, Math.min(nw - 1, Math.floor(imageX / scale)))
+    const py = Math.max(0, Math.min(nh - 1, Math.floor(imageY / scale)))
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = nw
+      canvas.height = nh
+      const ctx = canvas.getContext('2d')
+      let source = imgEl
+      try {
+        const corsImage = await new Promise((resolve, reject) => {
+          const image = new Image()
+          image.crossOrigin = 'anonymous'
+          image.onload = () => resolve(image)
+          image.onerror = () => reject(new Error('CORS image load failed'))
+          image.src = imgEl.currentSrc || imgEl.src
+        })
+        source = corsImage
+      } catch {
+        source = imgEl
+      }
+      ctx.drawImage(source, 0, 0, nw, nh)
+      const [r, g, b, a] = ctx.getImageData(px, py, 1, 1).data
+      if (a < 128) {
+        setColorPickError('That pixel is transparent. Click an opaque part of the picture.')
+        return
+      }
+      const hex = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase()
+      cancelAutoDetect()
+      setForm(f => {
+        const nextMode = f.background_mode === 'auto' ? 'solid' : f.background_mode
+        if (nextMode === 'gradient') {
+          const c2 = normalizeBannerHex(f.background_color_2) || hex
+          return {
+            ...f,
+            background_mode: 'gradient',
+            background_color: hex,
+            background_color_2: c2,
+            background_stops: null,
+            text_color: pickBannerTextColor([hex, c2]),
+          }
+        }
+        return {
+          ...f,
+          background_mode: 'solid',
+          background_color: hex,
+          background_color_2: hex,
+          background_stops: null,
+          text_color: pickBannerTextColor([hex]),
+        }
+      })
+      setFormError('')
+      setColorPickMode(false)
+    } catch (err) {
+      console.error('samplePreviewColor failed:', err)
+      setColorPickError('Could not read this image pixel. Enter the hex colour manually or re-upload the picture.')
+    }
+  }
+
+  const handlePreviewImageClick = (e) => {
+    samplePreviewColor(e, previewView === 'desktop' ? 'contain' : 'cover', previewView === 'desktop' ? 'right center' : 'center center')
+  }
+
+  const renderUploadBox = ({ label, hint, field, inputRef, isUploading, progress, error, setError, setUploadingFn, setProgressFn }) => (
+    <div style={{ minWidth: 0, background: '#f9fbfa', border: '1px solid #e8f0ec', borderRadius: 12, padding: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+        <div style={{ fontSize: 11, fontWeight: 800, color: '#6b7280', letterSpacing: 0.4, overflowWrap: 'anywhere' }}>{label}</div>
+        {hint && <span style={{ fontSize: 10, color: '#9ca3af', whiteSpace: 'nowrap' }}>{hint}</span>}
+      </div>
+      <div style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: 9, overflow: 'hidden', background: '#eef2f0', border: '1px solid #e8f0ec', marginBottom: 8 }}>
+        {form[field] ? (
+          <img src={form[field]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+        ) : (
+          <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: '#9ca3af' }}>
+            No picture
+          </div>
+        )}
+      </div>
+      <input ref={inputRef} type="file" accept="image/*" hidden
+        onChange={e => handleFilePick(e, field, setUploadingFn, setError, setProgressFn)} />
+      <button type="button" onClick={() => inputRef.current?.click()} disabled={isUploading}
+        style={{
+          width: '100%', height: 40, padding: '0 12px', borderRadius: 9, border: '1px solid #d0ddd5',
+          background: isUploading ? '#f0f0f0' : '#fff', color: '#374151',
+          fontSize: 12, fontWeight: 700, cursor: isUploading ? 'default' : 'pointer', fontFamily: 'inherit',
+        }}
+      >{isUploading ? 'Uploading…' : form[field] ? 'Replace' : 'Choose picture'}</button>
+      {isUploading && (
+        <div style={{ marginTop: 8 }}>
+          <div style={{ fontSize: 11, color: '#666' }}>
+            {progress?.phase === 'compressing' ? 'Compressing picture…' : `Uploading… ${progress?.percent ?? 0}%`}
+          </div>
+          <div style={{ height: 5, background: '#e8f0ec', borderRadius: 999, overflow: 'hidden', marginTop: 4 }}>
+            <div style={{
+              height: '100%',
+              width: progress?.phase === 'compressing' ? '100%' : `${progress?.percent ?? 0}%`,
+              background: progress?.phase === 'compressing' ? '#9ca3af' : '#1a7a4a',
+              transition: 'width 0.2s ease',
+            }} />
+          </div>
+        </div>
+      )}
+      {error && <div style={{ marginTop: 6, fontSize: 11, color: '#dc2626', overflowWrap: 'anywhere' }}>⚠️ {error}</div>}
+    </div>
+  )
+
   return (
-    <div style={{ maxWidth: 560 }}>
-      <div style={{
-        background: '#fff', borderRadius: 16, border: '1px solid #e8f0ec', padding: 28,
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24 }}>
-          <div style={{ fontSize: 18, fontWeight: 800, color: '#0f1410' }}>
-            {banner?.id ? 'Edit Home Banner' : 'Create Home Banner'}
+    <div className="banner-editor-shell">
+      <style>{`
+        .banner-editor-shell { width: 100%; min-width: 0; }
+        .banner-editor-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+        .banner-editor-card { min-width: 0; overflow: hidden; }
+        .banner-action-bar {
+          position: sticky; bottom: 12px; z-index: 20;
+          display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+          margin-top: 16px; padding: 12px 16px;
+          background: #fff; border: 1px solid #e8f0ec; border-radius: 14px;
+          box-shadow: 0 8px 24px rgba(15,23,42,0.08);
+        }
+        @media (max-width: 899px) {
+          .banner-editor-cards { grid-template-columns: 1fr; }
+        }
+      `}</style>
+
+      <div className="banner-editor-card" style={{ background: '#fff', borderRadius: 16, border: '1px solid #e8f0ec', padding: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: 13, fontWeight: 800, color: '#0f1410' }}>Live preview</div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {[['desktop', 'Desktop'], ['mobile', 'Mobile']].map(([val, lbl]) => (
+              <button key={val} type="button" onClick={() => setPreviewView(val)}
+                style={{
+                  height: 40, padding: '0 14px', borderRadius: 9, border: '1px solid #d0ddd5',
+                  background: previewView === val ? '#1a7a4a' : '#fff',
+                  color: previewView === val ? '#fff' : '#555',
+                  fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+                }}>
+                {lbl}
+              </button>
+            ))}
           </div>
-          <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 20, background: '#e8f5ee', color: '#1a7a4a' }}>
-            {mode === 'product' ? 'Product banner' : 'Custom banner'}
-          </span>
-          <button type="button" onClick={onChangeMode} style={{ border: 'none', background: 'transparent', color: '#0F9D58', fontSize: 12, fontWeight: 700, cursor: 'pointer', padding: 0 }}>
-            Change type
-          </button>
         </div>
-
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>TITLE</div>
-          <input type="text" value={form.title} onChange={e => set('title', e.target.value)}
-            placeholder="Buy. Sell. Discover. Everything Malawi."
-            style={i} />
-          <div style={{ fontSize: 11, marginTop: 4, color: form.title.length > 48 ? '#b45309' : '#888' }}>{form.title.length}/60</div>
+        <div style={{ borderRadius: 12, background: '#f4f7f5', padding: 12, overflow: 'hidden' }}>
+          <BannerPreviewFrame mode={previewView} maxHeight={280}>
+            <HeroBanner
+              navigate={() => {}}
+              slides={previewSlides}
+              previewMode={previewView}
+              pickMode={colorPickMode}
+              onPreviewImageClick={colorPickMode ? handlePreviewImageClick : null}
+            />
+          </BannerPreviewFrame>
         </div>
+      </div>
 
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>DESCRIPTION</div>
-          <textarea value={form.description} onChange={e => set('description', e.target.value)}
-            placeholder="Supporting text for the banner"
-            rows={3} style={{ ...i, resize: 'vertical' }} />
-          <div style={{ fontSize: 11, marginTop: 4, color: form.description.length > 96 ? '#b45309' : '#888' }}>{form.description.length}/120</div>
-        </div>
+      <div className="banner-editor-cards" style={{ marginTop: 16 }}>
+        <section className="banner-editor-card" style={{ background: '#fff', borderRadius: 16, border: '1px solid #e8f0ec', padding: 16 }}>
+          <div style={{ fontSize: 14, fontWeight: 800, color: '#0f1410', marginBottom: 16 }}>Content</div>
 
-{(mode === 'custom' || form.listing_id) && (
-<>
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>IMAGE</div>
-          <input ref={fileRef} type="file" accept="image/*" hidden
-            onChange={e => handleFilePick(e, 'image_url', setUploading, setUploadError)} />
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
-              style={{
-                padding: '10px 20px', borderRadius: 10, border: '1px solid #d0ddd5',
-                background: uploading ? '#f0f0f0' : '#fff', fontSize: 13, fontWeight: 700,
-                cursor: uploading ? 'default' : 'pointer', fontFamily: 'inherit',
-              }}
-            >{uploading ? '⏳ Compressing & Uploading...' : 'Choose File'}</button>
-            {uploading && <span style={{ fontSize: 12, color: '#888' }}>Compressing to WebP...</span>}
-            {!uploading && form.image_url && <span style={{ fontSize: 12, color: '#1a7a4a' }}>✅ WebP ready</span>}
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>TITLE</div>
+            <input type="text" value={form.title} onChange={e => set('title', e.target.value)}
+              placeholder="Buy. Sell. Discover. Everything Malawi."
+              style={i} />
+            <div style={{ fontSize: 11, marginTop: 4, color: form.title.length > 48 ? '#b45309' : '#888' }}>{form.title.length}/60</div>
           </div>
-          {uploadError && (
-            <div style={{ marginTop: 6, fontSize: 12, color: '#dc2626' }}>⚠️ {uploadError}</div>
-          )}
-          {form.image_url ? (
-            <div style={{ marginTop: 10, borderRadius: 12, overflow: 'hidden', height: 120, background: '#f0f5f1' }}>
-              <img src={form.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>DESCRIPTION</div>
+            <textarea value={form.description} onChange={e => set('description', e.target.value)}
+              placeholder="Supporting text for the banner"
+              rows={3} style={{ ...i, height: 'auto', minHeight: 82, padding: '10px 12px', lineHeight: 1.4, resize: 'vertical' }} />
+            <div style={{ fontSize: 11, marginTop: 4, color: form.description.length > 96 ? '#b45309' : '#888' }}>{form.description.length}/120</div>
+          </div>
+
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>BUTTON LABEL</div>
+            <input type="text" maxLength={32} value={form.button_text}
+              onChange={e => { set('button_text', e.target.value); setFormError('') }}
+              placeholder="Explore Marketplace" style={i} />
+            <div style={{ fontSize: 11, marginTop: 4, color: (form.button_text || '').length > 26 ? '#b45309' : '#888' }}>
+              {(form.button_text || '').length}/32
             </div>
-          ) : (
-            <div style={{ marginTop: 10, borderRadius: 12, height: 80, background: '#f4f7f5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#bbb' }}>
-              No image selected
+          </div>
+
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>LINK</div>
+            <input type="text" value={form.button_link} onChange={e => { set('button_link', e.target.value); setFormError('') }}
+              placeholder="/listings or https://example.com" style={i} />
+            <div style={{ fontSize: 11, marginTop: 4, color: form.button_link.trim() && !linkValid ? '#dc2626' : '#888', overflowWrap: 'anywhere' }}>
+              Internal path starts with /. External links must start with https:// and open in a new tab.
             </div>
-          )}
-          {imageWarning && (
-            <div style={{ marginTop: 6, fontSize: 12, color: '#b45309' }}>⚠️ {imageWarning}</div>
-          )}
-          <div style={{ marginTop: 12 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 6 }}>IMAGE POSITION</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, maxWidth: 180 }}>
-              {[
-                ['left top','top-left'], ['center top','top'], ['right top','top-right'],
-                ['left center','left'], ['center center','center'], ['right center','right'],
-                ['left bottom','bottom-left'], ['center bottom','bottom'], ['right bottom','bottom-right'],
-              ].map(([val, lbl]) => (
-                <button key={val} type="button" onClick={() => set('image_pos', val)}
+          </div>
+        </section>
+
+        <section className="banner-editor-card" style={{ background: '#fff', borderRadius: 16, border: '1px solid #e8f0ec', padding: 16 }}>
+          <div style={{ fontSize: 14, fontWeight: 800, color: '#0f1410', marginBottom: 16 }}>Pictures and colours</div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12, marginBottom: 16 }}>
+            {renderUploadBox({
+              label: 'DESKTOP PICTURE',
+              field: 'desktop_image_url',
+              inputRef: fileRef,
+              isUploading: uploading,
+              progress: uploadProgress,
+              error: uploadError,
+              setError: setUploadError,
+              setUploadingFn: setUploading,
+              setProgressFn: setUploadProgress,
+            })}
+            {renderUploadBox({
+              label: 'MOBILE PICTURE',
+              hint: 'optional',
+              field: 'mobile_image_url',
+              inputRef: mobileFileRef,
+              isUploading: mobileUploading,
+              progress: mobileUploadProgress,
+              error: mobileUploadError,
+              setError: setMobileUploadError,
+              setUploadingFn: setMobileUploading,
+              setProgressFn: setMobileUploadProgress,
+            })}
+          </div>
+
+          <div style={{ marginBottom: 16, minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 6 }}>BACKGROUND</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              {[['auto', 'Auto'], ['solid', 'Solid'], ['gradient', 'Gradient']].map(([val, lbl]) => (
+                <button key={val} type="button" onClick={() => selectBackgroundMode(val)}
                   style={{
-                    padding: '6px 4px', fontSize: 10, fontWeight: 700, borderRadius: 6, cursor: 'pointer',
-                    border: '1px solid #d0ddd5',
-                    background: (form.image_pos || 'center center') === val ? '#1a7a4a' : '#fff',
-                    color: (form.image_pos || 'center center') === val ? '#fff' : '#555',
-                  }}>{lbl}</button>
+                    height: 40, padding: '0 12px', borderRadius: 9, border: '1px solid #d0ddd5',
+                    background: previewMode === val ? '#1a7a4a' : '#fff',
+                    color: previewMode === val ? '#fff' : '#555',
+                    fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+                    whiteSpace: 'nowrap', flexShrink: 0,
+                  }}>
+                  {lbl}
+                </button>
+              ))}
+              <input type="color" aria-label="Background colour picker"
+                value={previewSolid}
+                onChange={e => setBackgroundColor(e.target.value)}
+                style={{ width: 40, height: 40, padding: 2, borderRadius: 9, border: '1px solid #d0ddd5', background: '#fff', cursor: 'pointer', flexShrink: 0 }} />
+              <input type="text" value={form.background_color}
+                onChange={e => setBackgroundColor(e.target.value)}
+                placeholder="#0F9D58" maxLength={7} style={{ ...i, flex: '1 1 96px', width: 'auto', minWidth: 84 }} />
+              <button type="button" title="Pick colour from preview image"
+                onClick={() => { setColorPickMode(v => !v); setColorPickError('') }}
+                style={{
+                  height: 40, padding: '0 12px', borderRadius: 9,
+                  border: colorPickMode ? '1px solid #1a7a4a' : '1px solid #d0ddd5',
+                  background: colorPickMode ? '#e8f5ee' : '#fff',
+                  color: colorPickMode ? '#1a7a4a' : '#555',
+                  fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+                  whiteSpace: 'nowrap', flexShrink: 0,
+                }}>
+                {colorPickMode ? 'Picking…' : 'Pick'}
+              </button>
+              <button type="button" onClick={handleRedetect} disabled={autoDetectLoading || !form.desktop_image_url}
+                style={{
+                  height: 40, padding: '0 12px', borderRadius: 9, border: '1px solid #d0ddd5',
+                  background: '#fff', color: form.desktop_image_url ? '#1a7a4a' : '#aaa',
+                  fontSize: 12, fontWeight: 700, cursor: autoDetectLoading || !form.desktop_image_url ? 'default' : 'pointer',
+                  fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0,
+                }}>
+                {autoDetectLoading ? 'Detecting…' : 'Re-detect'}
+              </button>
+            </div>
+
+            {previewMode === 'gradient' && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#888', whiteSpace: 'nowrap' }}>END COLOUR</span>
+                <input type="color" aria-label="Second background colour picker"
+                  value={previewSecond}
+                  onChange={e => setSecondBackgroundColor(e.target.value)}
+                  style={{ width: 40, height: 40, padding: 2, borderRadius: 9, border: '1px solid #d0ddd5', background: '#fff', cursor: 'pointer', flexShrink: 0 }} />
+                <input type="text" value={form.background_color_2}
+                  onChange={e => setSecondBackgroundColor(e.target.value)}
+                  placeholder="#FFFFFF" maxLength={7} style={{ ...i, flex: '1 1 96px', width: 'auto', minWidth: 84 }} />
+                <select value={previewDirection} onChange={e => set('background_direction', e.target.value)}
+                  style={{ ...i, flex: '1 1 120px', width: 'auto', minWidth: 110 }}>
+                  {BANNER_BG_DIRECTIONS.map(d => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+            )}
+
+            {previewMode === 'auto' && (
+              <div style={{ marginTop: 8 }}>
+                {autoDetectLoading ? (
+                  <div style={{ fontSize: 11, color: '#1a7a4a' }}>
+                    Detecting background colour from the desktop picture…
+                  </div>
+                ) : autoDetectError ? (
+                  <div style={{ fontSize: 12, color: '#dc2626', overflowWrap: 'anywhere' }}>⚠️ {autoDetectError}</div>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 6 }}>
+                      {!form.desktop_image_url
+                        ? 'Upload a desktop picture to auto-match the background.'
+                        : autoDetectInfo?.transparentEdge
+                          ? "The picture's left edge is transparent — using a white background."
+                          : previewStops.length >= 2
+                            ? `Auto-detected ${previewStops.length}-stop vertical gradient from the desktop picture.`
+                            : 'Auto-detected solid colour from the desktop picture.'}
+                    </div>
+                    {autoDetectInfo && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: previewStops.length >= 2 ? 6 : 0 }}>
+                        <span style={{
+                          display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 8px', borderRadius: 999,
+                          fontSize: 11, fontWeight: 800,
+                          background: autoDetectInfo.rating === 'Good' ? '#e8f5ee' : autoDetectInfo.rating === 'Fair' ? '#fff7ed' : '#fef2f2',
+                          color: autoDetectInfo.rating === 'Good' ? '#1a7a4a' : autoDetectInfo.rating === 'Fair' ? '#9a3412' : '#b91c1c',
+                        }}>
+                          Match: {autoDetectInfo.rating}
+                        </span>
+                        <span style={{ fontSize: 11, color: '#6b7280' }}>
+                          {autoDetectInfo.outlierCount} outlier band{autoDetectInfo.outlierCount === 1 ? '' : 's'} · seam ΔE {autoDetectInfo.seamDifference.toFixed(3)}
+                        </span>
+                      </div>
+                    )}
+                    {autoDetectInfo?.transparentEdge && autoDetectInfo.suggestion && (
+                      <div style={{ padding: '8px 10px', borderRadius: 9, background: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', fontSize: 11, fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+                        ⚠️ {autoDetectInfo.suggestion}
+                      </div>
+                    )}
+                    {!autoDetectInfo?.transparentEdge && autoDetectInfo?.rating === 'Poor' && autoDetectInfo.suggestion && (
+                      <div style={{ padding: '8px 10px', borderRadius: 9, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 11, fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+                        ⚠️ {autoDetectInfo.suggestion}
+                      </div>
+                    )}
+                    {previewStops.length >= 2 && (
+                      <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
+                        {previewStops.map((stop, idx) => (
+                          <span key={idx} title={`${stop.color} at ${stop.position}%`} style={{ flex: 1, height: 16, borderRadius: 4, background: stop.color, border: '1px solid #e5e7eb' }} />
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+            {colorPickMode && (
+              <div style={{ fontSize: 11, color: '#1a7a4a', marginTop: 8 }}>
+                Click a pixel on the preview picture to use its colour.
+              </div>
+            )}
+            {colorPickError && (
+              <div style={{ fontSize: 12, color: '#dc2626', marginTop: 8, overflowWrap: 'anywhere' }}>⚠️ {colorPickError}</div>
+            )}
+          </div>
+
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 6 }}>TEXT COLOUR</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {[['dark', 'Dark text'], ['light', 'White text']].map(([val, lbl]) => (
+                <button key={val} type="button" onClick={() => set('text_color', val)}
+                  style={{
+                    height: 40, padding: '0 12px', borderRadius: 9, border: '1px solid #d0ddd5',
+                    background: (form.text_color || 'dark') === val ? '#1a7a4a' : '#fff',
+                    color: (form.text_color || 'dark') === val ? '#fff' : '#555',
+                    fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+                  }}>
+                  {lbl}
+                </button>
               ))}
             </div>
-          </div>
-        </div>
-
-        <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#555', cursor: 'pointer' }}>
-            <input type="checkbox" checked={useDifferentImages} onChange={e => {
-              setUseDifferentImages(e.target.checked)
-              if (!e.target.checked) { set('desktop_image_url', ''); set('mobile_image_url', '') }
-            }} />
-            Use a different image for desktop or mobile
-          </label>
-        </div>
-
-        {useDifferentImages && (
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>DESKTOP IMAGE <span style={{ fontWeight: 400, color: '#aaa' }}>(optional)</span></div>
-            <input ref={desktopFileRef} type="file" accept="image/*" hidden
-              onChange={e => handleFilePick(e, 'desktop_image_url', setUploading, setUploadError)} />
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <button type="button" onClick={() => desktopFileRef.current?.click()} disabled={uploading}
-                style={{ padding: '10px 20px', borderRadius: 10, border: '1px solid #d0ddd5', background: uploading ? '#f0f0f0' : '#fff', fontSize: 13, fontWeight: 700, cursor: uploading ? 'default' : 'pointer', fontFamily: 'inherit' }}>
-                {uploading ? 'Uploading...' : 'Choose File'}
-              </button>
-              {!uploading && form.desktop_image_url && <span style={{ fontSize: 12, color: '#1a7a4a' }}>Ready</span>}
-            </div>
-            {form.desktop_image_url ? (
-              <div style={{ marginTop: 10, borderRadius: 12, overflow: 'hidden', height: 120, background: '#f0f5f1' }}>
-                <img src={form.desktop_image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            {lowTextContrast && (
+              <div style={{
+                marginTop: 8, padding: '8px 10px', borderRadius: 9,
+                background: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412',
+                fontSize: 11, fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere',
+              }}>
+                ⚠️ Low contrast ({selectedTextContrast.toFixed(2)}:1). The selected text colour is below the 4.5:1 WCAG AA target on this background.
               </div>
-            ) : null}
+            )}
           </div>
-        )}
+        </section>
+      </div>
 
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>MOBILE IMAGE <span style={{ fontWeight: 400, color: '#aaa' }}>(optional)</span></div>
-          <input ref={mobileFileRef} type="file" accept="image/*" hidden
-            onChange={e => handleFilePick(e, 'mobile_image_url', setMobileUploading, setMobileUploadError)} />
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <button type="button" onClick={() => mobileFileRef.current?.click()} disabled={mobileUploading}
-              style={{
-                padding: '10px 20px', borderRadius: 10, border: '1px solid #d0ddd5',
-                background: mobileUploading ? '#f0f0f0' : '#fff', fontSize: 13, fontWeight: 700,
-                cursor: mobileUploading ? 'default' : 'pointer', fontFamily: 'inherit',
-              }}
-            >{mobileUploading ? '⏳ Compressing & Uploading...' : 'Choose File'}</button>
-            {mobileUploading && <span style={{ fontSize: 12, color: '#888' }}>Compressing to WebP...</span>}
-            {!mobileUploading && form.mobile_image_url && <span style={{ fontSize: 12, color: '#1a7a4a' }}>✅ WebP ready</span>}
-          </div>
-          {mobileUploadError && (
-            <div style={{ marginTop: 6, fontSize: 12, color: '#dc2626' }}>⚠️ {mobileUploadError}</div>
-          )}
-          {form.mobile_image_url ? (
-            <div style={{ marginTop: 10, borderRadius: 12, overflow: 'hidden', height: 120, background: '#f0f5f1' }}>
-              <img src={form.mobile_image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+      <div className="banner-action-bar" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+          {formError && (
+            <div style={{ padding: '8px 10px', borderRadius: 9, background: '#fef2f2', color: '#b91c1c', fontSize: 12, fontWeight: 600, overflowWrap: 'anywhere' }}>
+              ⚠️ {formError}
             </div>
-          ) : (
-            <div style={{ marginTop: 10, borderRadius: 12, height: 80, background: '#f4f7f5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#bbb' }}>
-              No image selected
+          )}
+          {!linkValid && !formError && (
+            <div style={{ fontSize: 12, color: '#b45309' }}>
+              Enter a valid link to publish.
+            </div>
+          )}
+          {!form.desktop_image_url.trim() && !formError && (
+            <div style={{ fontSize: 12, color: '#b45309' }}>
+              Upload a desktop picture to publish.
             </div>
           )}
         </div>
-
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>BUTTON TEXT</div>
-          <input type="text" value={form.button_text} onChange={e => set('button_text', e.target.value)}
-            placeholder="Explore Marketplace" style={i} />
-        </div>
-
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>BUTTON LINK</div>
-          <input type="text" value={form.button_link} onChange={e => set('button_link', e.target.value)}
-            placeholder="/listings" style={i} />
-        </div>
-
-</>
-)}
-
-{mode === 'product' && (
-        <div style={{ marginBottom: 16 }} ref={pickerRef}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>LINK A PRODUCT (optional)</div>
-          {form.listing_id ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, border: '1px solid #e0e8e2', borderRadius: 10, background: '#f8fafc' }}>
-              {(() => {
-                const l = listings.find(x => x.id === form.listing_id) || pickerItems.find(x => x.id === form.listing_id)
-                const img = l?.images?.[0]
-                const seller = l?.seller_profile?.full_name
-                const verified = l?.seller_profile?.is_verified
-                return (
-                  <>
-                    {img ? <img src={img} alt="" style={{ width: 44, height: 44, borderRadius: 8, objectFit: 'cover' }} /> : <div style={{ width: 44, height: 44, borderRadius: 8, background: '#eee' }} />}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l?.title || form.listing_id}</div>
-                      <div style={{ fontSize: 12, color: '#1a7a4a', fontWeight: 700 }}>MK {Number(l?.price || 0).toLocaleString()}</div>
-                      {seller && <div style={{ fontSize: 11, color: '#888' }}>{seller}{verified ? ' ✓' : ''}</div>}
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button type="button" onClick={() => { set('listing_id', null); set('button_link', '/listings'); set('cta_label', ''); setPickerOpen(true) }}
-                        style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                        Change
-                      </button>
-                      <button type="button" onClick={() => { set('listing_id', null); set('button_link', '/listings'); set('cta_label', '') }}
-                        style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                        Remove
-                      </button>
-                    </div>
-                  </>
-                )
-              })()}
-            </div>
-          ) : (
-            <>
-              <input ref={pickerInputRef} type="text" value={pickerQuery} onChange={e => setPickerQuery(e.target.value)}
-                onFocus={() => { setPickerQuery(''); setPickerQueryDebounced(''); setPickerFilter('newest'); setPickerCategory(''); setPickerMine(false); if (pickerCacheRef.current) { setPickerItems(pickerCacheRef.current); setPickerHasMore(pickerCacheRef.current.length === 12); setPickerOffset(pickerCacheRef.current.length) }; setPickerOpen(true) }} onClick={() => { setPickerQuery(''); setPickerQueryDebounced(''); setPickerFilter('newest'); setPickerCategory(''); setPickerMine(false); if (pickerCacheRef.current) { setPickerItems(pickerCacheRef.current); setPickerHasMore(pickerCacheRef.current.length === 12); setPickerOffset(pickerCacheRef.current.length) }; setPickerOpen(true) }}
-                onKeyDown={e => {
-                  if (e.key === 'Escape') { setPickerOpen(false); return }
-                  if (!pickerItems.length) return
-                  if (e.key === 'ArrowDown') { e.preventDefault(); setPickerActiveIndex(i => Math.min(i + 1, pickerItems.length - 1)) }
-                  if (e.key === 'ArrowUp') { e.preventDefault(); setPickerActiveIndex(i => Math.max(i - 1, 0)) }
-                  if (e.key === 'Enter' && pickerActiveIndex >= 0) {
-                    e.preventDefault()
-                    const l = pickerItems[pickerActiveIndex]
-                    set('listing_id', l.id)
-                    set('button_link', `/listing/${l.id}`)
-                    if (!form.cta_label || form.cta_label === 'Explore Marketplace') set('cta_label', 'View product')
-                    if (!form.title.trim()) set('title', l.title || '')
-                    if (!form.description.trim() && l.category) set('description', l.category)
-                    setPickerOpen(false)
-                  }
-                }}
-                placeholder="Search products or paste listing ID/URL" style={i} />
-              {pickerOpen && (
-                <div onMouseDown={e => e.preventDefault()} style={{ marginTop: 8, border: '1px solid #e0e8e2', borderRadius: 12, background: '#fff', maxHeight: '70vh', overflowY: 'auto', position: 'relative' }}>
-                  {/* Filter chips */}
-                  <div style={{ display: 'flex', gap: 6, padding: 8, flexWrap: 'wrap', borderBottom: '1px solid #f0f0f0', alignItems: 'center' }}>
-                    <button type="button" onClick={() => setPickerFilter('newest')}
-                      style={{ padding: '4px 10px', borderRadius: 999, border: '1px solid #ddd', background: pickerFilter === 'newest' ? '#1a7a4a' : '#fff', color: pickerFilter === 'newest' ? '#fff' : '#555', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                      Newest
-                    </button>
-                    <button type="button" onClick={() => setPickerFilter('featured')}
-                      style={{ padding: '4px 10px', borderRadius: 999, border: '1px solid #ddd', background: pickerFilter === 'featured' ? '#1a7a4a' : '#fff', color: pickerFilter === 'featured' ? '#fff' : '#555', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                      Featured
-                    </button>
-                    <button type="button" onClick={() => setPickerMine(m => !m)}
-                      style={{ padding: '4px 10px', borderRadius: 999, border: '1px solid #ddd', background: pickerMine ? '#1a7a4a' : '#fff', color: pickerMine ? '#fff' : '#555', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                      My listings
-                    </button>
-                    <select value={pickerCategory} onChange={e => setPickerCategory(e.target.value)}
-                      style={{ padding: '4px 8px', borderRadius: 8, border: '1px solid #ddd', fontSize: 12 }}>
-                      <option value="">All categories</option>
-                      {Array.from(new Set(listings.map(l => l.category).filter(Boolean))).map(c => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {pickerError && (
-                    <div style={{ padding: 12, color: '#dc2626', fontSize: 12 }}>
-                      {pickerError}
-                      <button type="button" onClick={() => loadPicker(0, false)} style={{ marginLeft: 8, padding: '4px 8px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>Retry</button>
-                    </div>
-                  )}
-
-                  {pickerLoading && pickerItems.length === 0 && (
-                    <div style={{ padding: 12 }}>
-                      {[1,2,3,4].map(k => <div key={k} className="skeleton" style={{ height: 56, borderRadius: 8, marginBottom: 8 }} />)}
-                    </div>
-                  )}
-
-                  {!pickerLoading && !pickerError && pickerItems.length === 0 && (
-                    <div style={{ padding: 16, textAlign: 'center', color: '#aaa', fontSize: 13 }}>
-                      {pickerQuery || pickerCategory || pickerMine || pickerFilter === 'featured'
-                        ? `No products match${pickerQuery ? ` '${pickerQuery}'` : ''}${pickerCategory ? ` in ${pickerCategory}` : ''}`
-                        : 'No active products yet'}
-                      {(pickerQuery || pickerCategory || pickerMine || pickerFilter === 'featured') && (
-                        <div style={{ marginTop: 8 }}>
-                          <button type="button" onClick={() => { setPickerQuery(''); setPickerCategory(''); setPickerMine(false); setPickerFilter('newest') }}
-                            style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                            Clear filters
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div style={{ padding: '4px 8px', fontSize: 12, color: '#888', fontWeight: 700 }}>{pickerItems.length} products</div>
-                  <div role="listbox" style={{ padding: 8 }}>
-                    {pickerItems.map((l, idx) => {
-                      const img = l.images?.[0]
-                      const seller = l.seller_profile?.full_name
-                      const verified = l.seller_profile?.is_verified
-                      const days = l.created_at ? Math.floor((pickerNow - new Date(l.created_at).getTime()) / 86400000) : 0
-                      return (
-                        <div key={l.id} role="option" aria-selected={pickerActiveIndex === idx}
-                          onClick={() => {
-                            set('listing_id', l.id)
-                            set('button_link', `/listing/${l.id}`)
-                            if (!form.image_url && l.images?.[0]) set('image_url', l.images[0])
-                            if (!form.title.trim()) set('title', l.title || '')
-                            if (!form.description.trim() && l.category) set('description', l.category)
-                            setPickerOpen(false)
-                          }}
-                          onMouseEnter={() => setPickerActiveIndex(idx)}
-                          style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 8, cursor: 'pointer', borderRadius: 8, background: pickerActiveIndex === idx ? '#f0fdf4' : 'transparent' }}>
-                          {img ? <img src={img} alt="" style={{ width: 56, height: 56, borderRadius: 10, objectFit: 'cover' }} /> : <div style={{ width: 56, height: 56, borderRadius: 10, background: '#eee' }} />}
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.title}</div>
-                            <div style={{ fontSize: '13px', fontWeight: 800, color: '#1a7a4a' }}>MK {Number(l.price || 0).toLocaleString()}</div>
-                            <div style={{ fontSize: '12px', color: '#888' }}>{seller || 'Seller'}{verified ? ' ✓' : ''} · {days}d ago</div>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-
-                  {pickerHasMore && (
-                    <div style={{ padding: 8, textAlign: 'center' }}>
-                      <button type="button" disabled={pickerLoading} onClick={() => loadPicker(pickerOffset, true)}
-                        style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                        {pickerLoading ? 'Loading...' : 'Load more'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-)}
-
-        {mode === 'product' && !form.listing_id && (
-          <div style={{ marginBottom: 16, fontSize: 13, color: '#888' }}>Choose a product to continue</div>
-        )}
-
-        {form.listing_id && !form.image_url && (
-          <div style={{ marginBottom: 16 }}>
-            <button type="button" onClick={() => {
-              const l = listings.find(x => x.id === form.listing_id) || pickerItems.find(x => x.id === form.listing_id)
-              const src = l?.images?.[0]
-              if (src) set('image_url', src)
-            }}
-              style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #d0ddd5', background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-              Use product photo
-            </button>
-          </div>
-        )}
-
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>BUTTON LABEL (optional)</div>
-          <input type="text" maxLength={24} value={form.cta_label} onChange={e => { set('cta_label', e.target.value); setCtaTouched(true) }}
-            placeholder={form.listing_id ? 'View product' : 'Explore Marketplace'} style={i} />
-          <div style={{ fontSize: 11, marginTop: 4, color: (form.cta_label || '').length > 19 ? '#b45309' : '#888' }}>{(form.cta_label || '').length}/24</div>
-          {form.listing_id && (
-            <div style={{ marginTop: 6, fontSize: 12, color: '#888' }}>
-              Preview: <span style={{ display: 'inline-block', padding: '4px 10px', borderRadius: 8, background: '#1a7a4a', color: '#fff', fontWeight: 700, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle' }}>
-                {getBannerCta({ id: form.listing_id }, form.cta_label)}
-              </span>
-            </div>
-          )}
-        </div>
-
-{(mode === 'custom' || form.listing_id) && (
-<>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>START DATE</div>
-            <input type="date" value={form.start_date} onChange={e => set('start_date', e.target.value)} style={i} />
-          </div>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>END DATE</div>
-            <input type="date" value={form.end_date} onChange={e => set('end_date', e.target.value)} style={i} />
-          </div>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 24 }}>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>PRIORITY</div>
-            <input type="number" min="1" max="99" value={form.priority}
-              onChange={e => set('priority', Number(e.target.value))} style={i} />
-          </div>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>ACTIVE</div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, height: 42 }}>
-              <input type="checkbox" checked={form.status === 'active'}
-                onChange={e => set('status', e.target.checked ? 'active' : 'inactive')} />
-              <span style={{ fontSize: 13, color: '#555' }}>{form.status === 'active' ? 'Active' : 'Inactive'}</span>
-            </label>
-          </div>
-        </div>
-
-</>
-        )}
-
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-            <button type="button" onClick={() => setPreviewMode('phone')}
-              style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #d0ddd5', background: previewMode === 'phone' ? '#1a7a4a' : '#fff', color: previewMode === 'phone' ? '#fff' : '#555', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Phone</button>
-            <button type="button" onClick={() => setPreviewMode('desktop')}
-              style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #d0ddd5', background: previewMode === 'desktop' ? '#1a7a4a' : '#fff', color: previewMode === 'desktop' ? '#fff' : '#555', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Desktop</button>
-          </div>
-          <div style={{ width: previewMode === 'phone' ? 360 : 768, maxWidth: '100%', margin: '0 auto', display: 'grid', gridTemplateColumns: previewMode === 'phone' ? '1fr' : '1.1fr 0.9fr', borderRadius: 16, overflow: 'hidden', background: 'transparent', boxShadow: '0 4px 14px rgba(16,24,40,0.08)' }}>
-            <div style={{ padding: previewMode === 'phone' ? '16px' : '24px 0 24px 24px', color: '#111827' }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: form.accent || '#0F9D58', background: `${form.accent || '#0F9D58'}12`, borderRadius: 999, padding: '3px 10px 3px 8px', marginBottom: 10, display: 'inline-block', textTransform: 'uppercase' }}>{form.badge || ''}</div>
-              <div style={{ fontSize: previewMode === 'phone' ? 18 : 24, fontWeight: 800, lineHeight: 1.2, marginBottom: 6, overflowWrap: 'anywhere', minWidth: 0 }}>{form.title}</div>
-              <div style={{ fontSize: 13, color: '#6B7280', lineHeight: 1.5, marginBottom: 12, overflowWrap: 'anywhere', minWidth: 0 }}>{form.description}</div>
-              <div style={{ marginTop: 8, minHeight: 31 }}>
-                {form.listing_id && <span style={{ fontSize: 13, fontWeight: 800, color: '#0F9D58', background: '#e8f5ee', borderRadius: 999, padding: '4px 10px', display: 'inline-block', marginBottom: 10 }}>{getBannerCta({ id: form.listing_id }, form.cta_label)}</span>}
-              </div>
-              <button type="button" style={{ height: previewMode === 'phone' ? 40 : 44, padding: '0 18px', border: 'none', borderRadius: 12, background: form.accent || '#0F9D58', color: '#fff', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{getBannerCta({ id: form.listing_id }, form.cta_label)}</button>
-            </div>
-            <div style={{ position: 'relative', overflow: 'hidden', minHeight: 120, background: '#eceff1' }}>
-              {form.image_url && <img src={form.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: form.image_pos || 'center center' }} />}
-            </div>
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', borderTop: '1px solid #e8f0ec', paddingTop: 20 }}>
-          <button onClick={onCancel}
+        <div style={{ display: 'flex', gap: 10, marginLeft: 'auto' }}>
+          <button type="button" onClick={onCancel}
             style={{
-              padding: '10px 24px', borderRadius: 10, border: '1px solid #d0ddd5',
-              background: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+              height: 40, padding: '0 18px', borderRadius: 9, border: '1px solid #d0ddd5',
+              background: '#fff', color: '#374151', fontSize: 13, fontWeight: 700,
+              cursor: 'pointer', fontFamily: 'inherit',
             }}
           >Cancel</button>
-          <button onClick={handleSave} disabled={saving}
+          <button type="button" onClick={handleSave} disabled={!canPublish}
             style={{
-              padding: '10px 24px', borderRadius: 10, border: 'none',
-              background: saving ? '#aaa' : '#1a7a4a', color: '#fff',
-              fontSize: 13, fontWeight: 700, cursor: saving ? 'default' : 'pointer', fontFamily: 'inherit',
+              height: 40, padding: '0 20px', borderRadius: 9, border: 'none',
+              background: canPublish ? '#1a7a4a' : '#c7d3cc', color: '#fff',
+              fontSize: 13, fontWeight: 700, cursor: canPublish ? 'pointer' : 'not-allowed', fontFamily: 'inherit',
             }}
-          >{saving ? 'Saving...' : 'Save Banner'}</button>
+          >{saving ? 'Publishing...' : 'Publish'}</button>
         </div>
       </div>
     </div>
@@ -3224,7 +3951,7 @@ function BannerEditor({ banner, mode = 'custom', listings = [], adminUserId = nu
 }
 
 const i = {
-  width: '100%', padding: '10px 14px', borderRadius: 10, border: '1px solid #d0ddd5',
+  width: '100%', height: 40, padding: '0 12px', borderRadius: 10, border: '1px solid #d0ddd5',
   fontSize: 14, fontFamily: 'inherit', boxSizing: 'border-box', outline: 'none',
 }
 
