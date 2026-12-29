@@ -104,6 +104,17 @@ const shouldEncrypt = body => typeof body === 'string' && body && !body.startsWi
 
 async function e2eFetch(input, init = {}) {
   const url = new URL(typeof input === 'string' ? input : input.url ?? input.href)
+  // Edits go through an RPC, so encrypt them here too or they are stored as plain text.
+  if (url.pathname.endsWith('/rest/v1/rpc/edit_message') && init.body) {
+    const args = JSON.parse(init.body)
+    if (shouldEncrypt(args.p_body)) {
+      const { data, error } = await client.from('messages').select('from_user, to_user').eq('id', args.p_message_id).single()
+      if (error) throw error
+      args.p_body = await encryptText(args.p_body, data.from_user, data.to_user)
+      init = { ...init, body: JSON.stringify(args) }
+    }
+    return fetch(input, init)
+  }
   if (!url.pathname.endsWith('/rest/v1/messages')) return fetch(input, init)
   const method = (init.method || 'GET').toUpperCase()
 
