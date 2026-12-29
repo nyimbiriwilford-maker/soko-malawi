@@ -1756,6 +1756,19 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                         </p>
                       )}
 
+                      {!['rejected', 'approved'].includes(request.status) && (
+                        <ol className="vw-track" aria-label="Progress">
+                          {[
+                            ['Documents', (!requireDocs || missingDocs.length === 0), (!requireDocs || missingDocs.length === 0) ? 'Received' : 'Missing'],
+                            ['Payment', paymentConfirmed, paymentConfirmed ? 'Confirmed' : paymentCheck.awaiting ? 'Being checked' : 'Not paid'],
+                            ['Review', false, request.status === 'under_review' ? 'In progress' : 'Not started'],
+                          ].map(([name, done, note]) => (
+                            <li key={name} className={done ? 'is-done' : ''}>
+                              <i aria-hidden="true">{done ? '✓' : ''}</i><strong>{name}</strong><span>{note}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
                       <div className="vw-report">
                         {reportState === 'sent' ? (
                           <p className="vw-fine" role="status">Report sent. Our team will check it.</p>
@@ -1771,7 +1784,8 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                           <button type="button" className="vw-linkish" onClick={() => setReportState('open')}>Report a problem</button>
                         )}
                       </div>
-                      <h4 className="vw-h" style={{ fontSize: '0.95rem', marginTop: 16 }}>Activity</h4>
+                      <details className="vw-activity">
+                      <summary>Activity</summary>
                       <ol className="vw-timeline" aria-label="Verification activity history">
                         {(timelineEvents.length > 0
                           ? timelineEvents.map((ev) => ({
@@ -1824,6 +1838,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                           </li>
                         ))}
                       </ol>
+                      </details>
                     </>
                   )}
                 </section>
@@ -1890,12 +1905,12 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                 <button
                   type="button"
                   className="vw-btn-primary"
-                  onClick={nextStep}
+                  onClick={paymentCheck.awaiting && !needsMoreInfo ? () => setStep('status') : nextStep}
                   disabled={uploadBusy || (requireDocs && missingDocs.length > 0)}
                 >
                   {requireDocs && missingDocs.length > 0
                     ? `Upload ${missingDocs.length} more…`
-                    : 'Continue →'}
+                    : paymentCheck.awaiting && !needsMoreInfo ? 'Done' : 'Continue →'}
                 </button>
               )}
               {step === 'review' && (
@@ -1932,13 +1947,13 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                       VERIFICATION_STATUSES.PAYMENT_PENDING,
                       VERIFICATION_STATUSES.ADDITIONAL_INFO_REQUIRED,
                     ].includes(request?.status)
-                  ) && !(paymentConfirmed && !needsMoreInfo && request?.status === VERIFICATION_STATUSES.PAYMENT_PENDING && !request?.additional_info_message) && (
+                  ) && !(paymentCheck.awaiting && !needsMoreInfo && (!requireDocs || missingDocs.length === 0)) && !(paymentConfirmed && !needsMoreInfo && request?.status === VERIFICATION_STATUSES.PAYMENT_PENDING && !request?.additional_info_message) && (
                     <button
                       type="button"
                       className="vw-btn-primary"
-                      onClick={continueAdditionalInfo}
+                      onClick={paymentCheck.awaiting && !needsMoreInfo ? () => setStep('documents') : continueAdditionalInfo}
                     >
-                      {needsMoreInfo ? 'Upload documents' : (paymentConfirmed ? 'Continue application' : 'Continue application')}
+                      {needsMoreInfo || paymentCheck.awaiting ? 'Upload documents' : 'Continue application'}
                     </button>
                   )}
                   {paymentConfirmed && !needsMoreInfo && !['rejected', 'approved'].includes(request?.status) && (
@@ -2466,4 +2481,17 @@ const vwCss = `
 
   .vw-report { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
   .vw-report textarea { width: 100%; box-sizing: border-box; }
+
+  /* progress */
+  .vw-track { list-style: none; margin: 12px 0; padding: 4px 14px; border: 1px solid #e6ebe8; border-radius: 16px; }
+  .vw-track li { display: flex; align-items: center; gap: 10px; padding: 12px 0; font-size: 0.88rem; }
+  .vw-track li + li { border-top: 1px solid #edf0ee; }
+  .vw-track i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #cfdcd4; display: grid; place-items: center; font-style: normal; font-size: 0.75rem; }
+  .vw-track li.is-done i { background: #0F9D58; border-color: #0F9D58; color: #fff; }
+  .vw-track strong { flex: 1; }
+  .vw-track span { color: #637068; font-size: 0.78rem; }
+  .vw-activity { margin-top: 14px; border-top: 1px solid #edf0ee; }
+  .vw-activity summary { padding: 14px 0; font-weight: 700; cursor: pointer; }
+  .vw-timeline li:not(:last-child)::after { left: 5px; top: 28px; }
+  .vw-footer-right > button { flex: 1 1 100%; }
 `
