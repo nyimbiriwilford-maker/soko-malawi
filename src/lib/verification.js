@@ -1995,7 +1995,7 @@ export async function reportVerificationAnomaly({
       p_seller_id: sellerId,
       p_context: context || {},
     })
-    if (error) return null
+    if (error) { console.warn('[report]', error.code, error.message); return null }
     return data
   } catch {
     return null
