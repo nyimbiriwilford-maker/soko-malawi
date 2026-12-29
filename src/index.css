@@ -534,3 +534,17 @@ input, textarea, select {
   .sk-shimmer, .sk-shimmer--dark { animation: none; background: #eceff1; }
   .sk-reveal { animation: none; opacity: 1; transform: none; }
 }
+/* Draft popup buttons */
+:has(> * > [data-draft-actions]) { display: flex !important; align-items: flex-end !important; justify-content: center !important; padding: 0 !important; background: rgba(8, 20, 14, .55) !important; backdrop-filter: blur(6px); }
+:has(> [data-draft-actions]) { width: 100% !important; max-width: 420px !important; margin: 0 !important; padding: 12px 20px calc(16px + env(safe-area-inset-bottom, 0px)) !important; border-radius: 24px 24px 0 0 !important; text-align: center; box-shadow: 0 -12px 40px rgba(0, 0, 0, .18) !important; animation: draft-up .28s cubic-bezier(.2, .8, .2, 1); }
+:has(> [data-draft-actions])::before { content: ""; display: block; width: 56px; height: 56px; margin: 8px auto 14px; border-radius: 18px; background: #e8f5ee url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='%23167a45' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M9 13h6M9 17h4'/%3E%3C/svg%3E") center no-repeat; }
+[data-draft-actions] { display: flex !important; flex-direction: column-reverse !important; gap: 4px !important; margin-top: 20px !important; }
+[data-draft-actions] > * { flex: none !important; width: 100% !important; margin: 0 !important; min-height: 52px; padding: 12px 16px !important; border-radius: 14px !important; font-size: 16px !important; white-space: nowrap; transition: transform .12s; }
+[data-draft-actions] > :active { transform: scale(.98); }
+[data-draft-actions] > :first-child { min-height: 44px; border: 0 !important; background: transparent !important; box-shadow: none !important; color: #b42318 !important; font-size: 14px !important; }
+@keyframes draft-up { from { transform: translateY(40px); opacity: 0; } }
+@media (min-width: 640px) {
+  :has(> * > [data-draft-actions]) { align-items: center !important; padding: 16px !important; }
+  :has(> [data-draft-actions]) { max-width: 380px !important; border-radius: 24px !important; }
+}
+@media (prefers-reduced-motion: reduce) { :has(> [data-draft-actions]) { animation: none; } }

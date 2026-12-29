@@ -552,7 +552,7 @@ export default function PostListing() {
           <div role="dialog" aria-modal="true" aria-label="Continue your draft">
             <h2>Continue your draft?</h2>
             <p className="pl-hint">{pendingDraft.title ? `“${pendingDraft.title}” is not published yet.` : 'You have an unfinished listing.'}</p>
-            <div className="pl-row">
+            <div data-draft-actions className="pl-row">
               <button type="button" className="pl-btn pl-grow" onClick={discardDraft}>Delete and start new</button>
               <button type="button" className="pl-btn pl-primary pl-grow" onClick={resumeDraft}>Continue</button>
             </div>
