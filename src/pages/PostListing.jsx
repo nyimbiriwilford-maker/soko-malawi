@@ -14,6 +14,7 @@ import '../components/post/post.css'
 const STEPS = ['What are you listing?', 'Add photos', 'Details', 'Price', 'Location and contact', 'Review']
 const LIMITS = { images: 10, videos: 2, videoMb: 60 }
 const FREE_FEATURE_LIMIT = 5
+const FEATURING_ON = false // set to true to offer featuring while posting
 
 const EMPTY_FORM = {
   category: '', subcategory: '', title: '', condition: '', description: '', attrs: {},
