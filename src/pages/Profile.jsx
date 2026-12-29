@@ -19,6 +19,7 @@ import useProfileDashboard, {
   parseDeviceFromUserAgent,
 } from '../hooks/useProfileDashboard'
 import VerificationModal from '../components/VerificationModal'
+import PhoneNetwork from '../components/profile/PhoneNetwork'
 import PhoneTrust from '../components/profile/PhoneTrust'
 import PhoneListings from '../components/profile/PhoneListings'
 import useVerificationAttention from '../hooks/useVerificationAttention'
@@ -2597,7 +2598,7 @@ export default function Profile() {
   const invFeaturedCount = featuredListings.length
 
   return (
-    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && activeGroup === 'trust' ? ' me-phone' : ''}`}>
+    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && (activeGroup === 'trust' || activeGroup === 'network') ? ' me-phone' : ''}`}>
       <style>{css}</style>
 
       {/* Branded top bar — full width on all devices */}
@@ -2849,6 +2850,10 @@ export default function Profile() {
           vouches={vouchesIn?.length || 0}
           onVerify={() => setShowVerify(true)}
         />
+      )}
+
+      {meOpen && activeGroup === 'network' && (
+        <PhoneNetwork userId={user.id} onChange={() => loadNetworkCounts(user.id)} />
       )}
 
       <section className="me-head" aria-label="My profile">
