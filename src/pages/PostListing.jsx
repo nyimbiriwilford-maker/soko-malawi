@@ -140,9 +140,12 @@ export default function PostListing() {
         try {
           const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1&zoom=18&accept-language=en`)
           const a = (await res.json()).address || {}
-          const hay = [a.county, a.state_district, a.city, a.town].filter(Boolean).join(' ').toLowerCase()
-          const district = MALAWI_DISTRICTS.find((d) => hay.includes(d.toLowerCase()))
-          const area = a.neighbourhood || a.suburb || a.quarter || a.residential || a.village || a.hamlet || a.town || ''
+          // In Malawi the district arrives in "state"; try it first
+          const names = [a.state, a.county, a.state_district, a.city, a.town].filter(Boolean)
+            .map((v) => v.replace(/ (District|City)$/i, '').trim().toLowerCase())
+          const district = names.map((n) => MALAWI_DISTRICTS.find((d) => d.toLowerCase() === n)).find(Boolean)
+          const area = (a.neighbourhood || a.suburb || a.quarter || a.residential || a.village || a.hamlet || a.town || '')
+            .replace(/^Area\s*(\d+)/i, 'Area $1')
           // Replace both together so an old area is never paired with a new district
           if (district) setLocation((l) => ({ ...l, district: `${district} District`, area, city: '' }))
         } catch { /* seller chooses district and area */ }
