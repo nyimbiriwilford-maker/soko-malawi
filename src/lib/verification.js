@@ -3513,7 +3513,6 @@ export async function getSellerVerificationAttention(userId) {
     VERIFICATION_STATUSES.PAYMENT_CONFIRMED,
     VERIFICATION_STATUSES.ADDITIONAL_INFO_REQUIRED,
     VERIFICATION_STATUSES.APPROVED,
-    VERIFICATION_STATUSES.REJECTED,
   ].includes(status)
 
   const paymentConfirmed = !!(

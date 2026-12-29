@@ -9,6 +9,7 @@ import {
   getVerificationRequestById,
   getVerificationDocuments,
   ensureVerificationDraft,
+  reportVerificationAnomaly,
   saveVerificationDraft,
   uploadVerificationDocument,
   startVerificationPayment,
@@ -237,6 +238,9 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
   const isResubmitFlow = needsMoreInfo
 
   // Structured admin-flagged issues (shown only on the status step)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [reportState, setReportState] = useState('')
+  const [reportText, setReportText] = useState('')
   const [issues, setIssues] = useState([])
   useEffect(() => {
     if (!needsMoreInfo || !request?.id) {
@@ -462,7 +466,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
       }
     })()
     return () => { cancelled = true }
-  }, [user?.id, refreshDocs, refreshPayments, refreshTimeline])
+  }, [user?.id, reloadKey, refreshDocs, refreshPayments, refreshTimeline])
 
   // Focus dialog on open
   useEffect(() => {
@@ -978,6 +982,30 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
     } finally {
       setUploadBusy(false)
     }
+  }
+
+  async function applyAgain() {
+    setBoot(true)
+    setError('')
+    try {
+      const { data: reopened, error: e } = await supabase.rpc('reapply_verification', { p_request_id: request.id })
+      if (e) throw e
+      // Not paid: start a new application, which asks for payment
+      if (!reopened) {
+        await ensureVerificationDraft({ userId: user.id, typeCode, typeId: selectedType?.id, settings, wizardStep: 'welcome' })
+      }
+      setReloadKey((k) => k + 1)
+    } catch (e) {
+      setError(e?.message || 'Could not start a new application.')
+      setBoot(false)
+    }
+  }
+
+  async function sendReport() {
+    const id = await reportVerificationAnomaly({
+      category: 'seller_report', message: reportText.trim(), requestId: request?.id, sellerId: user.id,
+    })
+    setReportState(id ? 'sent' : 'failed')
   }
 
   function continueAdditionalInfo() {
@@ -1728,6 +1756,21 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                         </p>
                       )}
 
+                      <div className="vw-report">
+                        {reportState === 'sent' ? (
+                          <p className="vw-fine" role="status">Report sent. Our team will check it.</p>
+                        ) : reportState ? (
+                          <>
+                            <textarea className="vw-input" rows={3} maxLength={500} value={reportText}
+                              aria-label="Describe the problem" placeholder="What is wrong?"
+                              onChange={(e) => setReportText(e.target.value)} />
+                            {reportState === 'failed' && <p className="vw-fine" role="alert">Could not send. Try again in a minute.</p>}
+                            <button type="button" className="vw-btn-secondary" disabled={!reportText.trim()} onClick={sendReport}>Send report</button>
+                          </>
+                        ) : (
+                          <button type="button" className="vw-linkish" onClick={() => setReportState('open')}>Report a problem</button>
+                        )}
+                      </div>
                       <h4 className="vw-h" style={{ fontSize: '0.95rem', marginTop: 16 }}>Activity</h4>
                       <ol className="vw-timeline" aria-label="Verification activity history">
                         {(timelineEvents.length > 0
@@ -1879,6 +1922,9 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
               )}
               {step === 'status' && (
                 <>
+                  {request?.status === 'rejected' && (
+                    <button type="button" className="vw-btn-primary" onClick={applyAgain}>Apply again</button>
+                  )}
                   {(
                     needsMoreInfo
                     || [
@@ -2417,4 +2463,7 @@ const vwCss = `
   .vw-footer-right > button { flex: 1 1 140px; justify-content: center; }
   .vw-status-hero.is-rejected { background: #fef2f2; border-color: #fecaca; }
   .vw-status-hero.is-rejected strong { color: #b42318; }
+
+  .vw-report { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
+  .vw-report textarea { width: 100%; box-sizing: border-box; }
 `
