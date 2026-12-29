@@ -1357,7 +1357,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                           <em className="vw-type-fee">{fee}</em>
                           {Array.isArray(t.required_document_types) && t.required_document_types.length > 0 && (
                             <span className="vw-type-docs">
-                              Docs: {t.required_document_types.map(docTypeLabel).join(', ')}
+                              Needs: {t.required_document_types.map(docTypeLabel).join(', ').replace(/\bId\b/, 'ID')}
                             </span>
                           )}
                         </button>
@@ -2422,5 +2422,29 @@ const vwCss = `
   .vw-checklist-card.is-ready .vw-check-list { display: none; }
   @media (max-width: 480px) {
     .vw-footer-right, .vw-footer-right > .vw-btn-primary { width: 100%; justify-content: center; }
+  }
+
+  /* type cards */
+  .vw-type-card { display: grid; grid-template-columns: 20px 1fr; column-gap: 12px; row-gap: 4px; align-content: start; text-align: left; padding: 16px; border-width: 1px; }
+  .vw-type-card > * { grid-column: 2; margin: 0; }
+  .vw-type-card > .vw-type-radio { grid-column: 1; grid-row: 1; align-self: center; margin: 0; }
+  .vw-type-name { font-size: 1rem; }
+  .vw-type-desc { font-size: 0.82rem; line-height: 1.45; }
+  .vw-type-fee { font-style: normal; font-weight: 800; font-size: 0.95rem; color: #0f1410; margin-top: 4px; }
+  .vw-type-docs { display: none; }
+  .vw-type-card.is-active .vw-type-docs { display: block; margin-top: 8px; padding-top: 10px; border-top: 1px solid #d5eadd; font-size: 0.78rem; color: #3f5247; }
+
+  /* footer buttons */
+  .vw-footer { flex-direction: row; align-items: center; gap: 10px; background: #fff; border-top: 1px solid #edf0ee; }
+  .vw-footer-left { width: auto; flex: none; }
+  .vw-footer-left:empty { display: none; }
+  .vw-footer-right { flex: 1; width: auto; margin-left: 0; justify-content: flex-end; }
+  .vw-footer .vw-btn-primary, .vw-footer .vw-btn-secondary, .vw-footer .vw-btn-ghost { min-height: 52px; border-radius: 16px; font-size: 0.95rem; }
+  .vw-footer .vw-btn-ghost { border: 1.5px solid #dfe7e2; background: #fff; color: #0f1410; padding: 0 18px; }
+  .vw-footer .vw-btn-primary:active:not(:disabled), .vw-footer .vw-btn-ghost:active:not(:disabled) { transform: scale(.98); }
+  @media (max-width: 480px) {
+    .vw-footer-right > button { flex: 1; }
+    .vw-footer .vw-btn-ghost { width: 52px; padding: 0 !important; font-size: 0 !important; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; }
+    .vw-footer .vw-btn-ghost::before { content: "←"; font-size: 1.25rem !important; line-height: 1; }
   }
 `
