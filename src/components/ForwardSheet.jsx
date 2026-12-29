@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Search, Send, X } from 'lucide-react'
+import ChatModal from './ChatModal'
 import { supabase } from '../lib/supabase'
 import { isChatHiddenByState, loadChatStates } from '../lib/chatStates'
 import SafeAvatar from './SafeAvatar'
@@ -27,7 +29,7 @@ function dmAccepted(myId, otherId) {
 }
 
 /**
- * "Forward to…" bottom sheet.
+ * "Forward to" picker.
  *
  * Lists the signed-in user's existing conversations (person × context, same
  * grouping as the chat list), lets them pick up to FORWARD_TARGET_LIMIT of
@@ -222,98 +224,95 @@ export default function ForwardSheet({
     onSent?.({ ...result, targets })
   }
 
+  const chosen = selected.map(key => chats.find(chat => chat.key === key)).filter(Boolean)
+
+  function handleKeyDown(e) {
+    if (e.key === 'Escape') { e.stopPropagation(); onClose?.() }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); handleSend() }
+  }
+
   return (
-    <div className="chat-action-scrim" onClick={onClose} role="presentation">
-      <div
-        className="chat-action-sheet fwd-sheet"
-        onClick={e => e.stopPropagation()}
-        role="dialog"
-        aria-label="Forward to"
-      >
-        <div className="chat-action-handle" />
+    <ChatModal label="Forward to" className="cm-forward" onDismiss={onClose} onKeyDown={handleKeyDown}>
+      <div className="cm-head">
+        <h2 className="cm-title">Forward to</h2>
+        <button type="button" className="cm-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
+      </div>
+      <div className="cm-quote">{itemsLabel}</div>
 
-        <div className="fwd-head">
-          <div>
-            <div className="fwd-title">Forward to…</div>
-            <div className="fwd-sub">{itemsLabel}</div>
-          </div>
-          {selected.length > 0 && (
-            <span className="fwd-count">{selected.length}/{FORWARD_TARGET_LIMIT}</span>
-          )}
-        </div>
-
+      <label className="cm-search">
+        <Search size={17} aria-hidden="true" />
         <input
-          className="fwd-search"
           type="search"
           value={query}
+          autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches}
           onChange={e => setQuery(e.target.value)}
-          placeholder="Search chats"
+          onKeyDown={e => {
+            // Enter picks the first match, so forwarding works without the mouse.
+            if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || !query.trim()) return
+            e.preventDefault()
+            const first = filtered.find(chat => !chat.needsAccept && !selected.includes(chat.key))
+            if (first) { toggle(first.key); setQuery('') }
+          }}
+          placeholder="Search people or items"
           aria-label="Search chats"
         />
+      </label>
 
-        <div className="fwd-list">
-          {loading && <div className="fwd-empty">Loading your chats…</div>}
-          {!loading && !filtered.length && (
-            <div className="fwd-empty">
-              {chats.length ? 'No chats match that search.' : 'No other chats yet.'}
-            </div>
-          )}
-          {!loading && filtered.map(chat => {
-            const isSelected = selected.includes(chat.key)
-            const atLimit = !isSelected && selected.length >= FORWARD_TARGET_LIMIT
-            return (
-              <button
-                key={chat.key}
-                type="button"
-                className={`fwd-row${isSelected ? ' is-selected' : ''}`}
-                onClick={() => toggle(chat.key)}
-                disabled={atLimit || chat.needsAccept}
-                title={chat.needsAccept ? 'Open this chat and continue it first' : undefined}
-                aria-pressed={isSelected}
-              >
-                <SafeAvatar url={chat.avatarUrl} name={chat.displayName} size={38} />
-                <span className="fwd-row-txt">
-                  <span className="fwd-row-name">
-                    {chat.displayName}
-                    {chat.isVerified && <span className="fwd-verified" aria-label="Verified">✓</span>}
-                    {chat.key === currentKey && <span className="fwd-here">This chat</span>}
-                  </span>
-                  <span className="fwd-row-sub">
-                    <span
-                      className="fwd-badge"
-                      style={{ color: chat.sourceColor, background: chat.sourceBg }}
-                    >
-                      {chat.sourceLabel}
-                    </span>
-                    {chat.needsAccept
-                      ? <span className="fwd-ctx">Continue this chat first</span>
-                      : chat.contextTitle && <span className="fwd-ctx">{chat.contextTitle}</span>}
-                  </span>
-                </span>
-                <span className={`fwd-check${isSelected ? ' is-on' : ''}`} aria-hidden>
-                  {isSelected ? '✓' : ''}
-                </span>
-              </button>
-            )
-          })}
+      {chosen.length > 0 && (
+        <div className="cm-chips">
+          {chosen.map(chat => (
+            <button key={chat.key} type="button" className="cm-chip" onClick={() => toggle(chat.key)} aria-label={`Remove ${chat.displayName}`}>
+              <SafeAvatar url={chat.avatarUrl} name={chat.displayName} size={26} />
+              <span>{chat.displayName}</span>
+              <X size={13} />
+            </button>
+          ))}
         </div>
+      )}
 
-        {error && <div className="fwd-error" role="alert">{error}</div>}
-
-        <button
-          type="button"
-          className="dm-btn dm-btn-continue fwd-send"
-          disabled={!selected.length || sending}
-          onClick={handleSend}
-        >
-          {sending
-            ? 'Forwarding…'
-            : selected.length
-              ? `Forward to ${selected.length} chat${selected.length > 1 ? 's' : ''}`
-              : 'Select chats'}
-        </button>
-        <button type="button" className="chat-action-cancel" onClick={onClose}>Cancel</button>
+      <div className="cm-list">
+        {loading && [0, 1, 2, 3, 4].map(n => <div key={n} className="cm-skeleton" />)}
+        {!loading && !filtered.length && (
+          <div className="cm-empty">
+            {chats.length ? 'No chats match that search.' : 'No other chats yet.'}
+          </div>
+        )}
+        {!loading && filtered.map(chat => {
+          const isSelected = selected.includes(chat.key)
+          const atLimit = !isSelected && selected.length >= FORWARD_TARGET_LIMIT
+          const detail = chat.needsAccept
+            ? 'Continue this chat first'
+            : [chat.sourceLabel, chat.contextTitle].filter(Boolean).join(': ')
+          return (
+            <button
+              key={chat.key}
+              type="button"
+              className={`cm-row${isSelected ? ' is-on' : ''}`}
+              onClick={() => toggle(chat.key)}
+              disabled={atLimit || chat.needsAccept}
+              aria-pressed={isSelected}
+            >
+              <SafeAvatar url={chat.avatarUrl} name={chat.displayName} size={44} />
+              <span className="cm-row-text">
+                <span className="cm-row-name">{chat.displayName}{chat.isVerified ? ' ✓' : ''}</span>
+                <span className="cm-row-sub">{chat.key === currentKey ? `This chat. ${detail}` : detail}</span>
+              </span>
+              <span className="cm-check" aria-hidden="true">{isSelected && <Check size={13} strokeWidth={3.5} />}</span>
+            </button>
+          )
+        })}
       </div>
-    </div>
+
+      {error && <div className="cm-error" role="alert">{error}</div>}
+
+      <div className="cm-foot">
+        <span className="cm-hint">
+          {selected.length ? `${selected.length} of ${FORWARD_TARGET_LIMIT} selected` : 'Choose who gets it'}
+        </span>
+        <button type="button" className="cm-btn cm-btn-main" disabled={!selected.length || sending} onClick={handleSend}>
+          <Send size={16} /> {sending ? 'Forwarding…' : 'Forward'}
+        </button>
+      </div>
+    </ChatModal>
   )
 }

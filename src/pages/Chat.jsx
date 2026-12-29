@@ -48,12 +48,14 @@ import { recordOffer } from '../lib/makeOffer'
 import { canOpenChat } from '../utils/chatAccess'
 import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
 import ForwardSheet from '../components/ForwardSheet'
+import EditMessageDialog from '../components/EditMessageDialog'
 import AttachPreview from '../components/AttachPreview'
 import MessageActions from '../components/MessageActions'
 import ChatOptions from '../components/ChatOptions'
 import MessageReportSheet from '../components/MessageReportSheet'
 import {
   stripForwardMark,
+  encodeForward,
   canForwardMessage,
 } from '../utils/forwardMessage'
 // ── Image grouping ──────────────────────────────────────────────────────────
@@ -352,7 +354,6 @@ const [selectMode, setSelectMode]       = useState(false)
 const [selectedIds, setSelectedIds]     = useState([])
 const [selectDeleteOpen, setSelectDeleteOpen] = useState(false)
 const [editingMsg, setEditingMsg]       = useState(null)
-const [editDraft, setEditDraft]         = useState('')
 const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or null
 
   const isServiceChatRef   = useRef(false)
@@ -1303,21 +1304,22 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     }
   }
 
-  async function saveEditedMessage() {
+  async function saveEditedMessage(text) {
     if (!editingMsg?.id || !currentUserRef.current?.id) return
-    const next = editDraft.trim()
+    const next = String(text || '').trim()
     if (!next) { showToast('Message cannot be empty'); return }
     const id = editingMsg.id
     const orig = decodeReply(editingMsg.body || '')
-    const bodyToSave = orig.replyToId
+    const withReply = orig.replyToId
       ? `\x02[${String(orig.replyPreview || '').slice(0, 80)}|||${orig.replyToId}]\x03${next}`
       : next
+    // Keep the "Forwarded" label when a forwarded message is edited
+    const bodyToSave = orig.isForwarded ? encodeForward(withReply) : withReply
 
     setMessages(prev => prev.map(m => m.id === id
       ? { ...m, body: bodyToSave, edited_at: new Date().toISOString() }
       : m))
     setEditingMsg(null)
-    setEditDraft('')
     setActionMsg(null)
     setActionMode('main')
 
@@ -1381,9 +1383,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
       showToast('Only text messages can be edited')
       return
     }
-    const decoded = decodeReply(msg.body || '')
     setEditingMsg(msg)
-    setEditDraft(decoded.body || '')
     setActionMsg(null)
     setActionMode('main')
   }
@@ -4219,33 +4219,13 @@ async function uploadAndSend(file, type, caption = '') {
         />
       )}
 
-      {/* ── Edit message sheet ── */}
       {editingMsg && (
-        <div className="chat-action-scrim" onClick={() => setEditingMsg(null)} role="presentation">
-          <div className="chat-action-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-label="Edit message">
-            <div className="chat-action-handle" />
-            <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 10, padding: '0 4px' }}>Edit message</div>
-            <textarea
-              className="dm-report-details"
-              value={editDraft}
-              onChange={e => setEditDraft(e.target.value)}
-              rows={4}
-              autoFocus
-              style={{ marginBottom: 12 }}
-            />
-            <button
-              type="button"
-              className="dm-btn dm-btn-continue"
-              style={{ width: '100%', marginBottom: 8 }}
-              onClick={saveEditedMessage}
-            >
-              Save
-            </button>
-            <button type="button" className="chat-action-cancel" onClick={() => { setEditingMsg(null); setEditDraft('') }}>
-              Cancel
-            </button>
-          </div>
-        </div>
+        <EditMessageDialog
+          key={editingMsg.id}
+          original={decodeReply(editingMsg.body || '').body || ''}
+          onSave={saveEditedMessage}
+          onClose={() => setEditingMsg(null)}
+        />
       )}
 
       {/* ── Price offer bottom sheet ── */}
