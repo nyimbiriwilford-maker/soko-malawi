@@ -19,6 +19,7 @@ import useProfileDashboard, {
   parseDeviceFromUserAgent,
 } from '../hooks/useProfileDashboard'
 import VerificationModal from '../components/VerificationModal'
+import useVerificationAttention from '../hooks/useVerificationAttention'
 import SellerVerificationBanner from '../components/SellerVerificationBanner'
 import PendingVerificationCard from '../components/PendingVerificationCard'
 import {
@@ -863,6 +864,7 @@ export default function Profile() {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
   const [showVerify, setShowVerify] = useState(false)
+  const { attention: verifyAlert, refresh: refreshVerifyAlert } = useVerificationAttention(user?.id)
   const [shareToast, setShareToast] = useState('')
   const [heroMoreOpen, setHeroMoreOpen] = useState(false)
   const heroMoreRef = useRef(null)
@@ -2818,6 +2820,30 @@ export default function Profile() {
         <p className={profile.is_verified ? 'me-ok' : 'me-no'}>{profile.is_verified ? '✓ Verified seller' : 'Not verified yet'}</p>
         <button type="button" className="me-sell" onClick={() => navigate('/post')}>+ Sell an item</button>
       </section>
+
+      <div className="me-list">
+        <button
+          type="button"
+          className={`me-row${verifyAlert?.show ? ' is-alert' : ''}`}
+          onClick={() => (profile.is_verified && !verifyAlert?.show ? openGroup('trust') : setShowVerify(true))}
+        >
+          <MpIcon name="shieldCheck" size={22} />
+          <span>
+            <strong>Verification and payments</strong>
+            <em>{verifyAlert?.show
+              ? [
+                  [/action required/i, 'Documents needed'],
+                  [/proof submitted/i, 'Checking your payment'],
+                  [/payment pending/i, 'Payment needed'],
+                  [/under review/i, 'Under review'],
+                  [/finish your/i, 'Finish your application'],
+                  [/not approved/i, 'Not approved'],
+                ].find(([re]) => re.test(verifyAlert.headline))?.[1] || verifyAlert.headline
+              : profile.is_verified ? 'Verified' : 'Get verified'}</em>
+          </span>
+          <b aria-hidden="true">›</b>
+        </button>
+      </div>
 
       <section className="mp-hero-premium" aria-label="Profile identity">
         {/* Media stage: cover + overlays only (no empty content zone) */}
@@ -5928,10 +5954,11 @@ export default function Profile() {
       {showVerify && (
         <VerificationModal
           user={user}
-          onClose={() => setShowVerify(false)}
+          onClose={() => { setShowVerify(false); refreshVerifyAlert() }}
           onSuccess={() => {
             setShowVerify(false)
             loadProfile(user.id)
+            refreshVerifyAlert()
           }}
         />
       )}
@@ -16285,9 +16312,32 @@ const css = `
     .mp-action-grid { grid-template-columns: 1fr 1fr 1fr; }
   }
 
-  .me-head { display: none; }
+  .me-head, .me-list { display: none; }
+  /* me-polish */
+  @media (max-width: 767px) {
+    .mp-page .me-head { gap: 4px; padding: 0 20px 20px; }
+    .mp-page .me-view { font-size: 14px; }
+    .mp-page .me-photo { gap: 10px; font-size: 14px; }
+    .mp-page .me-circle { width: 112px; height: 112px; box-shadow: 0 0 0 1px #E2E8E4; }
+    .mp-page .me-head h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+    .mp-page .me-head p { font-size: 13px; font-weight: 500; }
+    .mp-page .me-sell { margin-top: 12px; font-weight: 700; }
+    .mp-page .me-row { gap: 16px; padding: 12px 20px; -webkit-tap-highlight-color: transparent; }
+    .mp-page .me-row:active { background: #F3F6F4; }
+    .mp-page .me-row span { flex: 1; }
+    .mp-page .me-row strong { font-weight: 600; line-height: 1.3; }
+    .mp-page .me-row em, .mp-page .me-row.is-alert em { font-weight: 500; line-height: 1.35; }
+    .mp-page .me-row b { font-size: 22px; font-weight: 400; color: #9AA69F; }
+  }
   @media (max-width: 767px) {
     .mp-hero-premium { display: none !important; }
+    .me-list { display: block; background: #fff; border-bottom: 8px solid #E8ECE9; }
+    .me-row { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 64px; padding: 10px 24px; border: 0; background: none; color: #0B6B3E; font-family: inherit; text-align: left; cursor: pointer; }
+    .me-row span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .me-row strong { font-size: 15px; color: #13201A; }
+    .me-row em { font-size: 13px; font-style: normal; color: #54625A; }
+    .me-row.is-alert, .me-row.is-alert em { color: #9A5B00; }
+    .me-row.is-alert em { font-weight: 700; }
     .me-head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 24px 18px; background: #fff; border-bottom: 8px solid #E8ECE9; text-align: center; }
     .me-head button { font-family: inherit; cursor: pointer; }
     .me-view { align-self: flex-end; min-height: 44px; border: 0; background: none; color: #0B6B3E; font-weight: 600; }
