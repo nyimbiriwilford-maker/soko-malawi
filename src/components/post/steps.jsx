@@ -263,7 +263,7 @@ export function ReviewStep({ row, cover, isLive, feature, setFeature, freeLeft }
     <>
       <ListingPreview row={row} cover={cover} full />
       {!isLive && (
-        <button type="button" className="pl-feature" aria-pressed={feature} onClick={() => setFeature(!feature)}>
+        <div hidden>{/* Featuring: turn on later */}<button type="button" className="pl-feature" aria-pressed={feature} onClick={() => setFeature(!feature)}>
           <span className="pl-tick">{feature && <Check size={14} />}</span>
           <span>
             <strong>Feature this listing</strong>
@@ -271,7 +271,7 @@ export function ReviewStep({ row, cover, isLive, feature, setFeature, freeLeft }
               ? `Free: ${FEATURED_DURATION_DAYS} days on the homepage (${freeLeft} free left)`
               : `On the homepage, ${featuredPriceLabel()}`}</small>
           </span>
-        </button>
+        </button></div>
       )}
     </>
   )
