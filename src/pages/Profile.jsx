@@ -1284,7 +1284,7 @@ export default function Profile() {
   }
 
  async function toggleSold(listing) {
-  const newStatus = listing.status === 'sold' ? 'active' : 'sold'
+  const newStatus = listing.status === 'sold' ? 'published' : 'sold'
   const { error } = await supabase.from('listings').update({ status: newStatus }).eq('id', listing.id)
   if (error) {
     console.error('Failed to update listing status:', error)
@@ -1357,14 +1357,10 @@ export default function Profile() {
   async function bulkRelist() {
     if (!invSelected.length) return
     if (!window.confirm(`Relist ${invSelected.length} listing(s) as active?`)) return
-    try {
-      await bulkListingStatus(invSelected, 'active')
-    } catch {
-      await Promise.all(invSelected.map(id =>
-        supabase.from('listings').update({ status: 'active' }).eq('id', id)
-      ))
-    }
-    setListings(ls => ls.map(l => invSelected.includes(l.id) ? { ...l, status: 'active' } : l))
+    await Promise.all(invSelected.map(id =>
+      supabase.from('listings').update({ status: 'published' }).eq('id', id)
+    ))
+    setListings(ls => ls.map(l => invSelected.includes(l.id) ? { ...l, status: 'published' } : l))
     setInvSelected([])
     setShareToast('Listings relisted')
     setTimeout(() => setShareToast(''), 2000)

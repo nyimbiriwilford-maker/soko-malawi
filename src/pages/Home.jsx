@@ -4535,7 +4535,11 @@ export function HeroBanner({ navigate, slides: externalSlides, previewMode = nul
                   role="tab"
                   aria-selected={i === mobileIdx}
                   aria-label={`Open banner ${i + 1} of ${n}`}
-                  onClick={() => handleActivate(s)}
+                  onClick={() => {
+                    const track = mobileTrackRef.current
+                    if (track) track.scrollTo({ left: i * track.clientWidth, behavior: reducedMotion ? 'auto' : 'smooth' })
+                    setMobileIdx(i)
+                  }}
                 />
               ))}
             </div>

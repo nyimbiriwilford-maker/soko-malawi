@@ -13,6 +13,7 @@ import {
   CircleAlert, EyeOff, Flame, Flag,
 } from 'lucide-react'
 import { formatPrice } from '../lib/format'
+import { attributeRows } from '../config/listingFields'
 import SokoNav from '../components/SokoNav'
 import Comments from '../components/Comments'
 import VouchChainBanner from '../components/VouchChainBanner'
@@ -424,16 +425,8 @@ export default function ListingDetail() {
   const bulkPrice          = activeTier ? Number(activeTier.price) : null
   const effectiveUnitPrice = bulkPrice || displayPrice
 
-  const specFields = [
-    listing.brand          && { label: 'Brand',          icon: 'brand',   value: listing.brand },
-    listing.model          && { label: 'Model',          icon: 'model',   value: listing.model },
-    listing.storage        && { label: 'Storage',        icon: 'storage', value: listing.storage },
-    listing.ram            && { label: 'RAM',            icon: 'ram',     value: listing.ram },
-    listing.color          && { label: 'Color',          icon: 'color',   value: listing.color },
-    listing.sim            && { label: 'SIM',            icon: 'sim',     value: listing.sim },
-    listing.network        && { label: 'Network',        icon: 'network', value: listing.network },
-    listing.battery_health && { label: 'Battery Health', icon: 'battery', value: listing.battery_health },
-  ].filter(Boolean)
+  const specFields = attributeRows(listing)
+  const priceUnit = listing.attributes?.price_unit
 
   const sellerRating      = ownerShop?.rating || 0
   const sellerReviewCount = ownerShop?.review_count || 0
@@ -457,17 +450,6 @@ export default function ListingDetail() {
   }
 
   // Icons for spec fields — modern lucide icons
-  const SPEC_ICONS = {
-    brand:   <Monitor size={16} strokeWidth={1.8} color="#6b7280" />,
-    model:   <Star size={16} strokeWidth={1.8} color="#6b7280" />,
-    storage: <HardDrive size={16} strokeWidth={1.8} color="#6b7280" />,
-    ram:     <Cpu size={16} strokeWidth={1.8} color="#6b7280" />,
-    color:   <Palette size={16} strokeWidth={1.8} color="#6b7280" />,
-    sim:     <Smartphone size={16} strokeWidth={1.8} color="#6b7280" />,
-    network: <Wifi size={16} strokeWidth={1.8} color="#6b7280" />,
-    battery: <BatteryCharging size={16} strokeWidth={1.8} color="#6b7280" />,
-  }
-
   // Thumbnail strip — show first 5, then +N
   const THUMB_SHOW = 5
   const extraCount = allMedia.length > THUMB_SHOW ? allMedia.length - THUMB_SHOW : 0
@@ -756,6 +738,7 @@ export default function ListingDetail() {
                       {formatPrice(effectiveUnitPrice)}
                     </span>
                     {flash && <span style={S.strikePrice}>{formatPrice(listing.price)}</span>}
+                    {priceUnit && <span style={{ fontSize: 13, color: '#6b7280' }}>{priceUnit}</span>}
                     {listing.price_type === 'negotiable' && !flash && (
                       <span style={S.negTag}>Negotiable</span>
                     )}
@@ -775,9 +758,8 @@ export default function ListingDetail() {
               )}
               {specFields.length > 0 && (
                 <div className="ld-specs-grid" style={S.specsGrid}>
-                  {specFields.map(({ label, icon, value }) => (
-                    <div key={label} className="ld-spec-item" style={S.specItem}>
-                      <div style={S.specIcon}>{SPEC_ICONS[icon]}</div>
+                  {specFields.map(({ key, label, value }) => (
+                    <div key={key} className="ld-spec-item" style={S.specItem}>
                       <div style={S.specLabel}>{label}</div>
                       <div className="ld-spec-value" style={S.specValue}>{value}</div>
                     </div>
@@ -1047,6 +1029,7 @@ export default function ListingDetail() {
                       {formatPrice(effectiveUnitPrice)}
                     </span>
                     {flash && <span style={S.strikePrice}>{formatPrice(listing.price)}</span>}
+                    {priceUnit && <span style={{ fontSize: 13, color: '#6b7280' }}>{priceUnit}</span>}
                     {listing.price_type === 'negotiable' && !flash && (
                       <span style={S.negTag}>Negotiable</span>
                     )}

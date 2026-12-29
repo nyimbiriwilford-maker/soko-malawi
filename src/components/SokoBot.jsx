@@ -244,7 +244,9 @@ export default function SokoBot() {
 
   const isAuthRoute = ['/login', '/reset-password', '/onboarding'].includes(location.pathname)
   const isChatRoute = location.pathname === '/chats' || location.pathname.startsWith('/chat/')
-  if (!isAuthenticated || isAuthRoute || isChatRoute) return null
+  // The posting flow has its own bottom action bar
+  const isPostRoute = location.pathname === '/post' || location.pathname.startsWith('/post/')
+  if (!isAuthenticated || isAuthRoute || isChatRoute || isPostRoute) return null
 
   async function sendMessage(rawMessage) {
     const message = rawMessage.trim()

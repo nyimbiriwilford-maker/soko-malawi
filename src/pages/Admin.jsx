@@ -618,9 +618,9 @@ async function handleReportedListingAction(reportId, listingId, action) {
       patch = { status: 'inactive' }
       showToast('🚫 Listing deactivated')
     } else if (action === 'activate') {
-      const { error } = await supabase.from('listings').update({ status: 'active' }).eq('id', listingId)
+      const { error } = await supabase.from('listings').update({ status: 'published' }).eq('id', listingId)
       if (error) throw error
-      patch = { status: 'active' }
+      patch = { status: 'published' }
       showToast('✅ Listing reactivated')
     } else if (action === 'delete') {
       const { error } = await supabase.from('listings').delete().eq('id', listingId)
@@ -865,10 +865,10 @@ async function loadUsers() {
   }
 
   async function toggleStatus(listing) {
-    const next = listing.status === 'active' ? 'inactive' : 'active'
+    const next = listing.status === 'published' ? 'inactive' : 'published'
     await supabase.from('listings').update({ status: next }).eq('id', listing.id)
     setListings(ls => ls.map(l => l.id === listing.id ? { ...l, status: next } : l))
-    showToast(`Listing ${next === 'active' ? 'activated ✓' : 'deactivated'}`)
+    showToast(`Listing ${next === 'published' ? 'activated ✓' : 'deactivated'}`)
   }
 
   async function deleteListing(id) {
@@ -1712,12 +1712,12 @@ async function loadUsers() {
                             </svg>
                           </ActionBtn>
                           <ActionBtn
-                            title={l.status === 'active' ? 'Deactivate' : 'Activate'}
-                            bg={l.status === 'active' ? '#e6f4ec' : '#fee2e2'}
-                            color={l.status === 'active' ? '#1a7a4a' : '#dc2626'}
+                            title={l.status === 'published' ? 'Deactivate' : 'Activate'}
+                            bg={l.status === 'published' ? '#e6f4ec' : '#fee2e2'}
+                            color={l.status === 'published' ? '#1a7a4a' : '#dc2626'}
                             onClick={() => toggleStatus(l)}
                           >
-                            {l.status === 'active'
+                            {l.status === 'published'
                               ? <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>
                               : <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                             }
@@ -2862,6 +2862,25 @@ function labAtStops(points, position) {
   return last.lab
 }
 
+// Keeps only the stops needed to stay within `tolerance` of every sampled band.
+function simplifyStops(samples, tolerance) {
+  if (samples.length <= 2) return samples
+  const first = samples[0]
+  const last = samples[samples.length - 1]
+  let worst = 0
+  let worstIndex = 0
+  for (let i = 1; i < samples.length - 1; i++) {
+    const t = (samples[i].position - first.position) / (last.position - first.position)
+    const diff = deltaOklab(samples[i].lab, lerpOklab(first.lab, last.lab, t))
+    if (diff > worst) { worst = diff; worstIndex = i }
+  }
+  if (worst <= tolerance) return [first, last]
+  return [
+    ...simplifyStops(samples.slice(0, worstIndex + 1), tolerance).slice(0, -1),
+    ...simplifyStops(samples.slice(worstIndex), tolerance),
+  ]
+}
+
 function analyzeBannerImage(image) {
   const width = image.naturalWidth || image.width
   const height = image.naturalHeight || image.height
@@ -2874,7 +2893,7 @@ function analyzeBannerImage(image) {
   ctx.drawImage(image, 0, 0, width, height)
 
   const bandCount = 24
-  const stripWidth = Math.max(1, Math.min(width, Math.ceil(width * 0.03)))
+  const stripWidth = Math.max(1, Math.min(width, Math.max(2, Math.ceil(width * 0.008))))
   const stripData = ctx.getImageData(0, 0, stripWidth, height).data
   const bands = Array.from({ length: bandCount }, (_, index) => {
     const y0 = Math.floor((index * height) / bandCount)
@@ -2891,11 +2910,11 @@ function analyzeBannerImage(image) {
       color: '#FFFFFF',
       endColor: '#FFFFFF',
       textColor: 'dark',
-      rating: 'Poor',
-      outlierCount: bandCount,
+      rating: 'Good',
+      outlierCount: 0,
       seamDifference: 0,
       transparentEdge: true,
-      suggestion: "The picture's left edge is transparent, so the background falls back to white. Use Solid or a picture with an opaque, plainer left edge.",
+      suggestion: '',
     }
   }
 
@@ -2948,43 +2967,13 @@ function analyzeBannerImage(image) {
     return { ...mainLab }
   })
 
-  const smoothed = filled.map((lab, index) => {
-    const prev = filled[Math.max(0, index - 1)]
-    const next = filled[Math.min(bandCount - 1, index + 1)]
-    return {
-      L: prev.L * 0.25 + lab.L * 0.5 + next.L * 0.25,
-      a: prev.a * 0.25 + lab.a * 0.5 + next.a * 0.25,
-      b: prev.b * 0.25 + lab.b * 0.5 + next.b * 0.25,
-    }
-  })
-
-  let points = smoothed.map((lab, index) => ({
+  const samples = filled.map((lab, index) => ({
     lab,
     position: bandPosition(index),
     color: oklabToHex(lab),
   }))
-  const STOP_DROP_DELTA = 0.015
-  while (points.length > 2) {
-    let bestIndex = -1
-    let bestDiff = Infinity
-    for (let i = 1; i < points.length - 1; i++) {
-      const prev = points[i - 1]
-      const current = points[i]
-      const next = points[i + 1]
-      const span = next.position - prev.position
-      const t = span > 0 ? (current.position - prev.position) / span : 0
-      const diff = deltaOklab(current.lab, lerpOklab(prev.lab, next.lab, t))
-      if (diff < bestDiff) {
-        bestDiff = diff
-        bestIndex = i
-      }
-    }
-    if (bestIndex >= 0 && bestDiff <= STOP_DROP_DELTA) {
-      points.splice(bestIndex, 1)
-    } else {
-      break
-    }
-  }
+  const STOP_DROP_DELTA = 0.008
+  const points = simplifyStops(samples, STOP_DROP_DELTA)
 
   const maxRange = Math.max(...points.map(p => deltaOklab(p.lab, points[0].lab)))
   if (maxRange < STOP_DROP_DELTA) {
@@ -3150,7 +3139,9 @@ function BannerEditor({ banner, onSave, onCancel, saving }) {
   const initialStops = parseBannerStops(banner?.background_stops)
   const initialDesktopImage = banner?.desktop_image_url || banner?.image_url || ''
   const initialBackgroundMode = BANNER_BG_MODES.includes(banner?.background_mode) ? banner.background_mode : 'auto'
+  // Only detect on open when nothing has been saved yet, so manual text colour survives edits.
   const shouldAutoDetectInitial = !!banner?.id && !!initialDesktopImage && initialBackgroundMode === 'auto'
+    && !initialStops.length && initialSolid === '#FFFFFF'
   const [form, setForm] = useState({
     title: banner?.title || '',
     description: banner?.description || '',
@@ -3172,6 +3163,7 @@ function BannerEditor({ banner, onSave, onCancel, saving }) {
   const [uploadError, setUploadError] = useState('')
   const [mobileUploadError, setMobileUploadError] = useState('')
   const [formError, setFormError] = useState('')
+  const [imageSizes, setImageSizes] = useState({})
   const [colorPickMode, setColorPickMode] = useState(false)
   const [colorPickError, setColorPickError] = useState('')
   const [autoDetectLoading, setAutoDetectLoading] = useState(shouldAutoDetectInitial)
@@ -3339,8 +3331,8 @@ function BannerEditor({ banner, onSave, onCancel, saving }) {
       reject(new Error('Only JPEG, PNG or WebP images are allowed.'))
       return
     }
-    if (file.size > 3 * 1024 * 1024) {
-      reject(new Error(`File too large (${(file.size / 1024 / 1024).toFixed(1)}MB). Max 3MB.`))
+    if (file.size > 12 * 1024 * 1024) {
+      reject(new Error(`File too large (${(file.size / 1024 / 1024).toFixed(1)}MB). Max 12MB.`))
       return
     }
 
@@ -3366,7 +3358,7 @@ function BannerEditor({ banner, onSave, onCancel, saving }) {
       canvas.toBlob(blob => {
         if (!blob) { reject(new Error('Compression failed')); return }
         resolve(blob)
-      }, 'image/webp', 0.85)
+      }, 'image/webp', 0.92)
     }
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load image')) }
     img.src = url
@@ -3390,9 +3382,9 @@ function BannerEditor({ banner, onSave, onCancel, saving }) {
       if (!url) throw new Error('Upload failed')
       set(targetField, url)
       if (targetField === 'desktop_image_url') {
-        lastDesktopFileRef.current = file
+        lastDesktopFileRef.current = named
         lastDesktopUploadUrlRef.current = url
-        await runAutoDetect(url, file)
+        await runAutoDetect(url, named)
       }
     } catch (err) {
       console.error('handleFilePick failed:', err)
@@ -3596,6 +3588,18 @@ function BannerEditor({ banner, onSave, onCancel, saving }) {
     samplePreviewColor(e, previewView === 'desktop' ? 'contain' : 'cover', previewView === 'desktop' ? 'right center' : 'center center')
   }
 
+  const pictureWarning = (field) => {
+    const size = imageSizes[field]
+    if (!size || size.url !== form[field]) return ''
+    const { w, h } = size
+    if (field === 'mobile_image_url') {
+      if (Math.abs(w / h - 16 / 9) > 0.09) return `${w} × ${h} is not 16:9, so phones will crop it.`
+      if (w < 1080) return `${w} × ${h} may look blurry. Use at least 1280 × 720.`
+      return ''
+    }
+    return h < 600 ? `${w} × ${h} may look blurry. Use a picture at least 640px high.` : ''
+  }
+
   const renderUploadBox = ({ label, hint, field, inputRef, isUploading, progress, error, setError, setUploadingFn, setProgressFn }) => (
     <div style={{ minWidth: 0, background: '#f9fbfa', border: '1px solid #e8f0ec', borderRadius: 12, padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
@@ -3604,14 +3608,18 @@ function BannerEditor({ banner, onSave, onCancel, saving }) {
       </div>
       <div style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: 9, overflow: 'hidden', background: '#eef2f0', border: '1px solid #e8f0ec', marginBottom: 8 }}>
         {form[field] ? (
-          <img src={form[field]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          <img src={form[field]} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+            onLoad={e => {
+              const { naturalWidth: w, naturalHeight: h } = e.currentTarget
+              setImageSizes(prev => ({ ...prev, [field]: { url: form[field], w, h } }))
+            }} />
         ) : (
           <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: '#9ca3af' }}>
             No picture
           </div>
         )}
       </div>
-      <input ref={inputRef} type="file" accept="image/*" hidden
+      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden
         onChange={e => handleFilePick(e, field, setUploadingFn, setError, setProgressFn)} />
       <button type="button" onClick={() => inputRef.current?.click()} disabled={isUploading}
         style={{
@@ -3636,6 +3644,7 @@ function BannerEditor({ banner, onSave, onCancel, saving }) {
         </div>
       )}
       {error && <div style={{ marginTop: 6, fontSize: 11, color: '#dc2626', overflowWrap: 'anywhere' }}>⚠️ {error}</div>}
+      {pictureWarning(field) && <div style={{ marginTop: 6, fontSize: 11, color: '#9a3412', overflowWrap: 'anywhere' }}>⚠️ {pictureWarning(field)}</div>}
     </div>
   )
 
@@ -3832,7 +3841,7 @@ function BannerEditor({ banner, onSave, onCancel, saving }) {
                       {!form.desktop_image_url
                         ? 'Upload a desktop picture to auto-match the background.'
                         : autoDetectInfo?.transparentEdge
-                          ? "The picture's left edge is transparent — using a white background."
+                          ? 'Transparent left edge, so any solid colour blends. White is used until you choose Solid.'
                           : previewStops.length >= 2
                             ? `Auto-detected ${previewStops.length}-stop vertical gradient from the desktop picture.`
                             : 'Auto-detected solid colour from the desktop picture.'}
