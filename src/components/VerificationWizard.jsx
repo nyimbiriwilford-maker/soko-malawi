@@ -1297,15 +1297,20 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
                   )}
                   <dl className="vw-facts">
                     <div><dt>Fee</dt><dd>{feeLabel}</dd></div>
-                    <div><dt>Review</dt><dd>{reviewEstimate}</dd></div>
-                    <div><dt>Valid for</dt><dd>{validityLabel}</dd></div>
+                    <div><dt>Review time</dt><dd>About {reviewTime}</dd></div>
+                    <div><dt>Badge valid for</dt><dd>{validityLabel}</dd></div>
                   </dl>
                   {requiredDocs.length > 0 && (
-                    <p className="vw-lead">You’ll need: {requiredDocs.map(docTypeLabel).join(', ')}</p>
+                    <>
+                      <h4 className="vw-label">Have these ready</h4>
+                      <ul className="vw-chips">
+                        {requiredDocs.map((t) => <li key={t}>{docTypeLabel(t).replace(/\bId\b/, 'ID')}</li>)}
+                      </ul>
+                    </>
                   )}
 
-                  <div className="vw-checklist-card" aria-label="Profile readiness">
-                    <h4 className="vw-checklist-title">Your profile</h4>
+                  <div className={`vw-checklist-card${profileReady ? ' is-ready' : ''}`} aria-label="Profile readiness">
+                    <h4 className="vw-checklist-title">{profileReady ? '✓ Profile complete' : 'Finish your profile'}</h4>
                     <ul className="vw-check-list">
                       {(checklist.profileCheck?.items || []).map((item) => (
                         <li key={item.key} className={item.ok ? 'is-ok' : 'is-miss'}>
@@ -2402,5 +2407,20 @@ const vwCss = `
     .vw-dialog { border-radius: 24px 24px 0 0; }
     .vw-step .vw-step-label { display: none; }
     .vw-footer-right > button { flex: 1; }
+  }
+
+  .vw-facts { display: block; background: #f6f8f7; border: 0; padding: 4px 16px; }
+  .vw-facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 14px 0; }
+  .vw-facts > div + div { border-left: 0; border-top: 1px solid #e6ebe8; }
+  .vw-facts dt { font-size: 0.85rem; }
+  .vw-facts dd { margin: 0; text-align: right; font-size: 0.95rem; }
+  .vw-label { margin: 0 0 8px; font-size: 0.85rem; }
+  .vw-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; }
+  .vw-chips li { padding: 8px 12px; border: 1px solid #dfe7e2; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+  .vw-checklist-card.is-ready { background: #e8f5ee; color: #0a7a44; padding: 14px 16px; }
+  .vw-checklist-card.is-ready .vw-checklist-title { margin: 0; text-transform: none; color: inherit; font-size: 0.9rem; }
+  .vw-checklist-card.is-ready .vw-check-list { display: none; }
+  @media (max-width: 480px) {
+    .vw-footer-right, .vw-footer-right > .vw-btn-primary { width: 100%; justify-content: center; }
   }
 `
