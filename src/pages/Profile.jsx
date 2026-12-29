@@ -19,6 +19,7 @@ import useProfileDashboard, {
   parseDeviceFromUserAgent,
 } from '../hooks/useProfileDashboard'
 import VerificationModal from '../components/VerificationModal'
+import PhoneBuying from '../components/profile/PhoneBuying'
 import PhoneNetwork from '../components/profile/PhoneNetwork'
 import PhoneTrust from '../components/profile/PhoneTrust'
 import PhoneListings from '../components/profile/PhoneListings'
@@ -2598,7 +2599,7 @@ export default function Profile() {
   const invFeaturedCount = featuredListings.length
 
   return (
-    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && (activeGroup === 'trust' || activeGroup === 'network') ? ' me-phone' : ''}`}>
+    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && (activeGroup === 'trust' || activeGroup === 'network' || activeGroup === 'buying') ? ' me-phone' : ''}`}>
       <style>{css}</style>
 
       {/* Branded top bar — full width on all devices */}
@@ -2854,6 +2855,10 @@ export default function Profile() {
 
       {meOpen && activeGroup === 'network' && (
         <PhoneNetwork userId={user.id} onChange={() => loadNetworkCounts(user.id)} />
+      )}
+
+      {meOpen && activeGroup === 'buying' && (
+        <PhoneBuying items={BUYING_ITEMS} badge={buyerBadge} Icon={MpIcon} />
       )}
 
       <section className="me-head" aria-label="My profile">
