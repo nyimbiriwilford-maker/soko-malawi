@@ -1,4 +1,5 @@
 ﻿import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ShoppingBag, Wrench, Store, Megaphone, Tag, ChevronRight } from 'lucide-react'
 import { decryptRows } from '../utils/e2e'
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import {
@@ -3465,37 +3466,34 @@ async function uploadAndSend(file, type, caption = '') {
       )}
 
       {/* ── Source caption (listing / service / shop / request / direct) ── */}
-      {contextCaption && (
-        <div
-          className={`chat-context-bar${ctxHidden ? ' is-hidden' : ''}`}
-          style={{ cursor: contextCaption.href ? 'pointer' : 'default' }}
-          onClick={() => { if (contextCaption.href) navigate(contextCaption.href) }}
-          role={contextCaption.href ? 'link' : undefined}
-        >
-          <div className="chat-context-thumb">
-            {contextCaption.img
-              ? <img src={contextCaption.img} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              : <span style={{ fontSize: 18 }}>{srcMeta.emoji}</span>}
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div
-              className="chat-context-tag"
-              style={{ color: srcMeta.color, background: srcMeta.bg }}
-            >
-              {srcMeta.label}
+      {contextCaption && (() => {
+        const TypeIcon = { listing: ShoppingBag, service: Wrench, shop: Store, request: Megaphone }[chatSource] || Tag
+        return (
+          <div
+            className={`chat-context-bar ctx-card${ctxHidden ? ' is-hidden' : ''}`}
+            style={{ '--ctx-color': srcMeta.color, '--ctx-bg': srcMeta.bg, cursor: contextCaption.href ? 'pointer' : 'default' }}
+            onClick={() => { if (contextCaption.href) navigate(contextCaption.href) }}
+            onKeyDown={e => { if (e.key === 'Enter' && contextCaption.href) navigate(contextCaption.href) }}
+            role={contextCaption.href ? 'link' : undefined}
+            tabIndex={contextCaption.href ? 0 : undefined}
+          >
+            <div className="ctx-media">
+              <TypeIcon size={20} strokeWidth={2} aria-hidden="true" />
+              {contextCaption.img && (
+                <img key={contextCaption.img} src={contextCaption.img} alt="" onError={e => { e.currentTarget.style.display = 'none' }} />
+              )}
             </div>
-            <div style={S.ctxTitle}>{contextCaption.title}</div>
-            {contextCaption.sub
-              ? <div style={S.ctxSub}>{contextCaption.sub}</div>
-              : null}
+            <div className="ctx-text">
+              <div className="ctx-title">{contextCaption.title}</div>
+              <div className="ctx-meta">
+                <span className="ctx-type">{srcMeta.label}</span>
+                {contextCaption.sub && <span className="ctx-sub">{contextCaption.sub}</span>}
+              </div>
+            </div>
+            {contextCaption.href && <span className="ctx-go">View<ChevronRight size={14} aria-hidden="true" /></span>}
           </div>
-          {contextCaption.href && (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1a7a4a" strokeWidth="2.5" strokeLinecap="round">
-              <path d="M9 18l6-6-6-6" />
-            </svg>
-          )}
-        </div>
-      )}
+        )
+      })()}
 
       {CHAT_REPORT_PIN && pinnedDisplay && (
         <button type="button" className="chat-pin-bar" onClick={scrollToPinnedMessage} aria-label="Pinned message">
