@@ -20,7 +20,7 @@ export function CategoryStep({ form, errors, onCategory, onSubcategory, onOtherT
   return (
     <>
       <div className="pl-cats">
-        {CATEGORIES.map((c, i) => {
+        {CATEGORIES.filter((c) => c.key !== 'Services').map((c, i) => /* services are posted in the Services section */ {
           const [Icon, color] = CATEGORY_LOOK[c.key] || [Tag, '#1a7a4a']
           return (
             <button type="button" key={c.key} className="pl-cat" style={{ '--c': color, '--i': i }}

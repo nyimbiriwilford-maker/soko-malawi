@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { supabase } from '../lib/supabase'
 import { uploadToR2 } from '../lib/r2'
 import { ArrowLeft, ArrowRight, Save, X } from 'lucide-react'
+import { MALAWI_DISTRICTS } from '../constants/malawiDistricts'
 import SokoNav from '../components/SokoNav'
 import { FEATURED_PRICE_MWK, FEATURED_DURATION_DAYS } from '../constants/featuredPricing'
 import { getListingType, buildAttributes, fieldErrors } from '../config/listingFields'
@@ -135,25 +136,23 @@ export default function PostListing() {
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
         const { latitude: lat, longitude: lng } = coords
-        setLocation((l) => ({ ...l, lat, lng }))
+        setLocation((l) => ({ ...l, lat, lng, accuracy: Math.round(coords.accuracy) }))
         try {
-          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1&zoom=14&accept-language=en`)
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1&zoom=18&accept-language=en`)
           const a = (await res.json()).address || {}
-          const county = (a.county || a.state_district || '').replace(/\s*District$/i, '')
-          setLocation((l) => ({
-            ...l,
-            city: a.city || a.town || a.city_district || a.municipality || a.village || l.city,
-            district: county ? `${county} District` : l.district,
-            area: a.suburb || a.neighbourhood || a.quarter || a.residential || l.area,
-          }))
-        } catch { /* seller types the names */ }
+          const hay = [a.county, a.state_district, a.city, a.town].filter(Boolean).join(' ').toLowerCase()
+          const district = MALAWI_DISTRICTS.find((d) => hay.includes(d.toLowerCase()))
+          const area = a.neighbourhood || a.suburb || a.quarter || a.residential || a.village || a.hamlet || a.town || ''
+          // Replace both together so an old area is never paired with a new district
+          if (district) setLocation((l) => ({ ...l, district: `${district} District`, area, city: '' }))
+        } catch { /* seller chooses district and area */ }
         setLocation((l) => ({ ...l, detecting: false }))
       },
       () => {
         setLocation((l) => ({ ...l, detecting: false }))
         if (quiet !== true) say('Could not get your location. Choose your district instead.')
       },
-      { timeout: 10000, enableHighAccuracy: true },
+      { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 },
     )
   }, [])
 
@@ -291,7 +290,7 @@ export default function PostListing() {
       contact_methods: form.contactMethods.includes('chat') ? form.contactMethods : ['chat', ...form.contactMethods],
       call_number: call,
       whatsapp_number: whatsapp,
-      city: location.city.trim() || null,
+      city: location.area.trim() || null, // older screens read city
       district: location.district || null,
       area: location.area.trim() || null,
       latitude: location.lat || null,
@@ -363,7 +362,7 @@ export default function PostListing() {
       }
     }
     if (n === 4) {
-      if (!location.district || !location.city.trim()) e.location = 'Choose a district and enter the town.'
+      if (!location.district || !location.area.trim()) e.location = 'Choose your district and area.'
       if (!form.fullName.trim()) e.fullName = 'Add a name.'
       if (form.contactMethods.includes('call') && !form.callNumber.trim()) e.callNumber = 'Add a number.'
       if (form.contactMethods.includes('whatsapp') && !form.whatsappNumber.trim()) e.whatsappNumber = 'Add a number.'
@@ -428,6 +427,10 @@ export default function PostListing() {
   }
 
   const publish = async () => {
+    // Remember areas sellers type in; a duplicate is ignored
+    if (location.district && location.area.trim().length > 1) {
+      supabase.from('user_areas').insert({ district: location.district.replace(/ District$/, ''), name: location.area.trim() }).then(() => {})
+    }
     if (!user) return say('Sign in first.')
     for (let n = 0; n < 5; n++) {
       const e = stepErrors(n)

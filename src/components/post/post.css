@@ -195,3 +195,10 @@ textarea.pl-input{resize:vertical}
   .pl-wrap:has(.pl-side:empty) .pl-side{display:none}
   .pl-page:has(.pl-side:empty) .pl-bar>div{max-width:728px}
 }
+
+/* Detected location card */
+.pl-loc{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--gl);color:var(--gd)}
+.pl-loc>svg{flex-shrink:0}
+.pl-loc-text{display:flex;flex-direction:column;flex:1;min-width:0}
+.pl-loc-text small{color:var(--mut)}
+.pl-loc .pl-link{align-self:center}

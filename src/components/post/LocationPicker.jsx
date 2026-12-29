@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { LocateFixed } from 'lucide-react'
+import { LocateFixed, MapPin } from 'lucide-react'
 import { Field } from './Fields'
+import { supabase } from '../../lib/supabase'
 
 const DISTRICTS = [
   'Balaka', 'Blantyre', 'Chikwawa', 'Chiradzulu', 'Chitipa', 'Dedza', 'Dowa', 'Karonga', 'Kasungu', 'Likoma',
@@ -62,30 +63,63 @@ function PinMap({ lat, lng, onMove }) {
   return <div ref={box} className="pl-map" />
 }
 
+const nameOf = (district) => district.replace(/ District$/, '')
+
 export default function LocationPicker({ location, onChange, onDetect, error }) {
   const set = (patch) => onChange((l) => ({ ...l, ...patch }))
+  const found = !!(location.district && location.area)
+  const [editing, setEditing] = useState(false)
+  const [areas, setAreas] = useState([])
+  const open = editing || (!found && !location.detecting)
+
+  useEffect(() => {
+    let live = true
+    const d = nameOf(location.district || '')
+    if (!d) { setAreas([]); return }
+    Promise.all([
+      fetch('/mw-areas.json').then((r) => r.json()).catch(() => ({})),
+      supabase.from('user_areas').select('name').eq('district', d),
+    ]).then(([all, added]) => {
+      if (live) setAreas([...new Set([...(all[d] || []), ...(added.data || []).map((a) => a.name)])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
+    })
+    return () => { live = false }
+  }, [location.district])
+
   return (
     <>
-      <div className="pl-grid2">
-        <Field label="District" required error={error}>
-          <select className="pl-input" value={location.district} onChange={(e) => set({ district: e.target.value })}>
-            <option value="">Choose district…</option>
-            {location.district && !DISTRICTS.includes(location.district) && <option>{location.district}</option>}
-            {DISTRICTS.map((d) => <option key={d}>{d}</option>)}
-          </select>
-        </Field>
-        <Field label="City or town" required>
-          <input className="pl-input" value={location.city} placeholder="e.g. Lilongwe" onChange={(e) => set({ city: e.target.value })} />
-        </Field>
-        <Field label="Area" wide>
-          <input className="pl-input" value={location.area} placeholder="e.g. Area 25" onChange={(e) => set({ area: e.target.value })} />
-        </Field>
+      <div className="pl-loc">
+        <MapPin size={20} aria-hidden="true" />
+        <div className="pl-loc-text" aria-live="polite">
+          <strong>{location.detecting ? 'Finding your location…' : found ? `${location.area}, ${nameOf(location.district)}` : 'Set your location'}</strong>
+          {!!location.accuracy && !location.detecting && (
+            <small>Detected within about {location.accuracy} m{location.accuracy > 500 ? '. Please check it.' : ''}</small>
+          )}
+        </div>
+        {found && <button type="button" className="pl-link" onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Change'}</button>}
       </div>
-      <PinMap lat={location.lat} lng={location.lng} onMove={(lat, lng) => set({ lat, lng })} />
+      {error && <span className="pl-error" role="alert">{error}</span>}
+      {open && (
+        <div className="pl-grid2">
+          <Field label="District" required>
+            <select className="pl-input" value={location.district}
+              onChange={(e) => { setEditing(true); set({ district: e.target.value, area: '', accuracy: null }) }}>
+              <option value="">Choose district…</option>
+              {DISTRICTS.map((d) => <option key={d}>{d}</option>)}
+            </select>
+          </Field>
+          <Field label="Area" required>
+            <input className="pl-input" list="pl-areas" maxLength={60} value={location.area} disabled={!location.district}
+              placeholder="Search or type a new area" onFocus={() => setEditing(true)}
+              onChange={(e) => set({ area: e.target.value, accuracy: null })} />
+            <datalist id="pl-areas">{areas.map((a) => <option key={a} value={a} />)}</datalist>
+          </Field>
+        </div>
+      )}
+      <PinMap lat={location.lat} lng={location.lng} onMove={(lat, lng) => set({ lat, lng, accuracy: null })} />
       <div className="pl-row">
-        <span className="pl-hint">Tap the map to move the pin.</span>
-        <button type="button" className="pl-link" onClick={onDetect} disabled={location.detecting}>
-          <LocateFixed size={14} /> {location.detecting ? 'Locating…' : 'Use my location'}
+        <span className="pl-hint">Area not listed? Just type it.</span>
+        <button type="button" className="pl-link" onClick={() => { setEditing(false); onDetect() }} disabled={location.detecting}>
+          <LocateFixed size={14} /> {location.detecting ? 'Locating…' : 'Detect again'}
         </button>
       </div>
     </>
