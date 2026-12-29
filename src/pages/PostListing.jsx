@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { uploadToR2 } from '../lib/r2'
-import { ArrowLeft, ArrowRight, Save } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Save, X } from 'lucide-react'
 import SokoNav from '../components/SokoNav'
 import { FEATURED_PRICE_MWK, FEATURED_DURATION_DAYS } from '../constants/featuredPricing'
 import { getListingType, buildAttributes, fieldErrors } from '../config/listingFields'
@@ -507,6 +507,7 @@ export default function PostListing() {
 
       <div className="pl-bar">
         <div>
+          {step === 0 && <button type="button" className="pl-btn" onClick={() => navigate('/')} aria-label="Close"><X size={18} /></button>}
           {step > 0 && <button type="button" className="pl-btn" disabled={!!busy} onClick={() => goTo(step - 1)} aria-label="Back"><ArrowLeft size={18} /></button>}
           {isLive && !last && <button type="button" className="pl-btn" disabled={!!busy} onClick={publish}>Save changes</button>}
           <button type="button" className="pl-btn pl-primary" disabled={!!busy} onClick={last ? publish : next}>
