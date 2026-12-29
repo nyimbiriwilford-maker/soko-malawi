@@ -4093,11 +4093,12 @@ function getActiveSlides(slides) {
     .sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999))
 }
 
+const HERO_SLIDE_MS = 6000
+
 export function HeroBanner({ navigate, slides: externalSlides, previewMode = null, pickMode = false, onPreviewImageClick = null }) {
   const [fetchedSlides, setFetchedSlides] = useState([])
   const [dbLoaded, setDbLoaded] = useState(false)
   const [idx, setIdx] = useState(0)
-  const [paused, setPaused] = useState(false)
   const [mediaErrors, setMediaErrors] = useState({})
   const [mobileIdx, setMobileIdx] = useState(0)
   const [mobilePaused, setMobilePaused] = useState(false)
@@ -4174,10 +4175,10 @@ export function HeroBanner({ navigate, slides: externalSlides, previewMode = nul
   }, [idx, n])
 
   useEffect(() => {
-    if (paused || n < 2) return
-    const t = setInterval(() => setIdx(i => (i + 1) % n), 5000)
-    return () => clearInterval(t)
-  }, [paused, n])
+    if (n < 2) return
+    const t = setTimeout(() => setIdx((idx + 1) % n), HERO_SLIDE_MS)
+    return () => clearTimeout(t)
+  }, [idx, n])
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
@@ -4266,76 +4267,20 @@ export function HeroBanner({ navigate, slides: externalSlides, previewMode = nul
   }, [idx, isDbSource, currentSlideId])
 
   const slide = slides[idx]
-  const desktopMediaRef = useRef(null)
-  const desktopImageRef = useRef(null)
-  const [desktopGeometry, setDesktopGeometry] = useState({
-    cardHeight: 0,
-    mediaWidth: 0,
-    imageWidth: 0,
-    imageHeight: 0,
-  })
-  const updateDesktopGeometry = useCallback(() => {
-    const media = desktopMediaRef.current
-    if (!media) return
-    const image = desktopImageRef.current
-    const next = {
-      cardHeight: media.clientHeight,
-      mediaWidth: media.clientWidth,
-      imageWidth: image?.naturalWidth || 0,
-      imageHeight: image?.naturalHeight || 0,
-    }
-    setDesktopGeometry(prev => (
-      prev.cardHeight === next.cardHeight &&
-      prev.mediaWidth === next.mediaWidth &&
-      prev.imageWidth === next.imageWidth &&
-      prev.imageHeight === next.imageHeight
-    ) ? prev : next)
-  }, [])
-  useEffect(() => { setMediaErrors({}) }, [idx, slide?.id])
-  const desktopSrc = slide ? (
-    mediaErrors.desktop
-      ? (slide.mobileImage || slide.image)
-      : (slide.desktopImage || slide.mobileImage || slide.image)
-  ) : ''
-  useLayoutEffect(() => {
-    updateDesktopGeometry()
-    const media = desktopMediaRef.current
-    if (!media) return undefined
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateDesktopGeometry) : null
-    if (observer) {
-      observer.observe(media)
-      if (desktopImageRef.current) observer.observe(desktopImageRef.current)
-    }
-    window.addEventListener('resize', updateDesktopGeometry)
-    return () => {
-      if (observer) observer.disconnect()
-      window.removeEventListener('resize', updateDesktopGeometry)
-    }
-  }, [updateDesktopGeometry, slide?.id, desktopSrc, previewMode])
+  const [imageSizes, setImageSizes] = useState({})
+  const rememberSize = (key, image) => {
+    if (!image?.naturalWidth) return
+    const { naturalWidth: w, naturalHeight: h } = image
+    setImageSizes(prev => (prev[key]?.w === w && prev[key]?.h === h ? prev : { ...prev, [key]: { w, h } }))
+  }
 
   if (!slide) return null
 
-  const listing = slide.listing && isListingActive(slide.listing) ? slide.listing : null
-  const ctaLabel = String(slide.cta || '').trim()
-    || (listing ? getBannerCta(listing, slide.cta_label) : '')
-
-  const background = getBannerBackground({
-    background_mode: slide.backgroundMode,
-    background_color: slide.backgroundColor,
-    background_color_2: slide.backgroundSecond,
-    background_direction: slide.backgroundDirection,
-    background_stops: slide.backgroundStops,
-  }, {
-    cardHeight: desktopGeometry.cardHeight,
-    mediaWidth: desktopGeometry.mediaWidth,
-    imageWidth: desktopGeometry.imageWidth,
-    imageHeight: desktopGeometry.imageHeight,
-    imagePosition: slide.imagePos,
-  })
-  const bg = background.style || '#FFFFFF'
-  const lightText = slide.textColor === 'light'
-  const titleColor = lightText ? '#ffffff' : '#111827'
-  const descColor = lightText ? 'rgba(255,255,255,0.82)' : '#4b5563'
+  const getCtaLabel = (s) => {
+    const sListing = s.listing && isListingActive(s.listing) ? s.listing : null
+    return String(s.cta || '').trim() || (sListing ? getBannerCta(sListing, s.cta_label) : '')
+  }
+  const ctaLabel = getCtaLabel(slide)
 
   const getBannerAction = (targetSlide) => {
     const targetListing = targetSlide?.listing && isListingActive(targetSlide.listing) ? targetSlide.listing : null
@@ -4383,9 +4328,6 @@ export function HeroBanner({ navigate, slides: externalSlides, previewMode = nul
         }
         .hero-banner-wrap.hero-view-desktop { padding: 0 !important; margin-top: 0 !important; }
         .hero-banner-wrap.hero-view-mobile { padding: 0 !important; margin-top: 0 !important; }
-        .hero-banner-wrap.hero-view-desktop .hero-desktop-card { width: 100%; height: 320px; }
-        .hero-banner-wrap.hero-view-desktop .hero-card-content { padding: 28px 16px 28px 36px; }
-        .hero-banner-wrap.hero-view-desktop .hero-card-title { font-size: 30px; }
         .hero-mobile-carousel { display: block; }
         .hero-mobile-track {
           display: flex; width: 100%;
@@ -4419,56 +4361,68 @@ export function HeroBanner({ navigate, slides: externalSlides, previewMode = nul
         }
         .hero-mobile-dot.is-active { width: 20px; height: 6px; background: #0F9D58; }
         .hero-desktop-card {
-          position: relative;
-          display: none;
-          height: 320px;
-          border-radius: 18px;
-          overflow: hidden;
-          cursor: pointer;
-          outline: none;
+          position: relative; display: none; width: 100%;
+          aspect-ratio: 1216 / 320; container-type: inline-size; isolation: isolate;
+          border-radius: 18px; overflow: hidden; cursor: pointer; outline: none;
           transition: box-shadow 0.2s ease;
-          animation: heroCardIn 0.35s ease both;
         }
         .hero-desktop-card:hover { box-shadow: 0 10px 30px rgba(15,23,42,0.12); }
         .hero-desktop-card:focus-visible { box-shadow: 0 0 0 3px rgba(15,157,88,0.35); }
+        /* The old slide stays solid underneath while the new one fades in, so nothing flashes white. */
+        .hero-layer {
+          position: absolute; inset: 0; z-index: 1; opacity: 0; visibility: hidden;
+          transition: opacity 0s linear 0.8s, visibility 0s linear 0.8s;
+        }
+        .hero-layer.is-active { z-index: 2; opacity: 1; visibility: visible; transition: opacity 0.8s ease; }
         .hero-card-content {
           position: relative; z-index: 1;
-          width: 40%; max-width: 40%; height: 100%; box-sizing: border-box;
+          width: 40%; height: 100%; box-sizing: border-box;
           display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
-          padding: 28px 16px 28px clamp(24px, 3vw, 40px);
+          padding: 2.3cqw 1.32cqw 2.3cqw 2.96cqw;
           min-width: 0; overflow: hidden;
         }
         .hero-card-title {
           margin: 0; font-family: ${T.fontDisplay};
-          font-size: clamp(24px, 2.5vw, 34px); font-weight: 800; line-height: 1.15;
-          letter-spacing: -0.5px; white-space: pre-line; overflow-wrap: anywhere;
+          font-size: max(18px, 2.47cqw); font-weight: 800; line-height: 1.15;
+          letter-spacing: -0.015em; white-space: pre-line; overflow-wrap: anywhere;
           display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
         }
         .hero-card-desc {
-          margin: 10px 0 0; font-size: 14px; line-height: 1.5;
+          margin: 0.82cqw 0 0; font-size: max(11px, 1.15cqw); line-height: 1.5;
           display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
           overflow-wrap: anywhere;
         }
         .hero-card-btn {
-          display: inline-flex; align-items: center; max-width: 100%;
-          margin-top: 18px; padding: 11px 22px; border-radius: 12px;
-          font-size: 14px; font-weight: 700; color: #fff;
+          display: inline-block; max-width: 100%; box-sizing: border-box;
+          margin-top: 1.48cqw; padding: 0.9cqw 1.81cqw; border-radius: 0.99cqw;
+          font-size: max(11px, 1.15cqw); font-weight: 700; color: #fff;
           white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-          box-sizing: border-box;
         }
         .hero-card-media {
-          position: absolute; top: 0; right: 0; height: 100%; width: 60%; max-width: 60%;
+          position: absolute; top: 0; right: 0; height: 100%; width: 60%;
           display: flex; align-items: center; justify-content: flex-end;
         }
         .hero-card-media img {
           display: block; height: 100%; width: auto; max-width: 100%;
-          object-fit: contain; object-position: right center;
-          margin-left: auto;
+          object-fit: contain; margin-left: auto;
         }
-        @keyframes heroCardIn { from { transform: translateY(6px); } to { transform: translateY(0); } }
+        .hero-layer.is-active .hero-card-content { animation: heroTextIn 0.7s cubic-bezier(0.22,1,0.36,1) 0.1s both; }
+        .hero-layer.is-active .hero-card-media { animation: heroImageIn 0.9s cubic-bezier(0.22,1,0.36,1) both; }
+        @keyframes heroTextIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        @keyframes heroImageIn { from { transform: translateX(28px); } to { transform: none; } }
         .hero-dots { display: none; align-items: center; justify-content: center; gap: 6px; padding: 12px 0 0; }
-        .hero-dot { width: 7px; height: 7px; border-radius: 999px; border: none; padding: 0; cursor: pointer; background: #cfd8d3; transition: all 0.2s ease; }
-        .hero-dot.is-active { width: 24px; background: #0F9D58; }
+        .hero-dot { position: relative; overflow: hidden; width: 7px; height: 7px; border-radius: 999px; border: none; padding: 0; cursor: pointer; background: #cfd8d3; transition: width 0.3s ease; }
+        .hero-dot.is-active { width: 32px; }
+        .hero-dot.is-active::after {
+          content: ''; position: absolute; inset: 0; background: #0F9D58;
+          transform-origin: left; animation: heroProgress ${HERO_SLIDE_MS}ms linear both;
+        }
+        @keyframes heroProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+        @media (prefers-reduced-motion: reduce) {
+          .hero-layer, .hero-layer.is-active { transition: none; }
+          .hero-layer.is-active .hero-card-content, .hero-layer.is-active .hero-card-media,
+          .hero-dot.is-active::after { animation: none; }
+        }
         @media (min-width: 768px) {
           .hero-mobile-carousel { display: none; }
           .hero-mobile-slide { display: none; }
@@ -4547,44 +4501,70 @@ export function HeroBanner({ navigate, slides: externalSlides, previewMode = nul
         </div>
         <div
           className="hero-desktop-card"
-          style={{ background: bg }}
           role="link"
           tabIndex={0}
           onClick={() => handleActivate()}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleActivate() } }}
-          onMouseEnter={() => setPaused(true)}
-          onMouseLeave={() => setPaused(false)}
           aria-label={slide.title || ctaLabel || 'Open banner'}
         >
-          <div className="hero-card-content">
-            {slide.title && (
-              <h1 className="hero-card-title" style={{ color: titleColor }}>{slide.title}</h1>
-            )}
-            {(slide.description || slide.desc) && (
-              <p className="hero-card-desc" style={{ color: descColor }}>{slide.description || slide.desc}</p>
-            )}
-            {ctaLabel && (
-              <span className="hero-card-btn" style={{ background: slide.accent }}>{ctaLabel}</span>
-            )}
-          </div>
-          <div className="hero-card-media" ref={desktopMediaRef}>
-            {desktopSrc && (
-              <img
-                ref={desktopImageRef}
-                key={slide.id + '-desktop'}
-                src={desktopSrc}
-                alt=""
-                width="1600"
-                height="700"
-                loading="eager"
-                fetchPriority="high"
-                onClick={pickMode && onPreviewImageClick ? (e) => { e.stopPropagation(); onPreviewImageClick(e) } : undefined}
-                onLoad={updateDesktopGeometry}
-                style={{ objectPosition: `right ${String(slide.imagePos || 'center center').split(' ')[1] || 'center'}`, cursor: pickMode ? 'crosshair' : undefined }}
-                onError={() => setMediaErrors(e => ({ ...e, desktop: true }))}
-              />
-            )}
-          </div>
+          {slides.map((s, i) => {
+            const active = i === idx
+            const src = mediaErrors[s.id]
+              ? (s.mobileImage || s.image)
+              : (s.desktopImage || s.mobileImage || s.image)
+            const size = imageSizes[src]
+            // The design is 1216 x 320 with a 60% wide picture area; only ratios matter.
+            const background = getBannerBackground({
+              background_mode: s.backgroundMode,
+              background_color: s.backgroundColor,
+              background_color_2: s.backgroundSecond,
+              background_direction: s.backgroundDirection,
+              background_stops: s.backgroundStops,
+            }, {
+              cardHeight: 320,
+              mediaWidth: 729.6,
+              imageWidth: size?.w,
+              imageHeight: size?.h,
+              imagePosition: s.imagePos,
+            })
+            const lightText = s.textColor === 'light'
+            const label = getCtaLabel(s)
+            return (
+              <div
+                key={s.id}
+                className={'hero-layer' + (active ? ' is-active' : '')}
+                style={{ background: background.style || '#FFFFFF' }}
+                aria-hidden={!active}
+              >
+                <div className="hero-card-content">
+                  {s.title && (
+                    <h2 className="hero-card-title" style={{ color: lightText ? '#ffffff' : '#111827' }}>{s.title}</h2>
+                  )}
+                  {(s.description || s.desc) && (
+                    <p className="hero-card-desc" style={{ color: lightText ? 'rgba(255,255,255,0.82)' : '#4b5563' }}>{s.description || s.desc}</p>
+                  )}
+                  {label && (
+                    <span className="hero-card-btn" style={{ background: s.accent }}>{label}</span>
+                  )}
+                </div>
+                <div className="hero-card-media">
+                  {src && (
+                    <img
+                      ref={(el) => { if (el?.complete) rememberSize(src, el) }}
+                      src={src}
+                      alt=""
+                      loading="eager"
+                      fetchPriority={i === 0 ? 'high' : 'auto'}
+                      onClick={pickMode && onPreviewImageClick ? (e) => { e.stopPropagation(); onPreviewImageClick(e) } : undefined}
+                      onLoad={(e) => rememberSize(src, e.currentTarget)}
+                      style={{ objectPosition: `right ${String(s.imagePos || 'center center').split(' ')[1] || 'center'}`, cursor: pickMode ? 'crosshair' : undefined }}
+                      onError={() => setMediaErrors(prev => (prev[s.id] ? prev : { ...prev, [s.id]: true }))}
+                    />
+                  )}
+                </div>
+              </div>
+            )
+          })}
         </div>
         {n > 1 && (
           <div className="hero-dots" role="tablist" aria-label="Hero slides">
@@ -4596,9 +4576,7 @@ export function HeroBanner({ navigate, slides: externalSlides, previewMode = nul
                 role="tab"
                 aria-selected={i === idx}
                 aria-label={`Slide ${i + 1} of ${n}`}
-                onClick={() => { setIdx(i); setPaused(true); setTimeout(() => setPaused(false), 3000) }}
-                onMouseEnter={() => setPaused(true)}
-                onMouseLeave={() => setPaused(false)}
+                onClick={() => setIdx(i)}
               />
             ))}
           </div>
