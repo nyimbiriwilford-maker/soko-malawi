@@ -20,7 +20,7 @@ export default function ListingPreview({ row, cover, full }) {
         </p>
         <h3>{row.title || 'Your title'}</h3>
         {(row.city || row.district) && (
-          <p className="pl-hint pl-place"><MapPin size={12} /> {[row.area, row.city, row.district].filter(Boolean).join(', ')}</p>
+          <p className="pl-hint pl-place"><MapPin size={12} /> {[...new Set([row.area || row.city, row.district?.replace(/ District$/, '')].filter(Boolean))].join(', ')}</p>
         )}
         {shown.length > 0 && (
           <dl>{shown.map((r) => <div key={r.key}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}</dl>
