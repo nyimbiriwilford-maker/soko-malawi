@@ -19,6 +19,7 @@
     "@huggingface/transformers": "^4.2.0",
     "@supabase/supabase-js": "^2.106.2",
     "framer-motion": "^12.42.2",
+    "leaflet": "^1.9.4",
     "lucide-react": "^0.400.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",

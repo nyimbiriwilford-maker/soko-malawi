@@ -133,7 +133,7 @@ export default function PostListing() {
   const detectLocation = useCallback((quiet = false) => {
     if (!navigator.geolocation) return
     setLocation((l) => ({ ...l, detecting: true }))
-    navigator.geolocation.getCurrentPosition(
+    const locate = (precise) => navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
         const { latitude: lat, longitude: lng } = coords
         setLocation((l) => ({ ...l, lat, lng, accuracy: Math.round(coords.accuracy) }))
@@ -151,12 +151,15 @@ export default function PostListing() {
         } catch { /* seller chooses district and area */ }
         setLocation((l) => ({ ...l, detecting: false }))
       },
-      () => {
+      (err) => {
+        // No GPS fix in time: try once more using Wi-Fi and mobile network
+        if (precise && err.code !== 1) return locate(false)
         setLocation((l) => ({ ...l, detecting: false }))
-        if (quiet !== true) say('Could not get your location. Choose your district instead.')
+        if (quiet !== true) say(err.code === 1 ? 'Location is blocked. Allow it in your browser settings.' : 'Could not get your location. Turn on GPS or choose your district.')
       },
-      { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 },
+      { timeout: precise ? 10000 : 20000, enableHighAccuracy: precise, maximumAge: precise ? 0 : 60000 },
     )
+    locate(true)
   }, [])
 
   useEffect(() => {

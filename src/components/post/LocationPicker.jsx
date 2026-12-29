@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LocateFixed, MapPin } from 'lucide-react'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 import { Field } from './Fields'
 import { supabase } from '../../lib/supabase'
 
@@ -9,39 +11,15 @@ const DISTRICTS = [
   'Nsanje', 'Ntcheu', 'Ntchisi', 'Phalombe', 'Rumphi', 'Salima', 'Thyolo', 'Zomba',
 ].map((d) => `${d} District`)
 
-function loadLeaflet() {
-  if (window.L) return
-  if (document.getElementById('leaflet-js')) return
-  const link = document.createElement('link')
-  link.rel = 'stylesheet'
-  link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
-  document.head.appendChild(link)
-  const script = document.createElement('script')
-  script.id = 'leaflet-js'
-  script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
-  script.async = true
-  document.body.appendChild(script)
-}
-
 function PinMap({ lat, lng, onMove }) {
   const box = useRef(null)
   const map = useRef(null)
   const marker = useRef(null)
   const moveRef = useRef(onMove)
-  const [ready, setReady] = useState(!!window.L)
 
   useEffect(() => { moveRef.current = onMove }, [onMove])
 
   useEffect(() => {
-    if (ready) return
-    loadLeaflet()
-    const t = setInterval(() => { if (window.L) { clearInterval(t); setReady(true) } }, 150)
-    return () => clearInterval(t)
-  }, [ready])
-
-  useEffect(() => {
-    if (!ready) return
-    const L = window.L
     const at = [lat || -13.9626, lng || 33.7741]
     if (!map.current) {
       map.current = L.map(box.current, { scrollWheelZoom: false }).setView(at, lat ? 15 : 11)
@@ -56,7 +34,7 @@ function PinMap({ lat, lng, onMove }) {
       marker.current.setLatLng(at)
       map.current.setView(at, map.current.getZoom())
     }
-  }, [ready, lat, lng])
+  }, [lat, lng])
 
   useEffect(() => () => { map.current?.remove(); map.current = null; marker.current = null }, [])
 
