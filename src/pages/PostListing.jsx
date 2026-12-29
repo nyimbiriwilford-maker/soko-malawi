@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { uploadToR2 } from '../lib/r2'
+import { ArrowLeft, ArrowRight, Save } from 'lucide-react'
 import SokoNav from '../components/SokoNav'
 import { FEATURED_PRICE_MWK, FEATURED_DURATION_DAYS } from '../constants/featuredPricing'
 import { getListingType, buildAttributes, fieldErrors } from '../config/listingFields'
@@ -369,7 +370,10 @@ export default function PostListing() {
   const next = () => {
     const e = stepErrors(step)
     setErrors(e)
-    if (Object.keys(e).length) return say(Object.values(e)[0])
+    if (Object.keys(e).length) {
+      setTimeout(() => document.querySelector('.pl-card .pl-invalid, .pl-card .pl-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
+      return say(Object.values(e)[0])
+    }
     goTo(step + 1)
   }
 
@@ -472,13 +476,17 @@ export default function PostListing() {
             ))}
           </div>
           <header className="pl-head">
+            {!isLive && form.category && <button type="button" className="pl-save" disabled={!!busy} onClick={saveDraft}><Save size={15} />Save draft</button>}
             <small>{isLive ? 'Edit listing' : 'New listing'} · Step {step + 1} of {STEPS.length}{step > 0 && form.subcategory ? ` · ${form.subcategory}` : ''}</small>
             <h1>{STEPS[step]}</h1>
           </header>
 
-          <section className="pl-card">
+          <section className="pl-card" key={step}>
             {step === 0 && (
-              <CategoryStep form={form} errors={errors} onCategory={chooseCategory} onSubcategory={chooseSubcategory}
+              <CategoryStep form={form} errors={errors} onCategory={chooseCategory} onSubcategory={(v) => {
+                  chooseSubcategory(v)
+                  if (!isLive && !v.startsWith('Other')) setTimeout(() => goTo(1), 250) // one tap moves on
+                }}
                 onOtherText={(t) => set('subcategory', t ? `${form.subcategory.split(':')[0]}: ${t}` : form.subcategory.split(':')[0])} />
             )}
             {step === 1 && <PhotosStep type={type} images={images} setImages={setImages} videos={videos} setVideos={setVideos} addFiles={addFiles} errors={errors} limits={LIMITS} />}
@@ -499,12 +507,11 @@ export default function PostListing() {
 
       <div className="pl-bar">
         <div>
-          {step > 0 && <button type="button" className="pl-btn" disabled={!!busy} onClick={() => goTo(step - 1)}>Back</button>}
-          {!isLive && form.category && <button type="button" className="pl-link" disabled={!!busy} onClick={saveDraft}>Save draft</button>}
-          <span className="pl-grow" />
+          {step > 0 && <button type="button" className="pl-btn" disabled={!!busy} onClick={() => goTo(step - 1)} aria-label="Back"><ArrowLeft size={18} /></button>}
           {isLive && !last && <button type="button" className="pl-btn" disabled={!!busy} onClick={publish}>Save changes</button>}
           <button type="button" className="pl-btn pl-primary" disabled={!!busy} onClick={last ? publish : next}>
             {busy || (last ? (isLive ? 'Save changes' : 'Publish') : 'Next')}
+            {!busy && !last && <ArrowRight size={18} />}
           </button>
         </div>
       </div>
