@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { e2eOptions, initE2E } from '../utils/e2e'
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim()
 const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim()
@@ -28,6 +29,7 @@ export const supabase = createClient(
   isSupabaseConfigured ? supabaseUrl : 'https://placeholder.supabase.co',
   isSupabaseConfigured ? supabaseAnonKey : 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.placeholder',
   {
+    ...e2eOptions,
     auth: {
       autoRefreshToken: true,
       persistSession: true,
@@ -38,3 +40,5 @@ export const supabase = createClient(
     },
   },
 )
+
+initE2E(supabase)
