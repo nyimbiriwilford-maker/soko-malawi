@@ -1,5 +1,10 @@
 import { useRef, useState } from 'react'
-import { ImagePlus, X, Star, Film, Plus, Check, Phone, MessageCircle, Mail } from 'lucide-react'
+import { ImagePlus, X, Star, Film, Plus, Check, Phone, MessageCircle, Mail, Car, Home, Smartphone, Sofa, Shirt, Wheat, UtensilsCrossed, Wrench, Tag } from 'lucide-react'
+
+const CATEGORY_LOOK = {
+  Vehicles: [Car, '#2563eb'], Property: [Home, '#7c3aed'], Electronics: [Smartphone, '#0891b2'], Furniture: [Sofa, '#b45309'],
+  Clothing: [Shirt, '#db2777'], Agriculture: [Wheat, '#15803d'], Food: [UtensilsCrossed, '#ea580c'], Services: [Wrench, '#475569'],
+}
 import {
   CATEGORIES, SUBCATEGORIES, CONDITIONS, visibleFields, priceLabelFor, priceUnitFor,
 } from '../../config/listingFields'
@@ -14,12 +19,18 @@ export function CategoryStep({ form, errors, onCategory, onSubcategory, onOtherT
   const isOther = form.subcategory.startsWith('Other')
   return (
     <>
-      <div className="pl-tiles">
-        {CATEGORIES.map((c) => (
-          <button type="button" key={c.key} className="pl-tile" aria-pressed={form.category === c.key} onClick={() => onCategory(c.key)}>
-            <span>{c.emoji}</span><strong>{c.key}</strong><small>{c.hint}</small>
-          </button>
-        ))}
+      <div className="pl-cats">
+        {CATEGORIES.map((c, i) => {
+          const [Icon, color] = CATEGORY_LOOK[c.key] || [Tag, '#1a7a4a']
+          return (
+            <button type="button" key={c.key} className="pl-cat" style={{ '--c': color, '--i': i }}
+              aria-pressed={form.category === c.key} onClick={() => onCategory(c.key)}>
+              <span className="pl-cat-icon"><Icon size={22} strokeWidth={1.9} aria-hidden="true" /></span>
+              <span className="pl-cat-text"><strong>{c.key}</strong><small>{c.hint}</small></span>
+              {form.category === c.key && <Check className="pl-cat-check" size={14} strokeWidth={3} aria-hidden="true" />}
+            </button>
+          )
+        })}
       </div>
       {form.category && (
         <Field label={`What kind of ${form.category.toLowerCase()}?`} group wide error={errors.subcategory}>
