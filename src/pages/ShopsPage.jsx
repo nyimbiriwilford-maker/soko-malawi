@@ -513,6 +513,24 @@ const css = `
     .sps-results-row { margin-bottom: 10px; }
     .sps-results-count { font-size: 12.5px !important; }
   }
+  /* shops-filters */
+  @media (max-width: 900px) {
+body:has(.sps-drawer.open) #bottom-nav, body:has(.sps-drawer.open) .sokobot-launcher { display: none !important; }
+.sps-root.sps-root .sps-drawer { z-index: 10000; }
+.sps-root.sps-root .sps-drawer .sps-drawer-panel { max-height: 85dvh; overflow-y: auto; padding: 8px 16px calc(14px + env(safe-area-inset-bottom, 0px)); border-radius: 22px 22px 0 0; background: #fff; box-sizing: border-box; }
+.sps-root.sps-root .sps-drawer .sps-drawer-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px; padding: 0; border: 0; }
+.sps-root.sps-root .sps-drawer .sps-drawer-head h3 { font-size: 18px; margin: 0; }
+.sps-root.sps-root .sps-drawer .sps-drawer-close { width: 34px; height: 34px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: #EEF2EF; }
+.sps-root.sps-root .sps-drawer .sps-fields { border: 1px solid #E2E8E4; border-radius: 14px; overflow: hidden; }
+.sps-root.sps-root .sps-drawer .sps-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 6px 0 14px; border-bottom: 1px solid #EDF1EE; }
+.sps-root.sps-root .sps-drawer .sps-field:last-child { border-bottom: 0; }
+.sps-root.sps-root .sps-drawer .sps-field span { flex-shrink: 0; font-size: 14px; font-weight: 600; color: #101814; }
+.sps-root.sps-root .sps-drawer .sps-field select { flex: 1; min-width: 0; height: 50px; padding: 0 8px; border: 0; background: transparent; color: #1A7A4A; font-family: inherit; font-size: 16px; font-weight: 600; text-align: right; text-align-last: right; }
+.sps-root.sps-root .sps-drawer .sps-drawer-actions { display: flex; gap: 10px; margin: 14px 0 0; padding: 0; border: 0; }
+.sps-root.sps-root .sps-drawer .sps-drawer-actions button { height: 48px; min-height: 0; border-radius: 12px; }
+.sps-root.sps-root .sps-drawer .sps-drawer-clear { flex: 1; border: 1px solid #E2E8E4; background: #fff; }
+.sps-root.sps-root .sps-drawer .sps-drawer-apply { flex: 2; border: 0; background: #1A7A4A; color: #fff; }
+  }
   /* shops-top */
   .sps-sub-phone { display: none; }
   @media (max-width: 900px) {
@@ -1406,70 +1424,41 @@ export default function ShopsPage() {
             </button>
           </div>
 
-          <div className="sps-section-title" style={{ marginTop: 0 }}>
-            <span>Category</span>
+          <div className="sps-fields">
+            <label className="sps-field">
+              <span>District</span>
+              <select value={filterDistrict} onChange={e => { handleFilterDistrict(e.target.value); setPage(1) }}>
+                {districtsWithShops.map(d => (
+                  <option key={d} value={d}>{d}{d !== 'All Districts' && districtCounts[d] ? ` (${districtCounts[d]})` : ''}</option>
+                ))}
+              </select>
+            </label>
+            <label className="sps-field">
+              <span>Category</span>
+              <select value={filterCat} onChange={e => { handleFilterCat(e.target.value); setPage(1) }}>
+                {categoriesWithShops.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
+            </label>
+            <label className="sps-field">
+              <span>Shop type</span>
+              <select value={shopType} onChange={e => handleShopType(e.target.value)}>
+                {SHOP_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+            </label>
+            <label className="sps-field">
+              <span>Sort by</span>
+              <select value={sortBy} onChange={e => { setSortBy(e.target.value); setPage(1) }}>
+                {SORT_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            </label>
           </div>
-          {categoriesWithShops.map(cat => (
-            <div
-              key={cat.id}
-              className={`sps-filter-item ${filterCat === cat.id ? 'active' : ''}`}
-              onClick={() => handleFilterCat(cat.id)}
-            >
-              <span className="fi-icon">{CAT_ICONS[cat.id]}</span>
-              <span>{cat.label}</span>
-              {filterCat === cat.id && <span className="fi-dot" />}
-            </div>
-          ))}
-
-          <div className="sps-section-title">
-            <span>District</span>
-          </div>
-          {districtsWithShops.map(d => (
-            <div
-              key={d}
-              className={`sps-filter-item ${filterDistrict === d ? 'active' : ''}`}
-              onClick={() => handleFilterDistrict(d)}
-            >
-              <span className="fi-icon"><Icon.Pin /></span>
-              <span>{d}</span>
-              {filterDistrict === d && <span className="fi-dot" />}
-            </div>
-          ))}
-
-          <div className="sps-section-title">
-            <span>Shop type</span>
-          </div>
-          {SHOP_TYPES.map(t => (
-            <div
-              key={t.id}
-              className={`sps-filter-item ${shopType === t.id ? 'active' : ''}`}
-              onClick={() => handleShopType(t.id)}
-            >
-              <span>{t.label}</span>
-              {shopType === t.id && <span className="fi-dot" />}
-            </div>
-          ))}
-
-          <div className="sps-section-title">
-            <span>Sort by</span>
-          </div>
-          {SORT_OPTIONS.map(s => (
-            <div
-              key={s.id}
-              className={`sps-filter-item ${sortBy === s.id ? 'active' : ''}`}
-              onClick={() => { setSortBy(s.id); setPage(1) }}
-            >
-              <span>{s.label}</span>
-              {sortBy === s.id && <span className="fi-dot" />}
-            </div>
-          ))}
 
           <div className="sps-drawer-actions">
-            <button type="button" className="sps-drawer-clear" onClick={() => { clearFilters(); setMobileFilterOpen(false) }}>
-              Clear all
+            <button type="button" className="sps-drawer-clear" onClick={() => { clearFilters() }}>
+              Reset
             </button>
             <button type="button" className="sps-drawer-apply" onClick={() => setMobileFilterOpen(false)}>
-              Show results
+              Show {totalCount} {totalCount === 1 ? 'shop' : 'shops'}
             </button>
           </div>
         </div>
