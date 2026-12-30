@@ -1550,7 +1550,6 @@ function LatestListingCard({ listing, delay = 0, onClick, user, navigate, saved,
   const [saveBusy, setSaveBusy] = useState(false)
 
   const isVerif = listing.seller_verified || listing.shop_is_verified
-  const isNew   = listing.created_at && (Date.now() - new Date(listing.created_at).getTime()) < 86400000
   const isFeat  = isListingFeatured(listing)
   const isFlash = isFlashActive(listing)
   const meta    = catIcon(listing.category)
@@ -1634,19 +1633,6 @@ function LatestListingCard({ listing, delay = 0, onClick, user, navigate, saved,
                 </span>
               )}
             </>
-          )}
-          {isNew && !isFeat && !isFlash && (
-            <span style={{
-              display: 'inline-flex', alignItems: 'center', width: 'fit-content',
-              height: 20, boxSizing: 'border-box',
-              background: T.blue, color: '#fff', borderRadius: 50,
-              padding: '0 8px', fontSize: 9.5, fontWeight: 800, lineHeight: 1,
-              letterSpacing: 0.3, boxShadow: '0 2px 8px rgba(26,115,232,0.3)',
-              whiteSpace: 'nowrap', gap: 4,
-            }}>
-              <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#fff', animation: 'pulse 1.8s ease-in-out infinite' }} />
-              NEW
-            </span>
           )}
         </div>
 
