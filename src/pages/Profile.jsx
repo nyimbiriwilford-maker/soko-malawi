@@ -19,6 +19,7 @@ import useProfileDashboard, {
   parseDeviceFromUserAgent,
 } from '../hooks/useProfileDashboard'
 import VerificationModal from '../components/VerificationModal'
+import PhoneAccount from '../components/profile/PhoneAccount'
 import PhoneEdit from '../components/profile/PhoneEdit'
 import PhoneBuying from '../components/profile/PhoneBuying'
 import PhoneNetwork from '../components/profile/PhoneNetwork'
@@ -2600,7 +2601,7 @@ export default function Profile() {
   const invFeaturedCount = featuredListings.length
 
   return (
-    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && (activeGroup === 'trust' || activeGroup === 'network' || activeGroup === 'buying' || (activeGroup === 'settings' && navKey === 'profile')) ? ' me-phone' : ''}`}>
+    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && (activeGroup === 'trust' || activeGroup === 'network' || activeGroup === 'buying' || activeGroup === 'settings') ? ' me-phone' : ''}`}>
       <style>{css}</style>
 
       {/* Branded top bar — full width on all devices */}
@@ -2874,6 +2875,10 @@ export default function Profile() {
         />
       )}
 
+      {meOpen && activeGroup === 'settings' && navKey === 'account' && (
+        <PhoneAccount email={user.email} since={memberSince} type={accountType} onSignOut={confirmSignOut} />
+      )}
+
       <section className="me-head" aria-label="My profile">
         <button type="button" className="me-view" onClick={() => navigate('/profile/' + user.id)}>View as buyer</button>
         <button type="button" className="me-photo" onClick={() => fileRef.current?.click()} disabled={uploadingAvatar}>
@@ -2931,7 +2936,7 @@ export default function Profile() {
           ['users', 'Followers and following', followerCount + ' followers', () => openGroup('network')],
           ['shoppingBag', 'Buying and discover', 'Messages, requests, shops', () => openGroup('buying')],
           ['user', 'Edit profile', 'Name, phone and city', () => openGroup('profile', { edit: true })],
-          ['settings', 'Account and security', 'Password and sign-in', () => openGroup('account')],
+          ['settings', 'Account', 'Email and membership', () => openGroup('account')],
           ['info', 'Safety centre', 'Help to stay safe', () => navigate('/safety')],
         ].map(([icon, title, sub, open]) => (
           <button type="button" className="me-row" key={title} onClick={open}>
