@@ -1,0 +1,77 @@
+diff --git a/src/components/post/post.css b/src/components/post/post.css
+index 98d01b5..7755616 100644
+--- a/src/components/post/post.css
++++ b/src/components/post/post.css
+@@ -167,3 +167,31 @@ textarea.pl-input{resize:vertical}
+   .pl-typing .pl-bar{display:none}
+   .pl-typing{padding-bottom:45vh} /* room to scroll the last field above the keyboard */
+ }
++
++/* Category picker */
++.pl-cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
++.pl-cat{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:14px;text-align:left;border:1px solid var(--line);border-radius:16px;background:#fff;color:var(--ink);cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s;animation:pl-rise .3s ease backwards;animation-delay:calc(var(--i)*35ms)}
++.pl-cat-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;color:var(--c);background:color-mix(in srgb,var(--c) 11%,#fff)}
++.pl-cat-text{display:flex;flex-direction:column;gap:2px;min-width:0}
++.pl-cat strong{font-size:14.5px}
++.pl-cat small{font-size:12px;color:var(--mut);line-height:1.35}
++.pl-cat[aria-pressed=true]{border-color:var(--g);background:var(--gl);box-shadow:0 0 0 1.5px var(--g)}
++.pl-cat-check{position:absolute;top:10px;right:10px;box-sizing:content-box!important;padding:3px;border-radius:50%;background:var(--g);color:#fff}
++.pl-cat:active{transform:scale(.97)}
++@media(hover:hover){.pl-cat:hover{transform:translateY(-3px);border-color:var(--c);box-shadow:0 10px 24px rgba(15,20,16,.08)}}
++@keyframes pl-rise{from{opacity:0;transform:translateY(10px)}}
++
++/* Laptop: centred column, site menu scrolls away, compact buttons */
++@media(min-width:769px){
++  .pl-nav>*{position:static!important}
++  .pl-top{top:0}
++  .pl-cats{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
++  .pl-bar>div{justify-content:flex-end}
++  .pl-bar .pl-primary{flex:0 0 220px}
++  .pl-bar .pl-btn:first-child:not(.pl-primary){margin-right:auto}
++}
++@media(min-width:1024px){
++  .pl-wrap:has(.pl-side:empty){max-width:760px;grid-template-columns:minmax(0,1fr)}
++  .pl-wrap:has(.pl-side:empty) .pl-side{display:none}
++  .pl-page:has(.pl-side:empty) .pl-bar>div{max-width:728px}
++}
+diff --git a/src/components/post/steps.jsx b/src/components/post/steps.jsx
+index 8656439..7b028eb 100644
+--- a/src/components/post/steps.jsx
++++ b/src/components/post/steps.jsx
+@@ -1,5 +1,10 @@
+ import { useRef, useState } from 'react'
+-import { ImagePlus, X, Star, Film, Plus, Check, Phone, MessageCircle, Mail } from 'lucide-react'
++import { ImagePlus, X, Star, Film, Plus, Check, Phone, MessageCircle, Mail, Car, Home, Smartphone, Sofa, Shirt, Wheat, UtensilsCrossed, Wrench, Tag } from 'lucide-react'
++
++const CATEGORY_LOOK = {
++  Vehicles: [Car, '#2563eb'], Property: [Home, '#7c3aed'], Electronics: [Smartphone, '#0891b2'], Furniture: [Sofa, '#b45309'],
++  Clothing: [Shirt, '#db2777'], Agriculture: [Wheat, '#15803d'], Food: [UtensilsCrossed, '#ea580c'], Services: [Wrench, '#475569'],
++}
+ import {
+   CATEGORIES, SUBCATEGORIES, CONDITIONS, visibleFields, priceLabelFor, priceUnitFor,
+ } from '../../config/listingFields'
+@@ -14,12 +19,18 @@ export function CategoryStep({ form, errors, onCategory, onSubcategory, onOtherT
+   const isOther = form.subcategory.startsWith('Other')
+   return (
+     <>
+-      <div className="pl-tiles">
+-        {CATEGORIES.map((c) => (
+-          <button type="button" key={c.key} className="pl-tile" aria-pressed={form.category === c.key} onClick={() => onCategory(c.key)}>
+-            <span>{c.emoji}</span><strong>{c.key}</strong><small>{c.hint}</small>
+-          </button>
+-        ))}
++      <div className="pl-cats">
++        {CATEGORIES.map((c, i) => {
++          const [Icon, color] = CATEGORY_LOOK[c.key] || [Tag, '#1a7a4a']
++          return (
++            <button type="button" key={c.key} className="pl-cat" style={{ '--c': color, '--i': i }}
++              aria-pressed={form.category === c.key} onClick={() => onCategory(c.key)}>
++              <span className="pl-cat-icon"><Icon size={22} strokeWidth={1.9} aria-hidden="true" /></span>
++              <span className="pl-cat-text"><strong>{c.key}</strong><small>{c.hint}</small></span>
++              {form.category === c.key && <Check className="pl-cat-check" size={14} strokeWidth={3} aria-hidden="true" />}
++            </button>
++          )
++        })}
+       </div>
+       {form.category && (
+         <Field label={`What kind of ${form.category.toLowerCase()}?`} group wide error={errors.subcategory}>

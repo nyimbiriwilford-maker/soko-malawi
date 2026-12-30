@@ -1,0 +1,106 @@
+diff --git a/src/components/post/LocationPicker.jsx b/src/components/post/LocationPicker.jsx
+index d0d876c..267b30a 100644
+--- a/src/components/post/LocationPicker.jsx
++++ b/src/components/post/LocationPicker.jsx
+@@ -1,5 +1,7 @@
+ import { useEffect, useRef, useState } from 'react'
+ import { LocateFixed, MapPin } from 'lucide-react'
++import L from 'leaflet'
++import 'leaflet/dist/leaflet.css'
+ import { Field } from './Fields'
+ import { supabase } from '../../lib/supabase'
+ 
+@@ -9,39 +11,15 @@ const DISTRICTS = [
+   'Nsanje', 'Ntcheu', 'Ntchisi', 'Phalombe', 'Rumphi', 'Salima', 'Thyolo', 'Zomba',
+ ].map((d) => `${d} District`)
+ 
+-function loadLeaflet() {
+-  if (window.L) return
+-  if (document.getElementById('leaflet-js')) return
+-  const link = document.createElement('link')
+-  link.rel = 'stylesheet'
+-  link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
+-  document.head.appendChild(link)
+-  const script = document.createElement('script')
+-  script.id = 'leaflet-js'
+-  script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+-  script.async = true
+-  document.body.appendChild(script)
+-}
+-
+ function PinMap({ lat, lng, onMove }) {
+   const box = useRef(null)
+   const map = useRef(null)
+   const marker = useRef(null)
+   const moveRef = useRef(onMove)
+-  const [ready, setReady] = useState(!!window.L)
+ 
+   useEffect(() => { moveRef.current = onMove }, [onMove])
+ 
+   useEffect(() => {
+-    if (ready) return
+-    loadLeaflet()
+-    const t = setInterval(() => { if (window.L) { clearInterval(t); setReady(true) } }, 150)
+-    return () => clearInterval(t)
+-  }, [ready])
+-
+-  useEffect(() => {
+-    if (!ready) return
+-    const L = window.L
+     const at = [lat || -13.9626, lng || 33.7741]
+     if (!map.current) {
+       map.current = L.map(box.current, { scrollWheelZoom: false }).setView(at, lat ? 15 : 11)
+@@ -56,7 +34,7 @@ function PinMap({ lat, lng, onMove }) {
+       marker.current.setLatLng(at)
+       map.current.setView(at, map.current.getZoom())
+     }
+-  }, [ready, lat, lng])
++  }, [lat, lng])
+ 
+   useEffect(() => () => { map.current?.remove(); map.current = null; marker.current = null }, [])
+ 
+diff --git a/src/pages/PostListing.jsx b/src/pages/PostListing.jsx
+index 8ac0928..6026d4d 100644
+--- a/src/pages/PostListing.jsx
++++ b/src/pages/PostListing.jsx
+@@ -133,7 +133,7 @@ export default function PostListing() {
+   const detectLocation = useCallback((quiet = false) => {
+     if (!navigator.geolocation) return
+     setLocation((l) => ({ ...l, detecting: true }))
+-    navigator.geolocation.getCurrentPosition(
++    const locate = (precise) => navigator.geolocation.getCurrentPosition(
+       async ({ coords }) => {
+         const { latitude: lat, longitude: lng } = coords
+         setLocation((l) => ({ ...l, lat, lng, accuracy: Math.round(coords.accuracy) }))
+@@ -151,12 +151,15 @@ export default function PostListing() {
+         } catch { /* seller chooses district and area */ }
+         setLocation((l) => ({ ...l, detecting: false }))
+       },
+-      () => {
++      (err) => {
++        // No GPS fix in time: try once more using Wi-Fi and mobile network
++        if (precise && err.code !== 1) return locate(false)
+         setLocation((l) => ({ ...l, detecting: false }))
+-        if (quiet !== true) say('Could not get your location. Choose your district instead.')
++        if (quiet !== true) say(err.code === 1 ? 'Location is blocked. Allow it in your browser settings.' : 'Could not get your location. Turn on GPS or choose your district.')
+       },
+-      { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 },
++      { timeout: precise ? 10000 : 20000, enableHighAccuracy: precise, maximumAge: precise ? 0 : 60000 },
+     )
++    locate(true)
+   }, [])
+ 
+   useEffect(() => {
+diff --git a/vercel.json b/vercel.json
+index 7a27680..a3da086 100644
+--- a/vercel.json
++++ b/vercel.json
+@@ -32,7 +32,7 @@
+         },
+         {
+           "key": "Content-Security-Policy",
+-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https: https://*.r2.dev https://lh3.googleusercontent.com; media-src 'self' blob: https://*.supabase.co https://pub-67bc811f19044f60bd6fb142f7280dcf.r2.dev https://*.r2.dev; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://api.africastalking.com https://api.brevo.com https://api.bigdatacloud.net https://*.r2.cloudflarestorage.com https://*.r2.dev https://lh3.googleusercontent.com; frame-src https://challenges.cloudflare.com https://www.google.com https://maps.google.com https://*.supabase.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
++          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https: https://*.r2.dev https://lh3.googleusercontent.com; media-src 'self' blob: https://*.supabase.co https://pub-67bc811f19044f60bd6fb142f7280dcf.r2.dev https://*.r2.dev; connect-src 'self' https://nominatim.openstreetmap.org https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://api.africastalking.com https://api.brevo.com https://api.bigdatacloud.net https://*.r2.cloudflarestorage.com https://*.r2.dev https://lh3.googleusercontent.com; frame-src https://challenges.cloudflare.com https://www.google.com https://maps.google.com https://*.supabase.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+         }
+       ]
+     },

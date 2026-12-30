@@ -1,0 +1,57 @@
+diff --git a/src/App.jsx b/src/App.jsx
+index f449233..673bc8f 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -88,7 +88,8 @@ function AppMobileBottomNav({ enabled }) {
+     p.startsWith('/onboarding') ||
+     p.startsWith('/verify-payment') ||
+     p.startsWith('/services/') ||
+-    p.startsWith('/chat/')
++    p.startsWith('/chat/') ||
++    p === '/post' || p.startsWith('/post/') // focused flow: only its own action bar
+   ) {
+     return null
+   }
+diff --git a/src/components/post/post.css b/src/components/post/post.css
+index ad52758..57e7ed6 100644
+--- a/src/components/post/post.css
++++ b/src/components/post/post.css
+@@ -138,3 +138,17 @@ textarea.pl-input{resize:vertical}
+ @keyframes pl-fill{from{transform:scaleX(0)}}
+ @keyframes pl-shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+ @media(prefers-reduced-motion:reduce){.pl-page *,.pl-page *::after{animation:none!important;transition:none!important}}
++
++/* Phones: one floating action dock, no app bottom nav */
++@media(max-width:768px){
++  .pl-page{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
++  .pl-bar{bottom:0;border:0;box-shadow:none;background:linear-gradient(to top,var(--bg) 55%,transparent);padding:18px 12px calc(12px + env(safe-area-inset-bottom,0px));pointer-events:none}
++  .pl-bar>div{pointer-events:auto;padding:8px;gap:8px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 10px 30px rgba(13,74,44,.16)}
++  .pl-bar .pl-btn{min-height:48px;border-radius:14px}
++  .pl-bar .pl-btn:not(.pl-primary){min-width:48px;border:0;background:var(--gl);color:var(--gd)}
++  .pl-wrap{padding:12px}
++  .pl-card{padding:14px;border:0;border-radius:20px;box-shadow:0 2px 14px rgba(15,20,16,.06)}
++}
++.pl-input{transition:border-color .15s,box-shadow .15s}
++.pl-input:focus{box-shadow:0 0 0 4px rgba(26,122,74,.14)}
++.pl-chip[aria-pressed=true]{box-shadow:0 4px 12px rgba(26,122,74,.22)}
+diff --git a/src/pages/PostListing.jsx b/src/pages/PostListing.jsx
+index 23fabbf..b24a5d2 100644
+--- a/src/pages/PostListing.jsx
++++ b/src/pages/PostListing.jsx
+@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
+ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+ import { supabase } from '../lib/supabase'
+ import { uploadToR2 } from '../lib/r2'
+-import { ArrowLeft, ArrowRight, Save } from 'lucide-react'
++import { ArrowLeft, ArrowRight, Save, X } from 'lucide-react'
+ import SokoNav from '../components/SokoNav'
+ import { FEATURED_PRICE_MWK, FEATURED_DURATION_DAYS } from '../constants/featuredPricing'
+ import { getListingType, buildAttributes, fieldErrors } from '../config/listingFields'
+@@ -507,6 +507,7 @@ export default function PostListing() {
+ 
+       <div className="pl-bar">
+         <div>
++          {step === 0 && <button type="button" className="pl-btn" onClick={() => navigate('/')} aria-label="Close"><X size={18} /></button>}
+           {step > 0 && <button type="button" className="pl-btn" disabled={!!busy} onClick={() => goTo(step - 1)} aria-label="Back"><ArrowLeft size={18} /></button>}
+           {isLive && !last && <button type="button" className="pl-btn" disabled={!!busy} onClick={publish}>Save changes</button>}
+           <button type="button" className="pl-btn pl-primary" disabled={!!busy} onClick={last ? publish : next}>

@@ -1,0 +1,700 @@
+diff --git a/src/components/ChatModal.jsx b/src/components/ChatModal.jsx
+new file mode 100644
+index 0000000..205ee37
+--- /dev/null
++++ b/src/components/ChatModal.jsx
+@@ -0,0 +1,37 @@
++import { useEffect, useState } from 'react'
++import { createPortal } from 'react-dom'
++import './chatModals.css'
++
++/** Bottom sheet on phones, centred dialog on laptops. Stays above the on-screen keyboard. */
++export default function ChatModal({ label, className = '', onDismiss, onKeyDown, children }) {
++  const [viewport, setViewport] = useState(null)
++
++  useEffect(() => {
++    const vv = window.visualViewport
++    if (!vv) return undefined
++    const update = () => setViewport({ top: vv.offsetTop, height: vv.height, bottom: 'auto' })
++    update()
++    vv.addEventListener('resize', update)
++    vv.addEventListener('scroll', update)
++    return () => {
++      vv.removeEventListener('resize', update)
++      vv.removeEventListener('scroll', update)
++    }
++  }, [])
++
++  return createPortal(
++    <div
++      className="cm-scrim"
++      style={viewport || undefined}
++      role="presentation"
++      onClick={e => e.stopPropagation()}
++      onMouseDown={e => { if (e.target === e.currentTarget) onDismiss?.() }}
++      onKeyDown={onKeyDown}
++    >
++      <div className={`cm-panel ${className}`} role="dialog" aria-modal="true" aria-label={label}>
++        {children}
++      </div>
++    </div>,
++    document.body
++  )
++}
+diff --git a/src/components/EditMessageDialog.jsx b/src/components/EditMessageDialog.jsx
+new file mode 100644
+index 0000000..661b00c
+--- /dev/null
++++ b/src/components/EditMessageDialog.jsx
+@@ -0,0 +1,58 @@
++import { useLayoutEffect, useRef, useState } from 'react'
++import { Check, X } from 'lucide-react'
++import ChatModal from './ChatModal'
++
++export default function EditMessageDialog({ original = '', onSave, onClose }) {
++  const [text, setText] = useState(original)
++  const areaRef = useRef(null)
++  const trimmed = text.trim()
++  const changed = trimmed !== original.trim()
++  const canSave = !!trimmed && changed
++  const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
++
++  useLayoutEffect(() => {
++    const el = areaRef.current
++    el.focus()
++    el.setSelectionRange(el.value.length, el.value.length)
++  }, [])
++
++  useLayoutEffect(() => {
++    const el = areaRef.current
++    el.style.height = 'auto'
++    el.style.height = `${el.scrollHeight + 3}px`
++  }, [text])
++
++  function handleKeyDown(e) {
++    if (e.key === 'Escape') { e.stopPropagation(); onClose(); return }
++    // Phones keep Enter for new lines; keyboards save with Enter.
++    if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing) {
++      e.preventDefault()
++      if (canSave) onSave(trimmed)
++    }
++  }
++
++  return (
++    <ChatModal label="Edit message" onKeyDown={handleKeyDown} onDismiss={() => { if (!changed) onClose() }}>
++      <div className="cm-head">
++        <h2 className="cm-title">Edit message</h2>
++        <button type="button" className="cm-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
++      </div>
++      <div className="cm-quote">{original}</div>
++      <textarea
++        ref={areaRef}
++        className="cm-edit-area"
++        value={text}
++        onChange={e => setText(e.target.value)}
++        aria-label="Message text"
++        rows={3}
++      />
++      <div className="cm-foot">
++        <span className="cm-hint">{touch ? '' : 'Enter to save, Shift+Enter for a new line'}</span>
++        <button type="button" className="cm-btn cm-btn-ghost" onClick={onClose}>Cancel</button>
++        <button type="button" className="cm-btn cm-btn-main" disabled={!canSave} onClick={() => onSave(trimmed)}>
++          <Check size={17} /> Save
++        </button>
++      </div>
++    </ChatModal>
++  )
++}
+diff --git a/src/components/ForwardSheet.jsx b/src/components/ForwardSheet.jsx
+index 1a7769f..78e6e2f 100644
+--- a/src/components/ForwardSheet.jsx
++++ b/src/components/ForwardSheet.jsx
+@@ -1,4 +1,6 @@
+ import { useEffect, useMemo, useRef, useState } from 'react'
++import { Check, Search, Send, X } from 'lucide-react'
++import ChatModal from './ChatModal'
+ import { supabase } from '../lib/supabase'
+ import { isChatHiddenByState, loadChatStates } from '../lib/chatStates'
+ import SafeAvatar from './SafeAvatar'
+@@ -27,7 +29,7 @@ function dmAccepted(myId, otherId) {
+ }
+ 
+ /**
+- * "Forward to…" bottom sheet.
++ * "Forward to" picker.
+  *
+  * Lists the signed-in user's existing conversations (person × context, same
+  * grouping as the chat list), lets them pick up to FORWARD_TARGET_LIMIT of
+@@ -222,98 +224,95 @@ export default function ForwardSheet({
+     onSent?.({ ...result, targets })
+   }
+ 
+-  return (
+-    <div className="chat-action-scrim" onClick={onClose} role="presentation">
+-      <div
+-        className="chat-action-sheet fwd-sheet"
+-        onClick={e => e.stopPropagation()}
+-        role="dialog"
+-        aria-label="Forward to"
+-      >
+-        <div className="chat-action-handle" />
++  const chosen = selected.map(key => chats.find(chat => chat.key === key)).filter(Boolean)
+ 
+-        <div className="fwd-head">
+-          <div>
+-            <div className="fwd-title">Forward to…</div>
+-            <div className="fwd-sub">{itemsLabel}</div>
+-          </div>
+-          {selected.length > 0 && (
+-            <span className="fwd-count">{selected.length}/{FORWARD_TARGET_LIMIT}</span>
+-          )}
+-        </div>
++  function handleKeyDown(e) {
++    if (e.key === 'Escape') { e.stopPropagation(); onClose?.() }
++    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); handleSend() }
++  }
++
++  return (
++    <ChatModal label="Forward to" className="cm-forward" onDismiss={onClose} onKeyDown={handleKeyDown}>
++      <div className="cm-head">
++        <h2 className="cm-title">Forward to</h2>
++        <button type="button" className="cm-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
++      </div>
++      <div className="cm-quote">{itemsLabel}</div>
+ 
++      <label className="cm-search">
++        <Search size={17} aria-hidden="true" />
+         <input
+-          className="fwd-search"
+           type="search"
+           value={query}
++          autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches}
+           onChange={e => setQuery(e.target.value)}
+-          placeholder="Search chats"
++          onKeyDown={e => {
++            // Enter picks the first match, so forwarding works without the mouse.
++            if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || !query.trim()) return
++            e.preventDefault()
++            const first = filtered.find(chat => !chat.needsAccept && !selected.includes(chat.key))
++            if (first) { toggle(first.key); setQuery('') }
++          }}
++          placeholder="Search people or items"
+           aria-label="Search chats"
+         />
++      </label>
+ 
+-        <div className="fwd-list">
+-          {loading && <div className="fwd-empty">Loading your chats…</div>}
+-          {!loading && !filtered.length && (
+-            <div className="fwd-empty">
+-              {chats.length ? 'No chats match that search.' : 'No other chats yet.'}
+-            </div>
+-          )}
+-          {!loading && filtered.map(chat => {
+-            const isSelected = selected.includes(chat.key)
+-            const atLimit = !isSelected && selected.length >= FORWARD_TARGET_LIMIT
+-            return (
+-              <button
+-                key={chat.key}
+-                type="button"
+-                className={`fwd-row${isSelected ? ' is-selected' : ''}`}
+-                onClick={() => toggle(chat.key)}
+-                disabled={atLimit || chat.needsAccept}
+-                title={chat.needsAccept ? 'Open this chat and continue it first' : undefined}
+-                aria-pressed={isSelected}
+-              >
+-                <SafeAvatar url={chat.avatarUrl} name={chat.displayName} size={38} />
+-                <span className="fwd-row-txt">
+-                  <span className="fwd-row-name">
+-                    {chat.displayName}
+-                    {chat.isVerified && <span className="fwd-verified" aria-label="Verified">✓</span>}
+-                    {chat.key === currentKey && <span className="fwd-here">This chat</span>}
+-                  </span>
+-                  <span className="fwd-row-sub">
+-                    <span
+-                      className="fwd-badge"
+-                      style={{ color: chat.sourceColor, background: chat.sourceBg }}
+-                    >
+-                      {chat.sourceLabel}
+-                    </span>
+-                    {chat.needsAccept
+-                      ? <span className="fwd-ctx">Continue this chat first</span>
+-                      : chat.contextTitle && <span className="fwd-ctx">{chat.contextTitle}</span>}
+-                  </span>
+-                </span>
+-                <span className={`fwd-check${isSelected ? ' is-on' : ''}`} aria-hidden>
+-                  {isSelected ? '✓' : ''}
+-                </span>
+-              </button>
+-            )
+-          })}
++      {chosen.length > 0 && (
++        <div className="cm-chips">
++          {chosen.map(chat => (
++            <button key={chat.key} type="button" className="cm-chip" onClick={() => toggle(chat.key)} aria-label={`Remove ${chat.displayName}`}>
++              <SafeAvatar url={chat.avatarUrl} name={chat.displayName} size={26} />
++              <span>{chat.displayName}</span>
++              <X size={13} />
++            </button>
++          ))}
+         </div>
++      )}
++
++      <div className="cm-list">
++        {loading && [0, 1, 2, 3, 4].map(n => <div key={n} className="cm-skeleton" />)}
++        {!loading && !filtered.length && (
++          <div className="cm-empty">
++            {chats.length ? 'No chats match that search.' : 'No other chats yet.'}
++          </div>
++        )}
++        {!loading && filtered.map(chat => {
++          const isSelected = selected.includes(chat.key)
++          const atLimit = !isSelected && selected.length >= FORWARD_TARGET_LIMIT
++          const detail = chat.needsAccept
++            ? 'Continue this chat first'
++            : [chat.sourceLabel, chat.contextTitle].filter(Boolean).join(': ')
++          return (
++            <button
++              key={chat.key}
++              type="button"
++              className={`cm-row${isSelected ? ' is-on' : ''}`}
++              onClick={() => toggle(chat.key)}
++              disabled={atLimit || chat.needsAccept}
++              aria-pressed={isSelected}
++            >
++              <SafeAvatar url={chat.avatarUrl} name={chat.displayName} size={44} />
++              <span className="cm-row-text">
++                <span className="cm-row-name">{chat.displayName}{chat.isVerified ? ' ✓' : ''}</span>
++                <span className="cm-row-sub">{chat.key === currentKey ? `This chat. ${detail}` : detail}</span>
++              </span>
++              <span className="cm-check" aria-hidden="true">{isSelected && <Check size={13} strokeWidth={3.5} />}</span>
++            </button>
++          )
++        })}
++      </div>
+ 
+-        {error && <div className="fwd-error" role="alert">{error}</div>}
++      {error && <div className="cm-error" role="alert">{error}</div>}
+ 
+-        <button
+-          type="button"
+-          className="dm-btn dm-btn-continue fwd-send"
+-          disabled={!selected.length || sending}
+-          onClick={handleSend}
+-        >
+-          {sending
+-            ? 'Forwarding…'
+-            : selected.length
+-              ? `Forward to ${selected.length} chat${selected.length > 1 ? 's' : ''}`
+-              : 'Select chats'}
++      <div className="cm-foot">
++        <span className="cm-hint">
++          {selected.length ? `${selected.length} of ${FORWARD_TARGET_LIMIT} selected` : 'Choose who gets it'}
++        </span>
++        <button type="button" className="cm-btn cm-btn-main" disabled={!selected.length || sending} onClick={handleSend}>
++          <Send size={16} /> {sending ? 'Forwarding…' : 'Forward'}
+         </button>
+-        <button type="button" className="chat-action-cancel" onClick={onClose}>Cancel</button>
+       </div>
+-    </div>
++    </ChatModal>
+   )
+ }
+diff --git a/src/components/chatModals.css b/src/components/chatModals.css
+new file mode 100644
+index 0000000..5eb12c0
+--- /dev/null
++++ b/src/components/chatModals.css
+@@ -0,0 +1,54 @@
++.cm-scrim { position: fixed; inset: 0; z-index: 4000; display: flex; align-items: flex-end; justify-content: center; background: rgba(9, 20, 14, .48); animation: cm-fade .18s ease both; }
++.cm-panel { --cm-bg: #fff; --cm-soft: #f2f6f3; --cm-line: #e3ebe6; --cm-text: #0f1a14; --cm-muted: #66786d; --cm-accent: #167a47;
++  display: flex; flex-direction: column; width: 100%; max-height: min(88dvh, 100%); overflow: hidden; box-sizing: border-box;
++  background: var(--cm-bg); color: var(--cm-text); border-radius: 22px 22px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.2); animation: cm-up .24s cubic-bezier(.22,1,.36,1) both; }
++.cm-panel * { box-sizing: border-box; }
++.cm-panel button { font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
++.cm-panel :focus-visible { outline: 2px solid var(--cm-accent); outline-offset: 2px; }
++.cm-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
++.cm-title { flex: 1; margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
++.cm-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; border: 0; border-radius: 50%; background: var(--cm-soft); color: var(--cm-muted); }
++.cm-quote { margin: 0 16px 12px; padding: 8px 12px; border-left: 3px solid var(--cm-accent); border-radius: 8px; background: var(--cm-soft); font-size: 13px; line-height: 1.45; color: var(--cm-muted); max-height: 66px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; flex-shrink: 0; }
++.cm-foot { display: flex; align-items: center; gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--cm-line); }
++.cm-hint { flex: 1; min-width: 0; font-size: 12px; color: var(--cm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.cm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 700; }
++.cm-btn-ghost { background: transparent; color: var(--cm-muted); }
++.cm-btn-main { background: var(--cm-accent); color: #fff; }
++.cm-panel .cm-btn:disabled { opacity: .45; cursor: default; }
++.cm-edit-area { display: block; margin: 0 16px 12px; padding: 12px 14px; min-height: 96px; max-height: 38dvh; resize: none; border: 1.5px solid var(--cm-line); border-radius: 14px; background: var(--cm-bg); color: var(--cm-text); font: inherit; font-size: 16px; line-height: 1.5; }
++.cm-panel .cm-edit-area:focus { outline: none; border-color: var(--cm-accent); box-shadow: 0 0 0 3px rgba(22,122,71,.14); }
++
++.cm-forward { height: min(88dvh, 100%); }
++.cm-search { display: flex; align-items: center; gap: 8px; margin: 0 16px 10px; padding: 0 12px; height: 44px; flex-shrink: 0; border-radius: 12px; background: var(--cm-soft); color: var(--cm-muted); }
++.cm-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--cm-text); font: inherit; font-size: 16px; }
++.cm-chips { display: flex; gap: 8px; padding: 0 16px 10px; overflow-x: auto; flex-shrink: 0; scrollbar-width: none; }
++.cm-chip { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; max-width: 170px; height: 34px; padding: 0 10px 0 4px; border: 0; border-radius: 999px; background: rgba(22,122,71,.12); color: var(--cm-text); font-size: 12.5px; font-weight: 700; }
++.cm-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.cm-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; overscroll-behavior: contain; }
++.cm-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 8px; border: 0; border-radius: 14px; background: transparent; color: var(--cm-text); text-align: left; }
++.cm-row:hover:not(:disabled) { background: var(--cm-soft); }
++.cm-row.is-on { background: rgba(22,122,71,.1); }
++.cm-panel .cm-row:disabled { opacity: .45; cursor: default; }
++.cm-row-text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
++.cm-row-name, .cm-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.cm-row-name { font-size: 14.5px; font-weight: 700; }
++.cm-row-sub { font-size: 12.5px; color: var(--cm-muted); }
++.cm-check { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex-shrink: 0; border: 2px solid #c5d2ca; border-radius: 50%; color: #fff; }
++.cm-row.is-on .cm-check { border-color: var(--cm-accent); background: var(--cm-accent); }
++.cm-empty { padding: 40px 16px; text-align: center; font-size: 13.5px; color: var(--cm-muted); }
++.cm-skeleton { height: 46px; margin: 8px; border-radius: 14px; background: var(--cm-soft); animation: cm-pulse 1.1s ease-in-out infinite alternate; }
++.cm-error { padding: 0 16px 8px; font-size: 13px; font-weight: 600; color: #c0362c; }
++
++@media (min-width: 768px) {
++  .cm-scrim { align-items: center; padding: 24px; }
++  .cm-panel { max-width: 480px; border-radius: 20px; box-shadow: 0 24px 70px rgba(0,0,0,.28); animation-name: cm-pop; }
++  .cm-forward { height: min(640px, 100%); }
++}
++@media (prefers-color-scheme: dark) {
++  .cm-panel { --cm-bg: #17211b; --cm-soft: #212e26; --cm-line: #2b3a31; --cm-text: #e8efe9; --cm-muted: #9db0a3; }
++}
++@media (prefers-reduced-motion: reduce) { .cm-scrim, .cm-panel, .cm-skeleton { animation: none; } }
++@keyframes cm-fade { from { opacity: 0; } }
++@keyframes cm-up { from { transform: translateY(40px); opacity: 0; } }
++@keyframes cm-pop { from { transform: scale(.96); opacity: 0; } }
++@keyframes cm-pulse { to { opacity: .45; } }
+diff --git a/src/pages/Chat.jsx b/src/pages/Chat.jsx
+index 743cdca..dd19881 100644
+--- a/src/pages/Chat.jsx
++++ b/src/pages/Chat.jsx
+@@ -48,12 +48,14 @@ import { recordOffer } from '../lib/makeOffer'
+ import { canOpenChat } from '../utils/chatAccess'
+ import { AUTH_PROFILE_SELECT } from '../lib/profilePrivacy'
+ import ForwardSheet from '../components/ForwardSheet'
++import EditMessageDialog from '../components/EditMessageDialog'
+ import AttachPreview from '../components/AttachPreview'
+ import MessageActions from '../components/MessageActions'
+ import ChatOptions from '../components/ChatOptions'
+ import MessageReportSheet from '../components/MessageReportSheet'
+ import {
+   stripForwardMark,
++  encodeForward,
+   canForwardMessage,
+ } from '../utils/forwardMessage'
+ // ── Image grouping ──────────────────────────────────────────────────────────
+@@ -352,7 +354,6 @@ const [selectMode, setSelectMode]       = useState(false)
+ const [selectedIds, setSelectedIds]     = useState([])
+ const [selectDeleteOpen, setSelectDeleteOpen] = useState(false)
+ const [editingMsg, setEditingMsg]       = useState(null)
+-const [editDraft, setEditDraft]         = useState('')
+ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or null
+ 
+   const isServiceChatRef   = useRef(false)
+@@ -1303,21 +1304,22 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
+     }
+   }
+ 
+-  async function saveEditedMessage() {
++  async function saveEditedMessage(text) {
+     if (!editingMsg?.id || !currentUserRef.current?.id) return
+-    const next = editDraft.trim()
++    const next = String(text || '').trim()
+     if (!next) { showToast('Message cannot be empty'); return }
+     const id = editingMsg.id
+     const orig = decodeReply(editingMsg.body || '')
+-    const bodyToSave = orig.replyToId
++    const withReply = orig.replyToId
+       ? `\x02[${String(orig.replyPreview || '').slice(0, 80)}|||${orig.replyToId}]\x03${next}`
+       : next
++    // Keep the "Forwarded" label when a forwarded message is edited
++    const bodyToSave = orig.isForwarded ? encodeForward(withReply) : withReply
+ 
+     setMessages(prev => prev.map(m => m.id === id
+       ? { ...m, body: bodyToSave, edited_at: new Date().toISOString() }
+       : m))
+     setEditingMsg(null)
+-    setEditDraft('')
+     setActionMsg(null)
+     setActionMode('main')
+ 
+@@ -1381,9 +1383,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
+       showToast('Only text messages can be edited')
+       return
+     }
+-    const decoded = decodeReply(msg.body || '')
+     setEditingMsg(msg)
+-    setEditDraft(decoded.body || '')
+     setActionMsg(null)
+     setActionMode('main')
+   }
+@@ -4219,33 +4219,13 @@ async function uploadAndSend(file, type, caption = '') {
+         />
+       )}
+ 
+-      {/* ── Edit message sheet ── */}
+       {editingMsg && (
+-        <div className="chat-action-scrim" onClick={() => setEditingMsg(null)} role="presentation">
+-          <div className="chat-action-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-label="Edit message">
+-            <div className="chat-action-handle" />
+-            <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 10, padding: '0 4px' }}>Edit message</div>
+-            <textarea
+-              className="dm-report-details"
+-              value={editDraft}
+-              onChange={e => setEditDraft(e.target.value)}
+-              rows={4}
+-              autoFocus
+-              style={{ marginBottom: 12 }}
+-            />
+-            <button
+-              type="button"
+-              className="dm-btn dm-btn-continue"
+-              style={{ width: '100%', marginBottom: 8 }}
+-              onClick={saveEditedMessage}
+-            >
+-              Save
+-            </button>
+-            <button type="button" className="chat-action-cancel" onClick={() => { setEditingMsg(null); setEditDraft('') }}>
+-              Cancel
+-            </button>
+-          </div>
+-        </div>
++        <EditMessageDialog
++          key={editingMsg.id}
++          original={decodeReply(editingMsg.body || '').body || ''}
++          onSave={saveEditedMessage}
++          onClose={() => setEditingMsg(null)}
++        />
+       )}
+ 
+       {/* ── Price offer bottom sheet ── */}
+diff --git a/src/styles/chat-thread.css b/src/styles/chat-thread.css
+index 89e6397..4e2ea55 100644
+--- a/src/styles/chat-thread.css
++++ b/src/styles/chat-thread.css
+@@ -3327,229 +3327,6 @@
+ .chat-thread .msg-row.is-theirs .msg-forwarded-label { color: #5d6f65; }
+ .chat-thread .msg-row.is-mine .msg-forwarded-label { color: rgba(255, 255, 255, 0.9); }
+ 
+-/* ── Forward picker sheet ─────────────────────────────────── */
+-.fwd-sheet {
+-  display: flex;
+-  flex-direction: column;
+-  max-height: min(78vh, 620px);
+-}
+-
+-.fwd-head {
+-  display: flex;
+-  align-items: flex-start;
+-  justify-content: space-between;
+-  gap: 10px;
+-  padding: 0 4px 10px;
+-}
+-
+-.fwd-title {
+-  font-size: 15px;
+-  font-weight: 800;
+-  color: #0f1410;
+-  letter-spacing: -0.02em;
+-}
+-
+-.fwd-sub {
+-  font-size: 12px;
+-  color: #7b8c82;
+-  margin-top: 2px;
+-  max-width: 260px;
+-  overflow: hidden;
+-  text-overflow: ellipsis;
+-  white-space: nowrap;
+-}
+-
+-.fwd-count {
+-  flex-shrink: 0;
+-  font-size: 11.5px;
+-  font-weight: 800;
+-  color: #1a7a4a;
+-  background: #e8f5ee;
+-  border-radius: 999px;
+-  padding: 4px 9px;
+-}
+-
+-.fwd-search {
+-  width: 100%;
+-  box-sizing: border-box;
+-  border: 1px solid var(--chat-line, #e2eae5);
+-  background: #fff;
+-  border-radius: 12px;
+-  padding: 10px 12px;
+-  font-size: 14px;
+-  color: #0f1410;
+-  margin-bottom: 10px;
+-  outline: none;
+-}
+-
+-.fwd-search:focus {
+-  border-color: #1a7a4a;
+-  box-shadow: 0 0 0 3px rgba(26, 122, 74, 0.12);
+-}
+-
+-.fwd-list {
+-  flex: 1 1 auto;
+-  min-height: 90px;
+-  overflow-y: auto;
+-  -webkit-overflow-scrolling: touch;
+-  background: #fff;
+-  border: 1px solid var(--chat-line, #e2eae5);
+-  border-radius: 14px;
+-  margin-bottom: 10px;
+-}
+-
+-.fwd-empty {
+-  padding: 22px 14px;
+-  text-align: center;
+-  font-size: 13px;
+-  color: #7b8c82;
+-}
+-
+-.fwd-row {
+-  width: 100%;
+-  display: flex;
+-  align-items: center;
+-  gap: 10px;
+-  padding: 9px 11px;
+-  border: none;
+-  background: none;
+-  text-align: left;
+-  cursor: pointer;
+-  border-bottom: 1px solid #f1f5f2;
+-  -webkit-tap-highlight-color: transparent;
+-}
+-
+-.fwd-row:last-child { border-bottom: none; }
+-.fwd-row:hover { background: #f7faf8; }
+-.fwd-row.is-selected { background: #eefaf3; }
+-.fwd-row:disabled { opacity: 0.45; cursor: not-allowed; }
+-
+-.fwd-row-txt {
+-  flex: 1 1 auto;
+-  min-width: 0;
+-  display: flex;
+-  flex-direction: column;
+-  gap: 3px;
+-}
+-
+-.fwd-row-name {
+-  display: flex;
+-  align-items: center;
+-  gap: 5px;
+-  font-size: 14px;
+-  font-weight: 700;
+-  color: #0f1410;
+-  overflow: hidden;
+-  text-overflow: ellipsis;
+-  white-space: nowrap;
+-}
+-
+-.fwd-verified {
+-  font-size: 10px;
+-  font-weight: 900;
+-  color: #fff;
+-  background: #1a7a4a;
+-  border-radius: 50%;
+-  width: 14px;
+-  height: 14px;
+-  display: inline-flex;
+-  align-items: center;
+-  justify-content: center;
+-  flex-shrink: 0;
+-}
+-
+-.fwd-here {
+-  font-size: 10px;
+-  font-weight: 800;
+-  text-transform: uppercase;
+-  letter-spacing: 0.04em;
+-  color: #7b8c82;
+-  background: #eef2ef;
+-  border-radius: 999px;
+-  padding: 2px 6px;
+-  flex-shrink: 0;
+-}
+-
+-.fwd-row-sub {
+-  display: flex;
+-  align-items: center;
+-  gap: 6px;
+-  min-width: 0;
+-}
+-
+-.fwd-badge {
+-  font-size: 10px;
+-  font-weight: 800;
+-  border-radius: 999px;
+-  padding: 2px 7px;
+-  flex-shrink: 0;
+-}
+-
+-.fwd-ctx {
+-  font-size: 11.5px;
+-  color: #7b8c82;
+-  overflow: hidden;
+-  text-overflow: ellipsis;
+-  white-space: nowrap;
+-}
+-
+-.fwd-check {
+-  flex-shrink: 0;
+-  width: 22px;
+-  height: 22px;
+-  border-radius: 50%;
+-  border: 2px solid #cfd9d2;
+-  display: inline-flex;
+-  align-items: center;
+-  justify-content: center;
+-  font-size: 12px;
+-  font-weight: 900;
+-  color: #fff;
+-}
+-
+-.fwd-check.is-on {
+-  background: #1a7a4a;
+-  border-color: #1a7a4a;
+-}
+-
+-.fwd-error {
+-  font-size: 12.5px;
+-  font-weight: 600;
+-  color: #b42318;
+-  padding: 0 4px 8px;
+-}
+-
+-.fwd-send { width: 100%; margin-bottom: 8px; }
+-.fwd-send:disabled { opacity: 0.5; cursor: not-allowed; }
+-
+-/* Self-contained so the sheet looks right outside .chat-thread too */
+-button.fwd-send {
+-  border: none;
+-  border-radius: 12px;
+-  padding: 12px 14px;
+-  font-size: 14px;
+-  font-weight: 750;
+-  font-family: inherit;
+-  cursor: pointer;
+-  color: #fff;
+-  background: linear-gradient(135deg, #1a7a4a, #22a05e);
+-  box-shadow: 0 3px 12px rgba(26, 122, 74, 0.3);
+-}
+-
+-button.fwd-send:not(:disabled):active { transform: scale(0.98); }
+-
+-@media (prefers-color-scheme: dark) {
+-  .fwd-title { color: #e8efe9; }
+-  .fwd-search,
+-  .fwd-list { background: #17211b; border-color: #26332b; }
+-  .fwd-search { color: #e8efe9; }
+-  .fwd-row { border-bottom-color: #222e26; }
+-  .fwd-row:hover { background: #1d2922; }
+-  .fwd-row.is-selected { background: #1c3327; }
+-  .fwd-row-name { color: #e8efe9; }
+-  .fwd-here { background: #253129; color: #9fb0a5; }
+-}
+-
+ /* Album layouts: 2 side by side, 3 as one large + two, 4 or more as 2x2 */
+ .chat-thread .chat-img-group { width: min(72vw, 280px); max-width: 100%; aspect-ratio: 1; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; }
+ .chat-thread .chat-img-group.layout-2 { aspect-ratio: 4 / 3; grid-template-rows: minmax(0, 1fr); }

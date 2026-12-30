@@ -1,0 +1,252 @@
+diff --git a/scripts/import-areas.mjs b/scripts/import-areas.mjs
+new file mode 100644
+index 0000000..4e880c8
+--- /dev/null
++++ b/scripts/import-areas.mjs
+@@ -0,0 +1,29 @@
++// Builds public/mw-areas.json from OpenStreetMap. Run: node scripts/import-areas.mjs
++import { writeFileSync } from 'node:fs'
++import { MALAWI_DISTRICTS } from '../src/constants/malawiDistricts.js'
++
++async function overpass(query) {
++  for (let attempt = 1; ; attempt++) {
++    const res = await fetch('https://overpass-api.de/api/interpreter', {
++      method: 'POST', headers: { 'User-Agent': 'SokoMW-area-import' }, body: new URLSearchParams({ data: `[out:json][timeout:120];${query}` }),
++    })
++    if (res.ok) return (await res.json()).elements
++    if (attempt === 5) throw new Error(`Overpass ${res.status}`)
++    await new Promise(r => setTimeout(r, attempt * 15000))
++  }
++}
++
++const bounds = await overpass('area["ISO3166-1"="MW"]->.mw;rel(area.mw)["boundary"="administrative"];out tags;')
++const out = {}
++for (const district of MALAWI_DISTRICTS) {
++  const ids = bounds.filter(b => new RegExp(`^${district}( District| City)?$`, 'i').test(b.tags?.['name:en'] || b.tags?.name || '')).map(b => b.id)
++  const names = new Set()
++  for (const id of ids) {
++    const places = await overpass(`rel(${id});map_to_area->.a;nwr(area.a)["place"~"^(city|town|suburb|quarter|neighbourhood|village|hamlet|locality)$"]["name"];out tags;`)
++    places.forEach(p => names.add(p.tags.name.trim()))
++  }
++  out[district] = [...names].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
++  console.log(district, out[district].length, ids.length ? '' : '(boundary not found)')
++}
++if (!Object.values(out).some(a => a.length)) throw new Error('Nothing downloaded; file not written')
++writeFileSync('public/mw-areas.json', JSON.stringify(out))
+diff --git a/sql/user_areas.sql b/sql/user_areas.sql
+new file mode 100644
+index 0000000..2dc05be
+--- /dev/null
++++ b/sql/user_areas.sql
+@@ -0,0 +1,12 @@
++-- Areas added by sellers. Run once in Supabase before deploying.
++create table if not exists public.user_areas (
++  district text not null,
++  name text not null check (char_length(name) between 2 and 60),
++  added_by uuid default auth.uid() references auth.users(id) on delete set null,
++  primary key (district, name)
++);
++alter table public.user_areas enable row level security;
++create policy "read areas" on public.user_areas for select using (true);
++create policy "add areas" on public.user_areas for insert to authenticated with check (added_by = auth.uid());
++grant select on public.user_areas to anon, authenticated;
++grant insert on public.user_areas to authenticated;
+diff --git a/src/components/post/LocationPicker.jsx b/src/components/post/LocationPicker.jsx
+index 5ab9e86..d0d876c 100644
+--- a/src/components/post/LocationPicker.jsx
++++ b/src/components/post/LocationPicker.jsx
+@@ -1,6 +1,7 @@
+ import { useEffect, useRef, useState } from 'react'
+-import { LocateFixed } from 'lucide-react'
++import { LocateFixed, MapPin } from 'lucide-react'
+ import { Field } from './Fields'
++import { supabase } from '../../lib/supabase'
+ 
+ const DISTRICTS = [
+   'Balaka', 'Blantyre', 'Chikwawa', 'Chiradzulu', 'Chitipa', 'Dedza', 'Dowa', 'Karonga', 'Kasungu', 'Likoma',
+@@ -62,30 +63,63 @@ function PinMap({ lat, lng, onMove }) {
+   return <div ref={box} className="pl-map" />
+ }
+ 
++const nameOf = (district) => district.replace(/ District$/, '')
++
+ export default function LocationPicker({ location, onChange, onDetect, error }) {
+   const set = (patch) => onChange((l) => ({ ...l, ...patch }))
++  const found = !!(location.district && location.area)
++  const [editing, setEditing] = useState(false)
++  const [areas, setAreas] = useState([])
++  const open = editing || (!found && !location.detecting)
++
++  useEffect(() => {
++    let live = true
++    const d = nameOf(location.district || '')
++    if (!d) { setAreas([]); return }
++    Promise.all([
++      fetch('/mw-areas.json').then((r) => r.json()).catch(() => ({})),
++      supabase.from('user_areas').select('name').eq('district', d),
++    ]).then(([all, added]) => {
++      if (live) setAreas([...new Set([...(all[d] || []), ...(added.data || []).map((a) => a.name)])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
++    })
++    return () => { live = false }
++  }, [location.district])
++
+   return (
+     <>
+-      <div className="pl-grid2">
+-        <Field label="District" required error={error}>
+-          <select className="pl-input" value={location.district} onChange={(e) => set({ district: e.target.value })}>
+-            <option value="">Choose district…</option>
+-            {location.district && !DISTRICTS.includes(location.district) && <option>{location.district}</option>}
+-            {DISTRICTS.map((d) => <option key={d}>{d}</option>)}
+-          </select>
+-        </Field>
+-        <Field label="City or town" required>
+-          <input className="pl-input" value={location.city} placeholder="e.g. Lilongwe" onChange={(e) => set({ city: e.target.value })} />
+-        </Field>
+-        <Field label="Area" wide>
+-          <input className="pl-input" value={location.area} placeholder="e.g. Area 25" onChange={(e) => set({ area: e.target.value })} />
+-        </Field>
++      <div className="pl-loc">
++        <MapPin size={20} aria-hidden="true" />
++        <div className="pl-loc-text" aria-live="polite">
++          <strong>{location.detecting ? 'Finding your location…' : found ? `${location.area}, ${nameOf(location.district)}` : 'Set your location'}</strong>
++          {!!location.accuracy && !location.detecting && (
++            <small>Detected within about {location.accuracy} m{location.accuracy > 500 ? '. Please check it.' : ''}</small>
++          )}
++        </div>
++        {found && <button type="button" className="pl-link" onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Change'}</button>}
+       </div>
+-      <PinMap lat={location.lat} lng={location.lng} onMove={(lat, lng) => set({ lat, lng })} />
++      {error && <span className="pl-error" role="alert">{error}</span>}
++      {open && (
++        <div className="pl-grid2">
++          <Field label="District" required>
++            <select className="pl-input" value={location.district}
++              onChange={(e) => { setEditing(true); set({ district: e.target.value, area: '', accuracy: null }) }}>
++              <option value="">Choose district…</option>
++              {DISTRICTS.map((d) => <option key={d}>{d}</option>)}
++            </select>
++          </Field>
++          <Field label="Area" required>
++            <input className="pl-input" list="pl-areas" maxLength={60} value={location.area} disabled={!location.district}
++              placeholder="Search or type a new area" onFocus={() => setEditing(true)}
++              onChange={(e) => set({ area: e.target.value, accuracy: null })} />
++            <datalist id="pl-areas">{areas.map((a) => <option key={a} value={a} />)}</datalist>
++          </Field>
++        </div>
++      )}
++      <PinMap lat={location.lat} lng={location.lng} onMove={(lat, lng) => set({ lat, lng, accuracy: null })} />
+       <div className="pl-row">
+-        <span className="pl-hint">Tap the map to move the pin.</span>
+-        <button type="button" className="pl-link" onClick={onDetect} disabled={location.detecting}>
+-          <LocateFixed size={14} /> {location.detecting ? 'Locating…' : 'Use my location'}
++        <span className="pl-hint">Area not listed? Just type it.</span>
++        <button type="button" className="pl-link" onClick={() => { setEditing(false); onDetect() }} disabled={location.detecting}>
++          <LocateFixed size={14} /> {location.detecting ? 'Locating…' : 'Detect again'}
+         </button>
+       </div>
+     </>
+diff --git a/src/components/post/post.css b/src/components/post/post.css
+index 7755616..5758180 100644
+--- a/src/components/post/post.css
++++ b/src/components/post/post.css
+@@ -195,3 +195,10 @@ textarea.pl-input{resize:vertical}
+   .pl-wrap:has(.pl-side:empty) .pl-side{display:none}
+   .pl-page:has(.pl-side:empty) .pl-bar>div{max-width:728px}
+ }
++
++/* Detected location card */
++.pl-loc{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--gl);color:var(--gd)}
++.pl-loc>svg{flex-shrink:0}
++.pl-loc-text{display:flex;flex-direction:column;flex:1;min-width:0}
++.pl-loc-text small{color:var(--mut)}
++.pl-loc .pl-link{align-self:center}
+diff --git a/src/components/post/steps.jsx b/src/components/post/steps.jsx
+index 7b028eb..93b6e14 100644
+--- a/src/components/post/steps.jsx
++++ b/src/components/post/steps.jsx
+@@ -20,7 +20,7 @@ export function CategoryStep({ form, errors, onCategory, onSubcategory, onOtherT
+   return (
+     <>
+       <div className="pl-cats">
+-        {CATEGORIES.map((c, i) => {
++        {CATEGORIES.filter((c) => c.key !== 'Services').map((c, i) => /* services are posted in the Services section */ {
+           const [Icon, color] = CATEGORY_LOOK[c.key] || [Tag, '#1a7a4a']
+           return (
+             <button type="button" key={c.key} className="pl-cat" style={{ '--c': color, '--i': i }}
+diff --git a/src/pages/PostListing.jsx b/src/pages/PostListing.jsx
+index bcc5979..5a1b781 100644
+--- a/src/pages/PostListing.jsx
++++ b/src/pages/PostListing.jsx
+@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
+ import { supabase } from '../lib/supabase'
+ import { uploadToR2 } from '../lib/r2'
+ import { ArrowLeft, ArrowRight, Save, X } from 'lucide-react'
++import { MALAWI_DISTRICTS } from '../constants/malawiDistricts'
+ import SokoNav from '../components/SokoNav'
+ import { FEATURED_PRICE_MWK, FEATURED_DURATION_DAYS } from '../constants/featuredPricing'
+ import { getListingType, buildAttributes, fieldErrors } from '../config/listingFields'
+@@ -135,25 +136,23 @@ export default function PostListing() {
+     navigator.geolocation.getCurrentPosition(
+       async ({ coords }) => {
+         const { latitude: lat, longitude: lng } = coords
+-        setLocation((l) => ({ ...l, lat, lng }))
++        setLocation((l) => ({ ...l, lat, lng, accuracy: Math.round(coords.accuracy) }))
+         try {
+-          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1&zoom=14&accept-language=en`)
++          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1&zoom=18&accept-language=en`)
+           const a = (await res.json()).address || {}
+-          const county = (a.county || a.state_district || '').replace(/\s*District$/i, '')
+-          setLocation((l) => ({
+-            ...l,
+-            city: a.city || a.town || a.city_district || a.municipality || a.village || l.city,
+-            district: county ? `${county} District` : l.district,
+-            area: a.suburb || a.neighbourhood || a.quarter || a.residential || l.area,
+-          }))
+-        } catch { /* seller types the names */ }
++          const hay = [a.county, a.state_district, a.city, a.town].filter(Boolean).join(' ').toLowerCase()
++          const district = MALAWI_DISTRICTS.find((d) => hay.includes(d.toLowerCase()))
++          const area = a.neighbourhood || a.suburb || a.quarter || a.residential || a.village || a.hamlet || a.town || ''
++          // Replace both together so an old area is never paired with a new district
++          if (district) setLocation((l) => ({ ...l, district: `${district} District`, area, city: '' }))
++        } catch { /* seller chooses district and area */ }
+         setLocation((l) => ({ ...l, detecting: false }))
+       },
+       () => {
+         setLocation((l) => ({ ...l, detecting: false }))
+         if (quiet !== true) say('Could not get your location. Choose your district instead.')
+       },
+-      { timeout: 10000, enableHighAccuracy: true },
++      { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 },
+     )
+   }, [])
+ 
+@@ -291,7 +290,7 @@ export default function PostListing() {
+       contact_methods: form.contactMethods.includes('chat') ? form.contactMethods : ['chat', ...form.contactMethods],
+       call_number: call,
+       whatsapp_number: whatsapp,
+-      city: location.city.trim() || null,
++      city: location.area.trim() || null, // older screens read city
+       district: location.district || null,
+       area: location.area.trim() || null,
+       latitude: location.lat || null,
+@@ -363,7 +362,7 @@ export default function PostListing() {
+       }
+     }
+     if (n === 4) {
+-      if (!location.district || !location.city.trim()) e.location = 'Choose a district and enter the town.'
++      if (!location.district || !location.area.trim()) e.location = 'Choose your district and area.'
+       if (!form.fullName.trim()) e.fullName = 'Add a name.'
+       if (form.contactMethods.includes('call') && !form.callNumber.trim()) e.callNumber = 'Add a number.'
+       if (form.contactMethods.includes('whatsapp') && !form.whatsappNumber.trim()) e.whatsappNumber = 'Add a number.'
+@@ -428,6 +427,10 @@ export default function PostListing() {
+   }
+ 
+   const publish = async () => {
++    // Remember areas sellers type in; a duplicate is ignored
++    if (location.district && location.area.trim().length > 1) {
++      supabase.from('user_areas').insert({ district: location.district.replace(/ District$/, ''), name: location.area.trim() }).then(() => {})
++    }
+     if (!user) return say('Sign in first.')
+     for (let n = 0; n < 5; n++) {
+       const e = stepErrors(n)

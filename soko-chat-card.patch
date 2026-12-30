@@ -1,0 +1,118 @@
+diff --git a/src/pages/Chat.jsx b/src/pages/Chat.jsx
+index fc5d564..1b7acda 100644
+--- a/src/pages/Chat.jsx
++++ b/src/pages/Chat.jsx
+@@ -1,4 +1,5 @@
+ ﻿import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
++import { ShoppingBag, Wrench, Store, Megaphone, Tag, ChevronRight } from 'lucide-react'
+ import { decryptRows } from '../utils/e2e'
+ import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
+ import {
+@@ -3465,37 +3466,34 @@ async function uploadAndSend(file, type, caption = '') {
+       )}
+ 
+       {/* ── Source caption (listing / service / shop / request / direct) ── */}
+-      {contextCaption && (
+-        <div
+-          className={`chat-context-bar${ctxHidden ? ' is-hidden' : ''}`}
+-          style={{ cursor: contextCaption.href ? 'pointer' : 'default' }}
+-          onClick={() => { if (contextCaption.href) navigate(contextCaption.href) }}
+-          role={contextCaption.href ? 'link' : undefined}
+-        >
+-          <div className="chat-context-thumb">
+-            {contextCaption.img
+-              ? <img src={contextCaption.img} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+-              : <span style={{ fontSize: 18 }}>{srcMeta.emoji}</span>}
+-          </div>
+-          <div style={{ flex: 1, minWidth: 0 }}>
+-            <div
+-              className="chat-context-tag"
+-              style={{ color: srcMeta.color, background: srcMeta.bg }}
+-            >
+-              {srcMeta.label}
++      {contextCaption && (() => {
++        const TypeIcon = { listing: ShoppingBag, service: Wrench, shop: Store, request: Megaphone }[chatSource] || Tag
++        return (
++          <div
++            className={`chat-context-bar ctx-card${ctxHidden ? ' is-hidden' : ''}`}
++            style={{ '--ctx-color': srcMeta.color, '--ctx-bg': srcMeta.bg, cursor: contextCaption.href ? 'pointer' : 'default' }}
++            onClick={() => { if (contextCaption.href) navigate(contextCaption.href) }}
++            onKeyDown={e => { if (e.key === 'Enter' && contextCaption.href) navigate(contextCaption.href) }}
++            role={contextCaption.href ? 'link' : undefined}
++            tabIndex={contextCaption.href ? 0 : undefined}
++          >
++            <div className="ctx-media">
++              <TypeIcon size={20} strokeWidth={2} aria-hidden="true" />
++              {contextCaption.img && (
++                <img key={contextCaption.img} src={contextCaption.img} alt="" onError={e => { e.currentTarget.style.display = 'none' }} />
++              )}
+             </div>
+-            <div style={S.ctxTitle}>{contextCaption.title}</div>
+-            {contextCaption.sub
+-              ? <div style={S.ctxSub}>{contextCaption.sub}</div>
+-              : null}
++            <div className="ctx-text">
++              <div className="ctx-title">{contextCaption.title}</div>
++              <div className="ctx-meta">
++                <span className="ctx-type">{srcMeta.label}</span>
++                {contextCaption.sub && <span className="ctx-sub">{contextCaption.sub}</span>}
++              </div>
++            </div>
++            {contextCaption.href && <span className="ctx-go">View<ChevronRight size={14} aria-hidden="true" /></span>}
+           </div>
+-          {contextCaption.href && (
+-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1a7a4a" strokeWidth="2.5" strokeLinecap="round">
+-              <path d="M9 18l6-6-6-6" />
+-            </svg>
+-          )}
+-        </div>
+-      )}
++        )
++      })()}
+ 
+       {CHAT_REPORT_PIN && pinnedDisplay && (
+         <button type="button" className="chat-pin-bar" onClick={scrollToPinnedMessage} aria-label="Pinned message">
+diff --git a/src/styles/chat-modern.css b/src/styles/chat-modern.css
+index 57bcb92..f10be8c 100644
+--- a/src/styles/chat-modern.css
++++ b/src/styles/chat-modern.css
+@@ -65,10 +65,7 @@
+ /* Slim one-line product strip */
+ .chat-thread .chat-context-bar { margin-top: 6px; padding: 5px 10px; gap: 8px; }
+ .chat-thread .chat-context-thumb { width: 30px; height: 30px; border-radius: 8px; }
+-.chat-thread .chat-context-bar > div:nth-child(2) { display: flex; align-items: center; gap: 8px; overflow: hidden; }
+ .chat-thread .chat-context-tag { margin: 0; flex-shrink: 0; }
+-.chat-thread .chat-context-bar > div:nth-child(2) > div:nth-child(2) { min-width: 0; }
+-.chat-thread .chat-context-bar > div:nth-child(2) > div:nth-child(3) { flex-shrink: 0; white-space: nowrap; }
+ 
+ /* Auto-delete inside the attach menu */
+ .chat-thread .attach-menu { max-height: 60vh; overflow-y: auto; }
+@@ -78,10 +75,6 @@
+ .chat-thread .chat-attach-btn { position: relative; }
+ .chat-thread .chat-attach-btn.has-timer::after { content: ''; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: #f5a623; }
+ 
+-@media (max-width: 899px) {
+-  .chat-thread .chat-context-bar > div:nth-child(2) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; row-gap: 1px; }
+-  .chat-thread .chat-context-bar > div:nth-child(2) > div:nth-child(3) { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; }
+-}
+ 
+ .chat-thread .chat-input-bar .chat-attach-btn,
+ .chat-thread .chat-input-bar .chat-offer-btn { width: 40px; height: 44px; border-radius: 12px; color: #4b5a51; }
+@@ -204,3 +197,17 @@
+   .chat-thread .chat-input-bar,
+   .chat-thread .chat-disappear-bar { padding-left: 16px !important; padding-right: 16px !important; }
+ }
++
++/* Item under discussion: compact card */
++.chat-thread .chat-context-bar.ctx-card { display: flex; align-items: center; gap: 10px; }
++.chat-thread .chat-context-bar.ctx-card:not(.is-hidden) { padding: 6px 8px 6px 6px; border-radius: 14px; }
++.chat-thread .ctx-card:focus-visible { outline: 2px solid #1a7a4a; outline-offset: 2px; }
++.chat-thread .ctx-media { position: relative; flex: 0 0 44px; height: 44px; display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: var(--ctx-bg); color: var(--ctx-color); }
++.chat-thread .ctx-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #fff; }
++.chat-thread .ctx-text { flex: 1; min-width: 0; }
++.chat-thread .ctx-title, .chat-thread .ctx-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++.chat-thread .ctx-title { font-size: 13.5px; font-weight: 650; line-height: 1.3; color: #0f1410; }
++.chat-thread .ctx-meta { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 2px; }
++.chat-thread .ctx-type { flex-shrink: 0; padding: 1px 6px; border-radius: 6px; font-size: 10px; font-weight: 700; color: var(--ctx-color); background: var(--ctx-bg); }
++.chat-thread .ctx-sub { font-size: 12px; font-weight: 650; color: #1a7a4a; }
++.chat-thread .ctx-go { display: inline-flex; align-items: center; flex-shrink: 0; gap: 1px; padding: 5px 6px 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; color: #1a7a4a; background: #eaf6ef; }

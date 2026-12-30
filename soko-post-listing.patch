@@ -1,0 +1,85 @@
+diff --git a/src/components/post/post.css b/src/components/post/post.css
+index 4ff17d0..ad52758 100644
+--- a/src/components/post/post.css
++++ b/src/components/post/post.css
+@@ -120,3 +120,21 @@ textarea.pl-input{resize:vertical}
+ .pl-modal{position:fixed;inset:0;z-index:9200;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:20px}
+ .pl-modal>div{background:#fff;border-radius:18px;padding:22px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:14px;text-align:center}
+ .pl-modal .pl-row{flex-wrap:nowrap}
++
++/* Layout and motion polish */
++.pl-head{position:relative;padding-right:120px}
++.pl-save{position:absolute;right:0;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--g);font-weight:700;font-size:12.5px;cursor:pointer}
++.pl-bar{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 20px rgba(15,20,16,.06)}
++.pl-bar .pl-primary{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px}
++.pl-btn,.pl-tile,.pl-chip,.pl-save{transition:transform .15s ease,background-color .15s,border-color .15s,box-shadow .15s}
++.pl-btn:active:not(:disabled),.pl-tile:active,.pl-chip:active,.pl-save:active{transform:scale(.96)}
++@media(hover:hover){.pl-tile:hover{border-color:var(--g);transform:translateY(-2px)}}
++.pl-card{animation:pl-in .28s ease both}
++.pl-thumbs figure{animation:pl-pop .25s ease both}
++.pl-progress button.on::after{transform-origin:left;animation:pl-fill .35s ease both}
++.pl-invalid{animation:pl-shake .3s ease}
++@keyframes pl-in{from{opacity:0;transform:translateX(14px)}}
++@keyframes pl-pop{from{opacity:0;transform:scale(.85)}}
++@keyframes pl-fill{from{transform:scaleX(0)}}
++@keyframes pl-shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
++@media(prefers-reduced-motion:reduce){.pl-page *,.pl-page *::after{animation:none!important;transition:none!important}}
+diff --git a/src/pages/PostListing.jsx b/src/pages/PostListing.jsx
+index aa45d11..23fabbf 100644
+--- a/src/pages/PostListing.jsx
++++ b/src/pages/PostListing.jsx
+@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
+ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+ import { supabase } from '../lib/supabase'
+ import { uploadToR2 } from '../lib/r2'
++import { ArrowLeft, ArrowRight, Save } from 'lucide-react'
+ import SokoNav from '../components/SokoNav'
+ import { FEATURED_PRICE_MWK, FEATURED_DURATION_DAYS } from '../constants/featuredPricing'
+ import { getListingType, buildAttributes, fieldErrors } from '../config/listingFields'
+@@ -369,7 +370,10 @@ export default function PostListing() {
+   const next = () => {
+     const e = stepErrors(step)
+     setErrors(e)
+-    if (Object.keys(e).length) return say(Object.values(e)[0])
++    if (Object.keys(e).length) {
++      setTimeout(() => document.querySelector('.pl-card .pl-invalid, .pl-card .pl-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
++      return say(Object.values(e)[0])
++    }
+     goTo(step + 1)
+   }
+ 
+@@ -472,13 +476,17 @@ export default function PostListing() {
+             ))}
+           </div>
+           <header className="pl-head">
++            {!isLive && form.category && <button type="button" className="pl-save" disabled={!!busy} onClick={saveDraft}><Save size={15} />Save draft</button>}
+             <small>{isLive ? 'Edit listing' : 'New listing'} · Step {step + 1} of {STEPS.length}{step > 0 && form.subcategory ? ` · ${form.subcategory}` : ''}</small>
+             <h1>{STEPS[step]}</h1>
+           </header>
+ 
+-          <section className="pl-card">
++          <section className="pl-card" key={step}>
+             {step === 0 && (
+-              <CategoryStep form={form} errors={errors} onCategory={chooseCategory} onSubcategory={chooseSubcategory}
++              <CategoryStep form={form} errors={errors} onCategory={chooseCategory} onSubcategory={(v) => {
++                  chooseSubcategory(v)
++                  if (!isLive && !v.startsWith('Other')) setTimeout(() => goTo(1), 250) // one tap moves on
++                }}
+                 onOtherText={(t) => set('subcategory', t ? `${form.subcategory.split(':')[0]}: ${t}` : form.subcategory.split(':')[0])} />
+             )}
+             {step === 1 && <PhotosStep type={type} images={images} setImages={setImages} videos={videos} setVideos={setVideos} addFiles={addFiles} errors={errors} limits={LIMITS} />}
+@@ -499,12 +507,11 @@ export default function PostListing() {
+ 
+       <div className="pl-bar">
+         <div>
+-          {step > 0 && <button type="button" className="pl-btn" disabled={!!busy} onClick={() => goTo(step - 1)}>Back</button>}
+-          {!isLive && form.category && <button type="button" className="pl-link" disabled={!!busy} onClick={saveDraft}>Save draft</button>}
+-          <span className="pl-grow" />
++          {step > 0 && <button type="button" className="pl-btn" disabled={!!busy} onClick={() => goTo(step - 1)} aria-label="Back"><ArrowLeft size={18} /></button>}
+           {isLive && !last && <button type="button" className="pl-btn" disabled={!!busy} onClick={publish}>Save changes</button>}
+           <button type="button" className="pl-btn pl-primary" disabled={!!busy} onClick={last ? publish : next}>
+             {busy || (last ? (isLive ? 'Save changes' : 'Publish') : 'Next')}
++            {!busy && !last && <ArrowRight size={18} />}
+           </button>
+         </div>
+       </div>

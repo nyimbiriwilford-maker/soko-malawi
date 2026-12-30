@@ -1,0 +1,49 @@
+diff --git a/src/components/PaymentStep.jsx b/src/components/PaymentStep.jsx
+index 753460f..58a7980 100644
+--- a/src/components/PaymentStep.jsx
++++ b/src/components/PaymentStep.jsx
+@@ -20,9 +20,10 @@ const css = `
+ .ps-code{display:block;font:800 26px 'Sora',sans-serif;letter-spacing:.05em;line-height:1.2}
+ .ps-copy{display:flex;gap:6px;align-items:center;flex:none;border:0;border-radius:8px;padding:8px 12px;background:#fff;color:#10365c;font-weight:800;cursor:pointer}
+ .ps-note{font-size:13px;color:#637068}
+-.ps-fields{display:grid;gap:10px}
++.ps-fields{display:grid;gap:8px}
+ .ps-fields label{display:grid;gap:4px;font-weight:700;font-size:13px}
+-.ps-fields input{width:100%;min-width:0;font-size:16px;padding:10px 12px;border:1px solid #d8e5dc;border-radius:10px;background:#f4f8f5;color:#0f1410}
++.ps-fields input{width:100%;min-width:0;height:40px;font-size:16px;font-weight:400;padding:0 10px;border:1px solid #d8e5dc;border-radius:10px;background:#f4f8f5;color:#0f1410}
++.ps-fields input::placeholder{font-size:14px;font-weight:400}
+ .ps-fields input:focus{outline:3px solid rgba(26,122,74,.3);border-color:#1a7a4a;background:#fff}
+ `
+ 
+diff --git a/src/components/VerificationWizard.jsx b/src/components/VerificationWizard.jsx
+index 05e91d7..c59a8fa 100644
+--- a/src/components/VerificationWizard.jsx
++++ b/src/components/VerificationWizard.jsx
+@@ -1940,17 +1940,6 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                 || paymentSatisfied
+               ) && (
+                 <>
+-                  <button
+-                    type="button"
+-                    className="vw-btn-secondary"
+-                    onClick={() => {
+-                      setError('Payment is required before final submission. You can upload documents now and pay before submitting.')
+-                      nextStep()
+-                    }}
+-                    disabled={busy}
+-                  >
+-                    Upload docs first
+-                  </button>
+                   <button type="button" className="vw-btn-primary" onClick={handlePay} disabled={busy || !enabled || !profileReady}>
+                     {busy
+                       ? (isGatewayPay ? 'Redirecting…' : 'Submitting…')
+@@ -2432,4 +2421,9 @@ const vwCss = `
+     .vw-overlay { padding: 0; align-items: flex-end; }
+     .vw-dialog { width: 100%; max-height: 94dvh; border-radius: 20px 20px 0 0; }
+   }
++  .vw-overlay { z-index: 10000; } /* above the floating chat button */
++  .vw-dialog .vw-footer { flex-direction: row; align-items: center; gap: 8px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); }
++  .vw-dialog .vw-footer-left { width: auto; flex: none; }
++  .vw-dialog .vw-footer-right { width: auto; flex: 1; justify-content: flex-end; margin-left: 0; }
++  .vw-dialog .vw-footer button { flex: none; min-height: 38px; padding: 8px 14px; font-size: 13.5px; border-radius: 9px; box-shadow: none; }
+ `

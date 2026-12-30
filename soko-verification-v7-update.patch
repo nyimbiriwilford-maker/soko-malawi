@@ -1,0 +1,49 @@
+diff --git a/src/components/PaymentStep.jsx b/src/components/PaymentStep.jsx
+index 58a7980..824f790 100644
+--- a/src/components/PaymentStep.jsx
++++ b/src/components/PaymentStep.jsx
+@@ -8,7 +8,7 @@ const css = `
+ .ps{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+ .ps-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .ps-due{display:flex;justify-content:space-between;align-items:baseline;gap:10px;color:#637068;font-size:14px}
+-.ps-due strong{font:800 20px 'Sora',sans-serif;color:#0f1410}
++.ps-due strong{white-space:nowrap;font:800 20px 'Sora',sans-serif;color:#0f1410}
+ .ps-option{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:12px 14px;border:1px solid #d8e5dc;border-radius:12px;background:#fff;color:#0f1410;text-align:left;cursor:pointer}
+ .ps-option:hover{border-color:#1a7a4a}
+ .ps-option>span{flex:1;min-width:0;display:grid;gap:2px}
+@@ -16,9 +16,12 @@ const css = `
+ .ps-brand{display:flex;align-items:center;gap:10px;font:700 15px 'DM Sans',sans-serif}
+ .ps-brand img{display:block;height:28px;width:auto;max-width:100%;object-fit:contain;border-radius:6px}
+ .ps-back{display:flex;align-items:center;gap:4px;justify-self:start;border:0;background:none;padding:4px 0;color:#1a7a4a;font:700 14px 'DM Sans',sans-serif;cursor:pointer}
+-.ps-ticket{border-radius:12px;background:#10365c;color:#fff;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+-.ps-code{display:block;font:800 26px 'Sora',sans-serif;letter-spacing:.05em;line-height:1.2}
++.ps-ticket>div{min-width:0;overflow-wrap:anywhere}
++.ps-ticket{container-type:inline-size;border-radius:12px;background:#10365c;color:#fff;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
++.ps-code{display:block;white-space:nowrap;font:800 clamp(19px,7vw,26px) 'Sora',sans-serif;letter-spacing:.03em;line-height:1.2}
+ .ps-copy{display:flex;gap:6px;align-items:center;flex:none;border:0;border-radius:8px;padding:8px 12px;background:#fff;color:#10365c;font-weight:800;cursor:pointer}
++.ps-copy svg{flex:none}
++@container (max-width:250px){.ps-copy{padding:9px}.ps-copy span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+ .ps-note{font-size:13px;color:#637068}
+ .ps-fields{display:grid;gap:8px}
+ .ps-fields label{display:grid;gap:4px;font-weight:700;font-size:13px}
+@@ -73,7 +76,7 @@ export default function PaymentStep({ methods, method, open, onOpen, onBack, fee
+               <div className="ps-ticket">
+                 <div><span className="ps-code">{AGENT.code}</span>{AGENT.name}</div>
+                 <button type="button" className="ps-copy" onClick={copy}>
+-                  {copied === 'Copied' ? <Check size={15} /> : <Copy size={15} />}{copied || 'Copy'}
++                  {copied === 'Copied' ? <Check size={15} /> : <Copy size={15} />}<span>{copied || 'Copy'}</span>
+                 </button>
+               </div>
+               <p className="ps-note">Pay to this code, check the name, then enter your details.</p>
+diff --git a/src/components/VerificationWizard.jsx b/src/components/VerificationWizard.jsx
+index c59a8fa..a3ba38a 100644
+--- a/src/components/VerificationWizard.jsx
++++ b/src/components/VerificationWizard.jsx
+@@ -2426,4 +2426,7 @@ const vwCss = `
+   .vw-dialog .vw-footer-left { width: auto; flex: none; }
+   .vw-dialog .vw-footer-right { width: auto; flex: 1; justify-content: flex-end; margin-left: 0; }
+   .vw-dialog .vw-footer button { flex: none; min-height: 38px; padding: 8px 14px; font-size: 13.5px; border-radius: 9px; box-shadow: none; }
++  .vw-dialog .vw-footer-right { min-width: 0; }
++  .vw-dialog .vw-footer-right button { flex: 0 1 auto; min-width: 0; }
++  .vw-dialog .vw-footer-left button { white-space: nowrap; padding-inline: 6px; }
+ `

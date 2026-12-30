@@ -1,0 +1,245 @@
+diff --git a/src/components/ChatDialog.css b/src/components/ChatDialog.css
+new file mode 100644
+index 0000000..3dd7316
+--- /dev/null
++++ b/src/components/ChatDialog.css
+@@ -0,0 +1,12 @@
++.cd-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-end; justify-content: center; background: rgba(8,20,14,.45); backdrop-filter: blur(3px); }
++.cd-box { width: 100%; max-width: 380px; max-height: 85dvh; overflow-y: auto; box-sizing: border-box; background: #fff; border-radius: 24px 24px 0 0; padding: 22px 20px calc(18px + env(safe-area-inset-bottom, 0px)); }
++.cd-box h3 { margin: 0 0 6px; font-size: 18px; color: #0f1410; }
++.cd-box p { margin: 0; font-size: 14px; line-height: 1.5; color: #5f6b63; }
++.cd-reasons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
++.cd-box button { font: 600 14px inherit; font-family: inherit; border: 1px solid #e2e9e4; background: #fff; color: #27332b; border-radius: 12px; padding: 10px 14px; cursor: pointer; }
++.cd-box button[aria-pressed="true"] { border-color: #0f9d58; background: #e6f6ed; color: #0b7a44; }
++.cd-actions { display: flex; gap: 10px; margin-top: 20px; }
++.cd-actions button { flex: 1; height: 44px; }
++.cd-box .cd-main { background: #0f9d58; border-color: #0f9d58; color: #fff; }
++.cd-box .cd-danger { background: #dc2626; border-color: #dc2626; color: #fff; }
++@media (min-width: 640px) { .cd-overlay { align-items: center; padding: 16px; } .cd-box { border-radius: 20px; } }
+diff --git a/src/components/ChatDialog.jsx b/src/components/ChatDialog.jsx
+new file mode 100644
+index 0000000..818e490
+--- /dev/null
++++ b/src/components/ChatDialog.jsx
+@@ -0,0 +1,34 @@
++import { useEffect, useState } from 'react'
++import './ChatDialog.css'
++
++const REASONS = ['Spam', 'Scam or fraud', 'Harassment', 'Fake profile']
++
++export default function ChatDialog({ dialog, onClose }) {
++  const [reason, setReason] = useState(REASONS[0])
++  useEffect(() => {
++    const onKey = e => e.key === 'Escape' && onClose()
++    window.addEventListener('keydown', onKey)
++    return () => window.removeEventListener('keydown', onKey)
++  }, [onClose])
++  const { title, text, action, danger, pickReason, run } = dialog
++  return (
++    <div className="cd-overlay" onClick={onClose}>
++      <div className="cd-box" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
++        <h3>{title}</h3>
++        {text && <p>{text}</p>}
++        {pickReason && (
++          <div className="cd-reasons">
++            {REASONS.map(r => (
++              <button type="button" key={r} aria-pressed={r === reason} onClick={() => setReason(r)}>{r}</button>
++            ))}
++          </div>
++        )}
++        <div className="cd-actions">
++          {run && <button type="button" onClick={onClose}>Cancel</button>}
++          <button type="button" autoFocus className={danger ? 'cd-danger' : 'cd-main'}
++            onClick={() => { onClose(); run?.(reason) }}>{action || 'OK'}</button>
++        </div>
++      </div>
++    </div>
++  )
++}
+diff --git a/src/pages/ChatListPanel.jsx b/src/pages/ChatListPanel.jsx
+index e9b0593..ef46efa 100644
+--- a/src/pages/ChatListPanel.jsx
++++ b/src/pages/ChatListPanel.jsx
+@@ -1,3 +1,5 @@
++import ChatDialog from '../components/ChatDialog'
++import { Flag, Ban, Trash2, MessageCircle } from 'lucide-react'
+ import { useEffect, useMemo, useRef, useState } from 'react'
+ import { useNavigate, useParams, useLocation } from 'react-router-dom'
+ import { supabase } from '../lib/supabase'
+@@ -258,6 +260,8 @@ function NewChatIcon({ size = 15, color = 'currentColor' }) {
+ }
+ 
+ export default function ChatListPanel() {
++  const [dialog, setDialog] = useState(null)
++  const notify = (title, text) => setDialog({ title, text })
+   const navigate = useNavigate()
+   // Params of the thread currently open in the right pane (if any) — used to
+   // highlight the matching row on desktop's split view.
+@@ -504,10 +508,15 @@ export default function ChatListPanel() {
+   function bulkDelete() {
+     const keys = [...selectedKeys]
+     if (!currentUser?.id || !keys.length) return
+-    if (!window.confirm(`Delete ${keys.length} chat${keys.length > 1 ? 's' : ''}?`)) return
+-    keys.forEach(key => markChatDeleted(currentUser.id, key))
+-    setDeletedKeys(loadDeletedChatKeys(currentUser.id))
+-    clearSelection()
++    setDialog({
++      title: `Delete ${keys.length} chat${keys.length > 1 ? 's' : ''}?`,
++      action: 'Delete', danger: true,
++      run: () => {
++        keys.forEach(key => markChatDeleted(currentUser.id, key))
++        setDeletedKeys(loadDeletedChatKeys(currentUser.id))
++        clearSelection()
++      },
++    })
+   }
+ 
+   async function loadChats() {
+@@ -1051,16 +1060,14 @@ export default function ChatListPanel() {
+       }
+       setRowMenuChat(null)
+     } catch (e) {
+-      alert(e?.message || 'Could not block user')
++      notify('Could not block user', e?.message)
+     } finally {
+       setRowBusy(false)
+     }
+   }
+ 
+-  async function rowReport(chat) {
++  async function rowReport(chat, reason) {
+     if (!chat?.otherId || rowBusy) return
+-    const reason = window.prompt('Why are you reporting this user?', 'spam')
+-    if (!reason || reason.trim().length < 3) return
+     setRowBusy(true)
+     try {
+       const { error } = await supabase.rpc('report_user', {
+@@ -1070,7 +1077,7 @@ export default function ChatListPanel() {
+         p_listing_id: chat.source === 'listing' ? chat.contextId : null,
+       })
+       if (error) throw error
+-      alert('Report submitted. Thank you.')
++      notify('Report sent', 'Thank you.')
+       setRowMenuChat(null)
+     } catch (e) {
+       try {
+@@ -1081,10 +1088,10 @@ export default function ChatListPanel() {
+           reason: reason.trim(),
+           details: 'Reported from chat list',
+         })
+-        alert('Report submitted. Thank you.')
++        notify('Report sent', 'Thank you.')
+         setRowMenuChat(null)
+       } catch (e2) {
+-        alert(e?.message || 'Could not submit report')
++        notify('Could not send report', e?.message)
+       }
+     } finally {
+       setRowBusy(false)
+@@ -1093,10 +1100,15 @@ export default function ChatListPanel() {
+ 
+   function rowDelete(chat) {
+     if (!chat?.key || !currentUser?.id) return
+-    if (!window.confirm(`Delete chat with ${chat.displayName}?`)) return
+-    markChatDeleted(currentUser.id, chat.key)
+-    setDeletedKeys(loadDeletedChatKeys(currentUser.id))
+     setRowMenuChat(null)
++    setDialog({
++      title: `Delete chat with ${chat.displayName}?`,
++      action: 'Delete', danger: true,
++      run: () => {
++        markChatDeleted(currentUser.id, chat.key)
++        setDeletedKeys(loadDeletedChatKeys(currentUser.id))
++      },
++    })
+   }
+ 
+   const empty = emptyStateCopy()
+@@ -1122,9 +1134,7 @@ export default function ChatListPanel() {
+           touch-action: pan-y;
+         }
+         .chat-row:hover {
+-          background: #f8fffa !important;
+-          transform: translateY(-1px);
+-          box-shadow: 0 2px 8px rgba(0,0,0,0.06);
++          background: #f3faf6 !important;
+         }
+ 
+         .soko-pillrow::-webkit-scrollbar { display: none; }
+@@ -1396,23 +1406,31 @@ export default function ChatListPanel() {
+                 }), { state: { source: rowMenuChat.source || 'direct' } })
+               }}
+             >
+-              Open chat
++              <MessageCircle size={18} /> Open chat
+             </button>
+             <button
+               type="button"
+               style={S.rowMenuItem}
+               disabled={rowBusy}
+-              onClick={() => rowReport(rowMenuChat)}
++              onClick={() => {
++                const chat = rowMenuChat
++                setRowMenuChat(null)
++                setDialog({ title: `Report ${chat.displayName}`, text: 'Why are you reporting this user?', pickReason: true, action: 'Send report', run: r => rowReport(chat, r) })
++              }}
+             >
+-              🚩 Report
++              <Flag size={18} /> Report
+             </button>
+             <button
+               type="button"
+               style={{ ...S.rowMenuItem, color: '#b91c1c' }}
+               disabled={rowBusy}
+-              onClick={() => rowBlock(rowMenuChat)}
++              onClick={() => {
++                const chat = rowMenuChat
++                setRowMenuChat(null)
++                setDialog({ title: `Block ${chat.displayName}?`, text: 'This chat will also be removed from your list.', action: 'Block', danger: true, run: () => rowBlock(chat) })
++              }}
+             >
+-              🚫 Block
++              <Ban size={18} /> Block
+             </button>
+             <button
+               type="button"
+@@ -1420,7 +1438,7 @@ export default function ChatListPanel() {
+               disabled={rowBusy}
+               onClick={() => rowDelete(rowMenuChat)}
+             >
+-              🗑 Delete chat
++              <Trash2 size={18} /> Delete chat
+             </button>
+             <button
+               type="button"
+@@ -1433,6 +1451,7 @@ export default function ChatListPanel() {
+           </div>
+         </div>
+       )}
++      {dialog && <ChatDialog dialog={dialog} onClose={() => setDialog(null)} />}
+     </div>
+   )
+ }
+@@ -1908,4 +1927,20 @@ const S = {
+     fontFamily: 'inherit',
+     marginTop: 4,
+   },
+-}
+\ No newline at end of file
++}
++// Modern look: overrides for the styles above
++const MODERN = {
++  row: { margin: '2px 8px', padding: '12px', borderBottom: 'none', borderRadius: 16 },
++  avatar: { border: 'none', boxShadow: 'none' },
++  pill: { background: '#fff', border: '1px solid #e2e9e4', padding: '7px 14px' },
++  pillActive: { background: '#0f9d58', border: '1px solid #0f9d58', boxShadow: 'none', transform: 'none' },
++  searchWrap: { border: '1px solid transparent', background: '#f1f5f3', borderRadius: 14 },
++  menuDropdown: { borderRadius: 16, padding: 8, minWidth: 200, boxShadow: '0 16px 40px rgba(15,40,25,0.16)' },
++  newChatOverlay: { background: 'rgba(8,20,14,0.45)', backdropFilter: 'blur(3px)' },
++  newChatPanel: { borderRadius: 22 },
++  rowMenuOverlay: { backdropFilter: 'blur(3px)', zIndex: 900 },
++  rowMenuSheet: { background: '#fff', borderRadius: '24px 24px 0 0' },
++  rowMenuItem: { display: 'flex', alignItems: 'center', gap: 12, padding: '13px 10px', marginBottom: 2, fontWeight: 600 },
++  rowMenuCancel: { border: 'none', background: '#f1f5f3', color: '#27332b', marginTop: 8 },
++}
++Object.entries(MODERN).forEach(([key, style]) => Object.assign(S[key], style))

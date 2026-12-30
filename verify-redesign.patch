@@ -1,0 +1,349 @@
+diff --git a/src/components/VerificationWizard.jsx b/src/components/VerificationWizard.jsx
+index a3ba38a..ac98268 100644
+--- a/src/components/VerificationWizard.jsx
++++ b/src/components/VerificationWizard.jsx
+@@ -137,6 +137,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+   const feeLabel = formatFee(settings || undefined, feeAmount)
+   const reviewHours = settings?.review_period_hours ?? 24
+   const reviewEstimate = getUserFacingReviewEstimate(settings)
++  const reviewTime = reviewHours >= 48 ? `${Math.round(reviewHours / 24)} days` : `${reviewHours} hours`
+   const validityLabel = getValidityLabel(settings)
+   const requireDocs = settings?.require_documents !== false
+   const enabled = settings?.is_enabled !== false
+@@ -1177,7 +1178,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+         <header className="vw-header">
+           <div>
+             <h2 id={titleId} className="vw-title">Seller verification</h2>
+-            <p id={descId} className="vw-sub">Reviewed in about {reviewHours} hours</p>
++            <p id={descId} className="vw-sub">Review takes about {reviewTime}</p>
+           </div>
+           <div className="vw-header-right">
+             {(saving || saveFlash) && (
+@@ -1286,35 +1287,25 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+ 
+               {step === 'welcome' && (
+                 <section className="vw-panel" aria-labelledby="vw-welcome-h">
+-                  <h3 id="vw-welcome-h" className="vw-h">Welcome to SokoMw verification</h3>
++                  <h3 id="vw-welcome-h" className="vw-h">Get your verified badge</h3>
+                   {!enabled ? (
+                     <div className="vw-alert is-warn" role="status">
+                       Verification services are temporarily unavailable.
+                     </div>
+                   ) : (
+-                    <p className="vw-lead">
+-                      Get a verified badge so buyers trust you faster. Review fees, time, and documents before you begin.
+-                    </p>
++                    <p className="vw-lead">Buyers trust verified sellers more.</p>
++                  )}
++                  <dl className="vw-facts">
++                    <div><dt>Fee</dt><dd>{feeLabel}</dd></div>
++                    <div><dt>Review</dt><dd>{reviewEstimate}</dd></div>
++                    <div><dt>Valid for</dt><dd>{validityLabel}</dd></div>
++                  </dl>
++                  {requiredDocs.length > 0 && (
++                    <p className="vw-lead">You’ll need: {requiredDocs.map(docTypeLabel).join(', ')}</p>
+                   )}
+-                  <ul className="vw-bullets">
+-                    <li>Verification fee: <strong>{feeLabel}</strong>
+-                      {selectedType ? ` (${selectedType.name})` : ''}
+-                    </li>
+-                    <li>Estimated review time: <strong>{reviewEstimate}</strong></li>
+-                    <li>Verification validity: <strong>{validityLabel}</strong></li>
+-                    <li>
+-                      Required documents:{' '}
+-                      <strong>
+-                        {requiredDocs.length
+-                          ? requiredDocs.map(docTypeLabel).join(', ')
+-                          : 'Set by your verification type'}
+-                      </strong>
+-                    </li>
+-                    <li>Payment does <strong>not</strong> instantly verify you — admin approval grants the badge</li>
+-                  </ul>
+ 
+                   <div className="vw-checklist-card" aria-label="Profile readiness">
+-                    <h4 className="vw-checklist-title">Before you start — seller profile</h4>
++                    <h4 className="vw-checklist-title">Your profile</h4>
+                     <ul className="vw-check-list">
+                       {(checklist.profileCheck?.items || []).map((item) => (
+                         <li key={item.key} className={item.ok ? 'is-ok' : 'is-miss'}>
+@@ -1325,13 +1316,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                     </ul>
+                     {!profileReady && (
+                       <p className="vw-alert is-warn" style={{ marginBottom: 0 }}>
+-                        Complete your profile before requesting verification.
+-                        {' '}Add your full name, photo, phone, and city on your Profile page, then reopen this wizard.
+-                      </p>
+-                    )}
+-                    {profileReady && (
+-                      <p className="vw-fine" style={{ marginTop: 8, color: '#0a7a44' }}>
+-                        Profile ready — you can continue.
++                        Add your name, photo, phone and city on your Profile page first.
+                       </p>
+                     )}
+                   </div>
+@@ -1342,16 +1327,12 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                     </div>
+                   )}
+ 
+-                  <div className="vw-note" style={{ marginTop: 12 }}>
+-                    Your progress autosaves as a draft so you can leave and continue later.
+-                  </div>
+                 </section>
+               )}
+ 
+               {step === 'type' && (
+                 <section className="vw-panel" aria-labelledby="vw-type-h">
+-                  <h3 id="vw-type-h" className="vw-h">Choose verification type</h3>
+-                  <p className="vw-lead">Select the option that best matches how you sell on SokoMw.</p>
++                  <h3 id="vw-type-h" className="vw-h">How do you sell?</h3>
+                   <div className="vw-type-grid" role="radiogroup" aria-label="Verification type">
+                     {types.map((t) => {
+                       const active = typeCode === t.code
+@@ -1421,14 +1402,12 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+               {step === 'documents' && (
+                 <section className="vw-panel" aria-labelledby="vw-docs-h">
+                   <h3 id="vw-docs-h" className="vw-h">
+-                    {needsMoreInfo ? 'Update your documents' : 'Document upload'}
++                    {needsMoreInfo ? 'Update your documents' : 'Upload documents'}
+                   </h3>
+                   <p className="vw-lead">
+                     {needsMoreInfo
+-                      ? 'Upload missing files or replace unclear ones. Previous files are kept in history for review.'
+-                      : requireDocs
+-                        ? `Required for ${selectedType?.name || typeCode || 'your type'}. Upload clear photos or PDFs. Files are private to your account.`
+-                        : 'Documents are optional for now — you can still upload supporting files.'}
++                      ? 'Add missing files or replace unclear ones.'
++                      : requireDocs ? 'Clear photos or PDFs. Your files are private.' : 'Optional for now.'}
+                   </p>
+ 
+                   <ul className="vw-req-list" aria-label="Required documents">
+@@ -1444,17 +1423,6 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                     })}
+                   </ul>
+ 
+-                  {requireDocs && missingDocs.length > 0 && (
+-                    <div className="vw-alert is-warn" role="status">
+-                      <strong>Missing documents</strong>
+-                      <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+-                        {missingDocs.map((t) => (
+-                          <li key={t}>{docTypeLabel(t)}</li>
+-                        ))}
+-                      </ul>
+-                    </div>
+-                  )}
+-
+                   {rejectedDocs.length > 0 && (
+                     <div className="vw-alert is-action" role="status">
+                       <strong>Documents to replace</strong>
+@@ -1481,7 +1449,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                   )}
+ 
+                   <label className="vw-notes" style={{ marginBottom: 12 }}>
+-                    <span>Document type for next upload</span>
++                    <span>Document type</span>
+                     <select
+                       className="vw-input"
+                       value={selectedDocType || missingDocs[0] || requiredDocs[0] || 'other'}
+@@ -1555,21 +1523,12 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                       ))}
+                     </ul>
+                   )}
+-                  {docs.some((d) => ['replaced', 'superseded'].includes(String(d.status || '').toLowerCase())) && (
+-                    <p className="vw-fine" style={{ marginTop: 10 }}>
+-                      Earlier versions are kept for admin audit and are not shown as active uploads.
+-                    </p>
+-                  )}
+                 </section>
+               )}
+ 
+               {step === 'review' && (
+                 <section className="vw-panel" aria-labelledby="vw-review-h">
+-                  <h3 id="vw-review-h" className="vw-h">Review your application</h3>
+-                  <p className="vw-lead">
+-                    Verification summary — fix anything incomplete before you submit. Payment alone never grants the verified badge.
+-                  </p>
+-
++                  <h3 id="vw-review-h" className="vw-h">Review</h3>
+                   <ul className="vw-summary-check" aria-label="Verification summary">
+                     {checklist.sections.map((sec) => (
+                       <li key={sec.id} className={sec.ok ? 'is-ok' : 'is-miss'}>
+@@ -1613,7 +1572,6 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                         {missingDocs.length ? ` · missing ${missingDocs.length}` : ' · complete'}
+                       </dd>
+                     </div>
+-                    <div><dt>Request status</dt><dd>{statusLabel(request?.status || 'draft')}</dd></div>
+                   </dl>
+ 
+                   {checklist.blockers.length > 0 && (
+@@ -1633,15 +1591,15 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                       checked={agreed}
+                       onChange={(e) => setAgreed(e.target.checked)}
+                     />
+-                    <span>I confirm the information and documents I provided are accurate and mine.</span>
++                    <span>These details and documents are accurate and mine.</span>
+                   </label>
+                   <label className="vw-notes">
+-                    <span>Notes for reviewers (optional)</span>
++                    <span>Note to reviewers (optional)</span>
+                     <textarea
+                       value={notes}
+                       onChange={(e) => setNotes(e.target.value)}
+                       rows={3}
+-                      placeholder="Anything the review team should know…"
++                      placeholder=""
+                       maxLength={500}
+                     />
+                   </label>
+@@ -1654,37 +1612,19 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                     {isResubmitFlow ? 'Resubmit verification' : 'Submit for review'}
+                   </h3>
+                   <p className="vw-lead">
+-                    {isResubmitFlow
+-                      ? 'You updated the requested information. Resubmit to send your application back for admin review.'
+-                      : 'Ready to send your application? After submit, our team reviews it — payment does not auto-verify you.'}
++                    {isResubmitFlow ? 'Send your changes back for review.' : 'Your badge appears once an admin approves.'}
+                   </p>
+-                  <div className="vw-submit-card">
+-                    <ul className="vw-check-list" style={{ marginBottom: 12 }}>
+-                      {checklist.sections.map((sec) => (
+-                        <li key={sec.id} className={sec.ok ? 'is-ok' : 'is-miss'}>
+-                          <span aria-hidden="true">{sec.ok ? '✓' : '○'}</span>
+-                          {sec.label}: {sec.detail}
+-                        </li>
+-                      ))}
+-                    </ul>
+-                    {checklist.ok ? (
+-                      <p>
+-                        {isResubmitFlow
+-                          ? <>All set. Resubmitting moves status to <strong>Under review</strong>.</>
+-                          : <>All required items are complete. Submitting will send your application for admin review.</>}
+-                      </p>
+-                    ) : (
+-                      <p className="vw-alert is-warn" style={{ margin: 0 }}>
+-                        {checklist.primaryMessage || 'Complete all checklist items before submitting.'}
+-                      </p>
+-                    )}
+-                  </div>
++                  {!checklist.ok && (
++                    <p className="vw-alert is-warn">
++                      {checklist.primaryMessage || 'Complete all items before submitting.'}
++                    </p>
++                  )}
+                 </section>
+               )}
+ 
+               {step === 'status' && (
+                 <section className="vw-panel" aria-labelledby="vw-status-h">
+-                  <h3 id="vw-status-h" className="vw-h">Status tracking</h3>
++                  <h3 id="vw-status-h" className="vw-h">Your application</h3>
+                   {!request ? (
+                     <p className="vw-lead">No verification request found yet.</p>
+                   ) : (
+@@ -1706,9 +1646,9 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                           {needsMoreInfo
+                             ? 'Your verification needs more information. Update the missing items and resubmit.'
+                             : displayStatus === VERIFICATION_STATUSES.DRAFT
+-                              ? 'Your application is still a draft. Complete payment and documents, then submit.'
++                              ? 'Finish payment and documents, then submit.'
+                               : displayStatus === VERIFICATION_STATUSES.APPROVED
+-                                ? 'Your profile badge is active. You do not need to submit again.'
++                                ? 'Your badge is active.'
+                                 : displayStatus === VERIFICATION_STATUSES.REJECTED
+                                   ? (request.rejection_reason || 'Your request was not approved. You may start a new application later.')
+                                   : displayStatus === VERIFICATION_STATUSES.ADDITIONAL_INFO_REQUIRED
+@@ -1718,12 +1658,12 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                                       || displayStatus === VERIFICATION_STATUSES.PAYMENT_CONFIRMED
+                                       || displayStatus === VERIFICATION_STATUSES.SUBMITTED
+                                       || displayStatus === 'pending'
+-                                      ? `Payment confirmed. Your application is under review. Typical window: ~${reviewHours} hours.`
++                                      ? `Under review. This takes about ${reviewTime}.`
+                                       : displayStatus === VERIFICATION_STATUSES.PAYMENT_PENDING
+                                         ? (paymentCheck.awaiting
+-                                          ? 'Payment proof submitted — waiting for admin confirmation. You do not need to pay again.'
+-                                          : 'Payment is pending. Complete payment to continue.')
+-                                        : `Typical review window: ~${reviewHours} hours after payment.`}
++                                          ? 'We’re confirming your payment. No need to pay again.'
++                                          : 'Complete payment to continue.')
++                                        : `Review takes about ${reviewTime} after payment.`}
+                         </span>
+                       </div>
+ 
+@@ -1840,7 +1780,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                         </p>
+                       )}
+ 
+-                      <h4 className="vw-h" style={{ fontSize: '0.95rem', marginTop: 16 }}>Activity history</h4>
++                      <h4 className="vw-h" style={{ fontSize: '0.95rem', marginTop: 16 }}>Activity</h4>
+                       <ol className="vw-timeline" aria-label="Verification activity history">
+                         {(timelineEvents.length > 0
+                           ? timelineEvents.map((ev) => ({
+@@ -1878,25 +1818,21 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
+                               },
+                               { k: 'done', label: request.status === VERIFICATION_STATUSES.REJECTED ? 'Rejected' : 'Approved', at: request.reviewed_at, on: [VERIFICATION_STATUSES.APPROVED, VERIFICATION_STATUSES.REJECTED].includes(request.status) },
+                             ]
+-                        ).map((ev) => (
++                        ).filter((ev, i, all) => i === 0 || ev.label !== all[i - 1].label).map((ev) => (
+                           <li key={ev.k} className={ev.on ? 'is-on' : ''}>
+                             <span className="vw-tl-dot" aria-hidden="true" />
+                             <div>
+                               <strong>{ev.label}</strong>
+                               <em>
+-                                {ev.at ? new Date(ev.at).toLocaleString() : '—'}
+-                                {ev.actor ? ` · ${ev.actor}` : ''}
++                                {ev.at ? new Date(ev.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—'}
+                               </em>
+-                              {ev.note && ev.note !== 'created' && ev.note !== 'resubmitted' && (
++                              {ev.note && ev.note !== ev.label && ev.note !== 'created' && ev.note !== 'resubmitted' && (
+                                 <span className="vw-fine" style={{ display: 'block', marginTop: 2 }}>{ev.note}</span>
+                               )}
+                             </div>
+                           </li>
+                         ))}
+                       </ol>
+-                      {request.payment_ref && (
+-                        <p className="vw-fine">Payment ref: <code>{request.payment_ref}</code></p>
+-                      )}
+                     </>
+                   )}
+                 </section>
+@@ -2429,4 +2365,40 @@ const vwCss = `
+   .vw-dialog .vw-footer-right { min-width: 0; }
+   .vw-dialog .vw-footer-right button { flex: 0 1 auto; min-width: 0; }
+   .vw-dialog .vw-footer-left button { white-space: nowrap; padding-inline: 6px; }
++
++  /* Modern refresh */
++  .vw-dialog { border-radius: 24px; }
++  .vw-header { padding: 20px 24px 14px; border-bottom: 0; }
++  .vw-title { font-size: 1.2rem; letter-spacing: -0.01em; }
++  .vw-close { width: 36px; height: 36px; border-radius: 50%; border: 0; background: #f1f4f2; }
++  .vw-progress { display: none; }
++  .vw-stepper { padding: 0 24px; border-bottom: 1px solid #edf0ee; background: none; }
++  .vw-steps { display: flex; gap: 6px; }
++  .vw-steps > li { flex: 1; min-width: 0; }
++  .vw-step-btn { width: 100%; min-width: 0; padding: 0 0 10px; background: none; }
++  .vw-step-dot { display: none; }
++  .vw-step-btn::before { content: ""; display: block; width: 100%; height: 4px; margin-bottom: 6px; border-radius: 4px; background: #e6ebe8; }
++  .vw-step.is-done .vw-step-btn::before, .vw-step.is-current .vw-step-btn::before { background: #0F9D58; }
++  .vw-step .vw-step-label { display: block; font-size: 0.68rem; }
++  .vw-panel .vw-h { font-size: 1.25rem; margin-bottom: 6px; }
++  .vw-facts { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 16px; border: 1px solid #e6ebe8; border-radius: 16px; }
++  .vw-facts > div { padding: 12px; }
++  .vw-facts > div + div { border-left: 1px solid #e6ebe8; }
++  .vw-facts dt { font-size: 0.72rem; color: #637068; }
++  .vw-facts dd { margin: 4px 0 0; font-size: 0.9rem; font-weight: 700; }
++  .vw-checklist-card, .vw-submit-card { border: 0; border-radius: 16px; background: #f6f8f7; }
++  .vw-type-card { border-radius: 16px; padding: 16px; }
++  .vw-type-card.is-active { border-color: #0F9D58; box-shadow: 0 0 0 1px #0F9D58; background: #f2faf5; }
++  .vw-upload-zone { border: 1.5px dashed #b9cfc2; border-radius: 16px; background: #fafcfb; padding: 24px; text-align: center; }
++  .vw-doc-item, .vw-summary-check li { border-radius: 14px; }
++  .vw-status-hero { border-radius: 18px; padding: 18px 20px; }
++  .vw-timeline li { position: relative; opacity: 1; padding-bottom: 16px; }
++  .vw-timeline li:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 18px; bottom: -2px; width: 2px; background: #e1ebe5; }
++  .vw-footer { padding: 14px 24px calc(14px + env(safe-area-inset-bottom, 0px)); }
++  .vw-btn-primary, .vw-btn-secondary, .vw-btn-ghost { min-height: 46px; border-radius: 14px; }
++  @media (max-width: 480px) {
++    .vw-header, .vw-stepper, .vw-footer { padding-left: 16px; padding-right: 16px; }
++    .vw-step .vw-step-label { display: none; }
++    .vw-footer-right > button { flex: 1; }
++  }
+ `
