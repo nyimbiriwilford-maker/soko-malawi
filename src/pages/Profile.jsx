@@ -845,19 +845,30 @@ export default function Profile() {
   const [uploadingCover, setUploadingCover] = useState(false)
   const [editMode, setEditMode] = useState(false)
   const [form, setForm] = useState({ full_name: '', city: '', phone: '' })
-  const [activeGroup, setActiveGroup] = useState('overview')
+  const [activeGroup, setActiveGroup] = useState(() => (window.matchMedia('(min-width: 768px)').matches ? 'selling' : 'overview'))
   // me-menu: on phones, show the menu first and open one section at a time
-  const [meOpen, setMeOpen] = useState(false)
+  const [meOpen, setMeOpen] = useState(() => window.matchMedia('(min-width: 768px)').matches)
   const navigationType = useNavigationType()
   useEffect(() => {
-    if (navigationType === 'PUSH') setMeOpen(false)
+    const wide = window.matchMedia('(min-width: 768px)')
+    const onWide = () => {
+      if (!wide.matches) return setMeOpen(false)
+      setActiveGroup(g => (g === 'overview' ? 'selling' : g))
+      setNavKey(k => (k === 'overview' ? 'selling' : k))
+      setMeOpen(true)
+    }
+    wide.addEventListener('change', onWide)
+    return () => wide.removeEventListener('change', onWide)
+  }, [])
+  useEffect(() => {
+    if (navigationType === 'PUSH') setMeOpen(window.matchMedia('(min-width: 768px)').matches)
   }, [location.key, navigationType])
   useEffect(() => {
-    const onBack = () => setMeOpen(false)
+    const onBack = () => setMeOpen(window.matchMedia('(min-width: 768px)').matches)
     window.addEventListener('popstate', onBack)
     return () => window.removeEventListener('popstate', onBack)
   }, [])
-  const [navKey, setNavKey] = useState('overview') // UI highlight key (sold/profile/account etc.)
+  const [navKey, setNavKey] = useState(() => (window.matchMedia('(min-width: 768px)').matches ? 'selling' : 'overview')) // UI highlight key (sold/profile/account etc.)
   const [sellingTab, setSellingTab] = useState('active') // 'active' | 'sold' — UI only within Selling
   const [invSearch, setInvSearch] = useState('')
   const [invCategory, setInvCategory] = useState('all')
@@ -2612,6 +2623,7 @@ export default function Profile() {
   return (
     <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && (activeGroup === 'trust' || activeGroup === 'network' || activeGroup === 'buying' || activeGroup === 'saved' || activeGroup === 'settings') ? ' me-phone' : ''}`}>
       <style>{css}</style>
+      <style>{`@media (min-width: 768px) { .mp-page .me-row[data-title="${{ selling: 'My posts', saved: 'Saved', trust: 'Trust and reputation', network: 'Followers and following', buying: 'Buying and discover', settings: 'Settings and privacy' }[activeGroup]}"] { background: #EAF4EE; box-shadow: inset 3px 0 #0B6B3E; } }`}</style>
 
       {/* Branded top bar — full width on all devices */}
       <header className={`mp-topbar${mobileSearchOpen ? ' is-search-open' : ''}${mobileSectionMenuOpen ? ' is-menu-open' : ''}`}>
@@ -2916,7 +2928,7 @@ export default function Profile() {
           ['package', 'My posts', 'Listings, requests, services, shop', () => openGroup('selling')],
           ['heart', 'Saved', 'Listings, requests, shops, services', () => openGroup('saved')],
         ].map(([icon, title, sub, open]) => (
-          <button type="button" className="me-row" key={title} onClick={open}>
+          <button type="button" className="me-row" data-title={title} key={title} onClick={open}>
             <MpIcon name={icon} size={22} />
             <span>
               <strong>{title}</strong>
@@ -2952,7 +2964,7 @@ export default function Profile() {
           ['shoppingBag', 'Buying and discover', 'Messages, requests, shops', () => openGroup('buying')],
           ['settings', 'Settings and privacy', 'Privacy, notifications, account', () => openGroup('account')],
         ].map(([icon, title, sub, open]) => (
-          <button type="button" className="me-row" key={title} onClick={open}>
+          <button type="button" className="me-row" data-title={title} key={title} onClick={open}>
             <MpIcon name={icon} size={22} />
             <span>
               <strong>{title}</strong>
@@ -16434,7 +16446,31 @@ const css = `
     .mp-action-grid { grid-template-columns: 1fr 1fr 1fr; }
   }
 
-  .me-head, .me-list { display: none; }
+  /* me-desk */
+  @media (min-width: 768px) {
+    .mp-page { display: grid; grid-template-columns: 320px minmax(0, 760px); grid-template-rows: auto 1fr; justify-content: center; align-content: start; column-gap: 20px; padding: 20px 16px; }
+    .mp-page > .mp-topbar, .mp-page > .mp-hero-premium, .mp-page > .mp-shell, .mp-page > .me-back { display: none !important; }
+    .mp-page > .me-head { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 20px; border-radius: 16px 16px 0 0; background: #fff; }
+    .mp-page > .me-list { grid-column: 1; grid-row: 2; align-self: start; display: block; padding-bottom: 8px; border-radius: 0 0 16px 16px; background: #fff; }
+    .mp-page > .pp, .mp-page > .pl, .mp-page > .ps, .mp-page > .pt, .mp-page > .pn, .mp-page > .pb, .mp-page > .pe, .mp-page > .pa { grid-column: 2; grid-row: 1 / span 2; align-self: start; display: block !important; min-width: 0; padding: 20px 24px; border-radius: 16px; background: #fff; }
+    .mp-page > .pp { padding: 20px 8px; }
+    .mp-page .pp .pl { display: block !important; padding: 0 16px; }
+    .mp-page .pa-full { inset: 0 0 0 auto; width: 420px; box-shadow: -8px 0 24px rgba(0,0,0,.15); }
+    .mp-page .me-view { align-self: flex-end; padding: 0; border: 0; background: none; color: #0B6B3E; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .mp-page .me-photo { display: flex; flex-direction: column; align-items: center; gap: 8px; border: 0; background: none; color: #0B6B3E; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .mp-page .me-circle { display: grid; place-items: center; width: 96px; height: 96px; overflow: hidden; border-radius: 50%; background: #DCEFE4; font-size: 32px; font-weight: 800; }
+    .mp-page .me-circle img { width: 100%; height: 100%; object-fit: cover; }
+    .mp-page .me-head h2 { margin: 0; font-size: 18px; color: #13201A; text-align: center; overflow-wrap: anywhere; }
+    .mp-page .me-head p { margin: 0; font-size: 13px; color: #54625A; }
+    .mp-page .me-sell { width: 100%; min-height: 44px; margin-top: 8px; border: 0; border-radius: 99px; background: #0B6B3E; color: #fff; font-family: inherit; font-weight: 700; cursor: pointer; }
+    .mp-page .me-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 8px 20px; border: 0; background: none; color: #0B6B3E; font-family: inherit; text-align: left; cursor: pointer; }
+    .mp-page .me-row:hover { background: #F5F8F6; }
+    .mp-page .me-row span { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+    .mp-page .me-row strong { font-size: 14px; font-weight: 600; color: #13201A; }
+    .mp-page .me-row em { font-size: 12px; font-style: normal; color: #54625A; }
+    .mp-page .me-row.is-alert, .mp-page .me-row.is-alert em { color: #9A5B00; }
+    .mp-page .me-row b { font-size: 20px; font-weight: 400; color: #9AA69F; }
+  }
   .me-back { display: none; }
   @media (max-width: 767px) {
     .mp-page:not(.me-open) .mp-topbar, .mp-page:not(.me-open) .mp-shell { display: none !important; }
