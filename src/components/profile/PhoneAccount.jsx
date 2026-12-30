@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { validateStrongPassword } from '../../utils/validation'
 import { supabase } from '../../lib/supabase'
 import { registerPushNotifications } from '../../lib/pushNotifications'
 import ChatSettingsPanel from '../ChatSettingsPanel'
@@ -19,10 +18,6 @@ const css = `
 .pa strong { display: block; font-size: 15px; font-weight: 600; color: #13201A; overflow-wrap: anywhere; }
 .pa em { font-style: normal; font-size: 13px; color: #54625A; }
 .pa .pa-out { width: 100%; min-height: 48px; margin-top: 24px; border: 1px solid #F0C9C5; border-radius: 99px; background: #fff; color: #B42318; font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
-.pa-pass input, .pa-pass button { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin-top: 10px; border-radius: 12px; font-family: inherit; font-size: 16px; }
-.pa-pass input { padding: 0 14px; border: 1px solid #D5DDD8; background: #fff; color: #13201A; }
-.pa-pass button { border: 0; background: #0B6B3E; color: #fff; font-weight: 700; cursor: pointer; }
-.pa p { font-size: 14px; color: #13201A; }
 .pa .pa-switch { display: flex; align-items: center; gap: 12px; }
 .pa-switch span { flex: 1; }
 .pa-switch i { position: relative; flex: none; width: 46px; height: 28px; border-radius: 99px; background: #C9D2CD; }
@@ -37,26 +32,6 @@ const allowed = () => typeof Notification !== 'undefined' && Notification.permis
 export default function PhoneAccount({ userId, email, since, type, onSafety, onSignOut }) {
   const [screen, setScreen] = useState('')
   const [notice, setNotice] = useState(allowed() ? 'Allowed on this device' : 'Tap to turn on')
-
-  const [editing, setEditing] = useState(false)
-  const [password, setPassword] = useState('')
-  const [again, setAgain] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState('')
-
-  async function changePassword() {
-    const weak = validateStrongPassword(password)
-    if (weak) return setMessage(weak)
-    if (password !== again) return setMessage('The two passwords do not match.')
-    setSaving(true)
-    const { error } = await supabase.auth.updateUser({ password })
-    setSaving(false)
-    if (error) return setMessage(error.message)
-    setPassword('')
-    setAgain('')
-    setEditing(false)
-    setMessage('Password changed.')
-  }
 
   const [online, setOnline] = useState(null) // hidden-online
   const [onlineError, setOnlineError] = useState('')
@@ -127,15 +102,6 @@ export default function PhoneAccount({ userId, email, since, type, onSafety, onS
         <strong>{email}</strong>
         <em>{type}{since ? ' · Member since ' + since : ''}</em>
       </div>
-      {row('Change password', 'Choose a new sign-in password', () => { setEditing(v => !v); setMessage('') })}
-      {editing && (
-        <div className="pa-pass">
-          <input type="password" placeholder="New password" aria-label="New password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
-          <input type="password" placeholder="Type it again" aria-label="Type the new password again" autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} />
-          <button type="button" onClick={changePassword} disabled={saving}>{saving ? 'Saving…' : 'Save password'}</button>
-        </div>
-      )}
-      <p role="status">{message}</p>
       <button type="button" className="pa-out" onClick={onSignOut}>Log out</button>
       {screen && (
         <div className="pa-full">
