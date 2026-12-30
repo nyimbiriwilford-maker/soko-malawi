@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { ShieldCheck, TrendingUp, Lock, CalendarDays, Info } from 'lucide-react'
+import { ShieldCheck, TrendingUp, Lock, CalendarDays, Info, Share2, MoreHorizontal, Pencil, Camera, Package } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import VerificationModal from '../components/VerificationModal'
 import SokoNav from '../components/SokoNav'
@@ -1367,13 +1367,30 @@ const css = `
     .sp-root .sp-owner-btn:not(.primary) .owner-btn-label { display: none; }
   }
 
+  /* shop-cards: line icons and one card style on phones */
+  .sp-link-btn, .sp-owner-btn, .sp-cover-overlay-btn, .sp-logo-overlay-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .sp-img-ph { color: #9AA69F; }
+  @media (max-width: 900px) {
+    .sp-root .sp-cam-label { display: none; }
+    .sp-root .sp-logo-overlay-btn::before, .sp-root .sp-cover-overlay-btn::before { content: none; }
+    .sp-root .sp-logo-overlay-btn, .sp-root .sp-cover-overlay-btn { color: #13201A; gap: 0; }
+    .sp-root .sp-listing-card { border-radius: 14px; box-shadow: none; height: 100%; }
+    .sp-root .sp-listing-body { padding: 10px; gap: 4px; }
+    .sp-root .sp-listing-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; font-size: 13px; font-weight: 600; }
+    .sp-root .sp-listing-price { font-size: 15px; font-weight: 800; }
+    .sp-root .sp-listing-body .sp-listing-meta { display: flex; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; font-size: 11.5px; }
+    .sp-root .sp-similar-followers,
+    .sp-root .sp-similar-rating + span,
+    .sp-root .sp-similar-bottom > span[style] { display: none !important; }
+    .sp-root .sp-similar-bottom { justify-content: flex-start; }
+  }
 `
 
 const Icon = {
   Search: () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>,
   Grid: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>,
   List: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3" y2="6"/><line x1="3" y1="12" x2="3" y2="12"/><line x1="3" y1="18" x2="3" y2="18"/></svg>,
-  Heart: (filled = false) => <svg width="15" height="15" viewBox="0 0 24 24" fill={filled ? '#ea4335' : 'none'} stroke={filled ? '#ea4335' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z"/></svg>,
+  Heart: ({ filled = false } = {}) => <svg width="15" height="15" viewBox="0 0 24 24" fill={filled ? '#ea4335' : 'none'} stroke={filled ? '#ea4335' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z"/></svg>,
   Pin: () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 6-9 13-9 13s-9-7-9-13a9 9 0 1 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg>,
   Star: () => <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26"/></svg>,
   Users: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
@@ -2538,9 +2555,9 @@ if (!shop) {
         </div>
         <div className="sp-breadcrumb-actions" style={{ position: 'relative' }}>
           <button type="button" className="sp-link-btn" onClick={handleShareShop} aria-label="Share shop">
-            ↗ <span className="sp-share-label">Share</span>
+            <Share2 size={18} /> <span className="sp-share-label">Share</span>
           </button>
-          <button type="button" className="sp-link-btn" onClick={() => setMoreMenuOpen(o => !o)} aria-label="More options">⋯</button>
+          <button type="button" className="sp-link-btn" onClick={() => setMoreMenuOpen(o => !o)} aria-label="More options"><MoreHorizontal size={20} /></button>
           {moreMenuOpen && (
             <>
               <div style={{ position: 'fixed', inset: 0, zIndex: 149 }} onClick={() => setMoreMenuOpen(false)} />
@@ -2618,7 +2635,7 @@ if (!shop) {
           {isOwner && (
             <div className="sp-cover-overlay" onClick={() => coverInputRef.current?.click()}>
               <button type="button" className="sp-cover-overlay-btn">
-                📷 {shop.cover_url ? 'Change Cover' : 'Add Cover'}
+                <Camera size={16} /><span className="sp-cam-label"> {shop.cover_url ? 'Change Cover' : 'Add Cover'}</span>
               </button>
               <input ref={coverInputRef} type="file" accept="image/*" hidden onChange={handleCoverChange} />
             </div>
@@ -2630,7 +2647,6 @@ if (!shop) {
       <div className="sp-shophead">
         <div className="sp-shophead-inner">
           <div className="sp-logo-frame">
-            {shop.is_verified && <div className="sp-verified-pill">Verified Shop</div>}
             {shop.logo_url ? (
               <img className="sp-logo-img" src={shop.logo_url} alt={shop.name} />
             ) : (
@@ -2640,7 +2656,7 @@ if (!shop) {
             )}
             {isOwner && (
               <div className="sp-logo-overlay" onClick={() => logoInputRef.current?.click()}>
-                <button className="sp-logo-overlay-btn">📷 Change</button>
+                <button className="sp-logo-overlay-btn" aria-label="Change logo"><Camera size={14} /><span className="sp-cam-label"> Change</span></button>
                 <input ref={logoInputRef} type="file" accept="image/*" hidden onChange={handleLogoChange} />
               </div>
             )}
@@ -2682,10 +2698,10 @@ if (!shop) {
                   <Icon.Plus /> <span className="owner-btn-label">Add Product</span>
                 </button>
                 <button type="button" className="sp-owner-btn" onClick={openEditDrawer}>
-                  Edit<span className="owner-btn-label"> Shop</span>
+                  <Pencil size={15} /> Edit<span className="owner-btn-label"> Shop</span>
                 </button>
                 <button type="button" className="sp-owner-btn" onClick={handleShareShop}>
-                  Share<span className="owner-btn-label"> Shop</span>
+                  <Share2 size={15} /> Share<span className="owner-btn-label"> Shop</span>
                 </button>
               </div>
             ) : (
@@ -3005,7 +3021,7 @@ if (!shop) {
                               {cover ? (
                                 <img src={cover} alt="" loading="lazy" />
                               ) : (
-                                <div className="sp-img-ph">📦</div>
+                                <div className="sp-img-ph"><Package size={28} strokeWidth={1.5} /></div>
                               )}
                               {promo && (
                                 <div className="sp-badge-stack">
@@ -3073,7 +3089,7 @@ if (!shop) {
                               {cover ? (
                                 <img src={cover} alt={item.title} loading="lazy" />
                               ) : (
-                                <div className="sp-img-ph">📦</div>
+                                <div className="sp-img-ph"><Package size={28} strokeWidth={1.5} /></div>
                               )}
                               <div className="sp-badge-stack">
                                 {promo && (
