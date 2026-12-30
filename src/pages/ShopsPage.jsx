@@ -513,6 +513,40 @@ const css = `
     .sps-results-row { margin-bottom: 10px; }
     .sps-results-count { font-size: 12.5px !important; }
   }
+  /* shops-top */
+  .sps-sub-phone { display: none; }
+  @media (max-width: 900px) {
+.sps-root.sps-root.sps-root .sps-sub-wide, .sps-root.sps-root.sps-root .sps-results-row { display: none; }
+.sps-root.sps-root.sps-root .sps-sub-phone { display: inline; }
+.sps-root.sps-root.sps-root .sps-title-row { margin-bottom: 12px; }
+.sps-root.sps-root.sps-root .sps-title-row h1 { font-size: 24px; letter-spacing: -.4px; line-height: 1.15; }
+.sps-root.sps-root.sps-root .sps-title-row p { display: block; margin: 2px 0 0; font-size: 12.5px; color: #68756E; }
+.sps-root.sps-root.sps-root .sps-open-shop-btn { height: 34px; padding: 0 12px; font-size: 12.5px; }
+.sps-root.sps-root.sps-root .sps-filter-bar { position: relative; padding: 0; margin: 0 0 10px; }
+.sps-root.sps-root.sps-root .sps-filter-search-wrap input { height: 46px; padding: 0 56px 0 40px; border: 1px solid #E2E8E4; border-radius: 999px; background: #fff; box-shadow: 0 2px 10px rgba(16,24,20,.05); font-size: 16px; }
+.sps-root.sps-root.sps-root .sps-filter-search-icon { left: 14px; right: auto; }
+.sps-root.sps-root.sps-root .sps-mobile-filter-btn { position: absolute; right: 5px; top: 5px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #EAF5EF; color: #1A7A4A; box-shadow: none; }
+.sps-root.sps-root.sps-root .sps-chips { margin: 0 0 12px; padding: 0; }
+.sps-root.sps-root.sps-root .sps-chips-scroll { gap: 6px; padding: 0; }
+.sps-root.sps-root.sps-root .sps-chip { height: 32px; padding: 0 12px; gap: 5px; border: 1px solid #E2E8E4; border-radius: 999px; background: #fff; color: #46534C; font-size: 12.5px; box-shadow: none; }
+.sps-root.sps-root.sps-root .sps-chip.active { background: #EAF5EF; border-color: #1A7A4A; color: #0D4A2C; }
+  }
+  /* shop-row */
+  .sr { background: #fff; border: 1px solid #E5EAE7; border-radius: 16px; padding: 12px; cursor: pointer; min-width: 0; }
+  .sr-top { display: flex; align-items: center; gap: 10px; }
+  .sr-logo { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 14px; overflow: hidden; background: #E6F4EC; color: #0D4A2C; display: flex; align-items: center; justify-content: center; font-weight: 800; }
+  .sr-logo img, .sr-item img { width: 100%; height: 100%; object-fit: cover; }
+  .sr-info { flex: 1; min-width: 0; }
+  .sr-name { display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 800; color: #101814; }
+  .sr-name span, .sr-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sr-name svg { flex-shrink: 0; width: 15px; height: 15px; }
+  .sr-sub { font-size: 12px; color: #68756E; margin-top: 2px; }
+  .sr-sub b { color: #8A5A00; }
+  .sr-btn { flex-shrink: 0; height: 32px; padding: 0 12px; border-radius: 999px; border: 0; background: #1A7A4A; color: #fff; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .sr-btn.on { background: #EDF1EE; color: #101814; }
+  .sr-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+  .sr-item { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #EEF2EF; }
+  .sr-item span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 5px; background: linear-gradient(transparent, rgba(0,0,0,.72)); color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* shops-phone */
   @media (max-width: 900px) {
 .sps-root.sps-root .sps-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
@@ -562,6 +596,58 @@ const Icon = {
   Filter: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 3H2l8 9.5V19l4 2v-8.5L22 3z"/></svg>,
   X: () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>,
   Check: () => <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#16a34a" d="M12 0a4 4 0 0 1 3.2 1.6 4 4 0 0 1 3.6 1 4 4 0 0 1 1 3.6A4 4 0 0 1 21.4 9.4a4 4 0 0 1 0 5.2A4 4 0 0 1 19.8 17.8a4 4 0 0 1-1 3.6 4 4 0 0 1-3.6 1A4 4 0 0 1 12 24a4 4 0 0 1-3.2-1.6 4 4 0 0 1-3.6-1 4 4 0 0 1-1-3.6A4 4 0 0 1 2.6 14.6a4 4 0 0 1 0-5.2A4 4 0 0 1 4.2 6.2a4 4 0 0 1 1-3.6 4 4 0 0 1 3.6-1A4 4 0 0 1 12 0Z"/><path d="m7.5 12.5 3 3 6-7" stroke="#fff" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+}
+
+// Phone shop card: identity, one action, and a preview of what the shop sells
+function ShopRow({ shop, isOwner, following, onFollow, onOpen }) {
+  const [items, setItems] = useState(null)
+  useEffect(() => {
+    let alive = true
+    const match = shop.owner_id ? `shop_id.eq.${shop.id},seller_id.eq.${shop.owner_id}` : `shop_id.eq.${shop.id}`
+    supabase.from('listings')
+      .select('id, title, price, price_type, images, flash_sale_price, flash_sale_expires_at')
+      .or(match).in('status', ['published', 'active'])
+      .order('created_at', { ascending: false }).limit(3)
+      .then(({ data }) => { if (alive) setItems(data || []) })
+    return () => { alive = false }
+  }, [shop.id, shop.owner_id])
+
+  const price = i => {
+    if (i.price_type === 'free' || i.price === 0) return 'Free'
+    const flash = Number(i.flash_sale_price) > 0 && (!i.flash_sale_expires_at || new Date(i.flash_sale_expires_at) > new Date())
+    const v = flash ? i.flash_sale_price : i.price
+    return v == null ? '' : `MK ${Number(v).toLocaleString()}`
+  }
+  const followers = shop.follower_count || 0
+
+  return (
+    <article className="sr" onClick={onOpen}>
+      <div className="sr-top">
+        <div className="sr-logo">{shop.logo_url ? <img src={shop.logo_url} alt="" /> : initials(shop.name)}</div>
+        <div className="sr-info">
+          <div className="sr-name"><span>{shop.name}</span>{shop.is_verified && <Icon.Check />}</div>
+          <div className="sr-sub">{shop.category || 'General'} · {shop.district || shop.city || 'Malawi'}</div>
+          <div className="sr-sub">
+            {shop.rating > 0 && <><b>★ {shop.rating}</b> · </>}
+            {followers} {followers === 1 ? 'follower' : 'followers'}
+          </div>
+        </div>
+        <button type="button" className={`sr-btn${following ? ' on' : ''}`} onClick={isOwner ? undefined : onFollow}>
+          {isOwner ? 'Manage' : following ? 'Following' : 'Follow'}
+        </button>
+      </div>
+      {(items === null || items.length > 0) && (
+        <div className="sr-items">
+          {(items || [0, 1, 2]).map(i => (
+            <div key={i.id ?? i} className="sr-item">
+              {i.images?.[0] && <img src={i.images[0]} alt={i.title} loading="lazy" />}
+              {i.id && <span>{price(i)}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </article>
+  )
 }
 
 function initials(name) {
@@ -849,7 +935,7 @@ export default function ShopsPage() {
       <div className="sps-title-row">
         <div style={{ minWidth: 0 }}>
           <h1>Shops</h1>
-          <p>Discover trusted shops and verified businesses across Malawi.</p>
+          <p><span className="sps-sub-wide">Discover trusted shops and verified businesses across Malawi.</span><span className="sps-sub-phone">{totalCount.toLocaleString()} {totalCount === 1 ? 'shop' : 'shops'} across Malawi</span></p>
         </div>
         <button type="button" className="sps-open-shop-btn" onClick={() => navigate('/shop-setup')}>
           <Icon.Plus />
@@ -1221,7 +1307,10 @@ export default function ShopsPage() {
             </div>
           ) : (
             <div className="sps-grid">
-              {shops.map(shop => (
+              {shops.map(shop => window.matchMedia('(max-width: 900px)').matches ? (
+                <ShopRow key={shop.id} shop={shop} isOwner={shop.owner_id === currentUserId} following={!!followingMap[shop.id]}
+                  onFollow={e => handleFollow(e, shop)} onOpen={() => navigate(`/shop/${shop.slug}`)} />
+              ) : (
                 <div key={shop.id} className="sps-shop-card" onClick={() => navigate(`/shop/${shop.slug}`)}>
                   {/* Cover */}
                   <div className="sps-card-cover">
