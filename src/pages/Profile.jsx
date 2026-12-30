@@ -2910,7 +2910,7 @@ export default function Profile() {
         {[
           ['package', 'My listings', activeListing.length + ' active · ' + soldListings.length + ' sold', () => openGroup('selling')],
           ['store', 'My shop', shop ? shop.name : 'Create your shop', () => navigate(shopPath)],
-          ['heart', 'Saved listings', savedCount === null ? 'Items you saved' : savedCount + ' saved', () => openGroup('saved')],
+          ['heart', 'Saved', 'Listings, requests, shops, services', () => openGroup('saved')],
         ].map(([icon, title, sub, open]) => (
           <button type="button" className="me-row" key={title} onClick={open}>
             <MpIcon name={icon} size={22} />
