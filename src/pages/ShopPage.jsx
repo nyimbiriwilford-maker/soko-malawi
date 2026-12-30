@@ -1369,7 +1369,7 @@ const css = `
 
   /* shop-cards: line icons and one card style on phones */
   .sp-link-btn, .sp-owner-btn, .sp-cover-overlay-btn, .sp-logo-overlay-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-  .sp-img-ph { color: #9AA69F; } @media (max-width: 900px) { .sp-root .sp-view-toggle { display: none; } }
+  .sp-img-ph { color: #9AA69F; } @media (max-width: 768px) { .sp-root { padding-bottom: 0; } } @media (max-width: 900px) { .sp-root > div[aria-hidden] { display: none; } .sp-root .sp-similar-wrap { box-shadow: none; border-bottom: 0; background: transparent; } .sp-root .sp-similar { padding-bottom: 16px; } .sp-root .sp-similar-grid { display: flex; overflow-x: auto; gap: 10px; scroll-snap-type: x mandatory; scrollbar-width: none; } .sp-root .sp-similar-card { flex: 0 0 136px; max-width: 136px; flex-direction: column; justify-content: flex-start; text-align: center; gap: 8px; padding: 14px 10px; box-shadow: none; scroll-snap-align: start; } .sp-root .sp-similar-avatar { width: 60px; height: 60px; border-radius: 50%; } .sp-root .sp-similar-info { width: 100%; flex: none; } .sp-root .sp-similar-name { justify-content: center; white-space: normal; line-height: 1.3; } .sp-root .sp-similar-name svg { flex-shrink: 0; } .sp-root .sp-similar-info .sp-similar-bottom { justify-content: center; } } @media (max-width: 900px) { .sp-root .sp-view-toggle { display: none; } }
   @media (max-width: 900px) {
     .sp-root .sp-cam-label { display: none; }
     .sp-root .sp-logo-overlay-btn::before, .sp-root .sp-cover-overlay-btn::before { content: none; }
