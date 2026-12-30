@@ -19,6 +19,7 @@ import useProfileDashboard, {
   parseDeviceFromUserAgent,
 } from '../hooks/useProfileDashboard'
 import VerificationModal from '../components/VerificationModal'
+import PhoneSaved from '../components/profile/PhoneSaved'
 import PhoneAccount from '../components/profile/PhoneAccount'
 import PhoneEdit from '../components/profile/PhoneEdit'
 import PhoneBuying from '../components/profile/PhoneBuying'
@@ -882,6 +883,12 @@ export default function Profile() {
   const [deleteConfirm, setDeleteConfirm] = useState(null)
   const [showVerify, setShowVerify] = useState(false)
   const { attention: verifyAlert, refresh: refreshVerifyAlert } = useVerificationAttention(user?.id)
+  const [savedCount, setSavedCount] = useState(null)
+  useEffect(() => {
+    if (!user?.id) return
+    supabase.from('listing_saves').select('id', { count: 'exact', head: true }).eq('user_id', user.id)
+      .then(({ count }) => setSavedCount(count ?? 0))
+  }, [user?.id])
   const [shareToast, setShareToast] = useState('')
   const [heroMoreOpen, setHeroMoreOpen] = useState(false)
   const heroMoreRef = useRef(null)
@@ -2601,7 +2608,7 @@ export default function Profile() {
   const invFeaturedCount = featuredListings.length
 
   return (
-    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && (activeGroup === 'trust' || activeGroup === 'network' || activeGroup === 'buying' || activeGroup === 'settings') ? ' me-phone' : ''}`}>
+    <div className={`mp-page${meOpen ? ' me-open' : ''}${meOpen && activeGroup === 'selling' ? ' me-listings' : ''}${meOpen && (activeGroup === 'trust' || activeGroup === 'network' || activeGroup === 'buying' || activeGroup === 'saved' || activeGroup === 'settings') ? ' me-phone' : ''}`}>
       <style>{css}</style>
 
       {/* Branded top bar — full width on all devices */}
@@ -2876,7 +2883,11 @@ export default function Profile() {
       )}
 
       {meOpen && activeGroup === 'settings' && navKey === 'account' && (
-        <PhoneAccount userId={user.id} onSafety={() => navigate('/safety')} email={user.email} since={memberSince} type={accountType} onSignOut={confirmSignOut} />
+        <PhoneAccount onPersonal={() => openGroup('profile', { edit: true })} userId={user.id} onSafety={() => navigate('/safety')} email={user.email} since={memberSince} type={accountType} onSignOut={confirmSignOut} />
+      )}
+
+      {meOpen && activeGroup === 'saved' && (
+        <PhoneSaved userId={user.id} onCount={setSavedCount} />
       )}
 
       <section className="me-head" aria-label="My profile">
@@ -2899,6 +2910,7 @@ export default function Profile() {
         {[
           ['package', 'My listings', activeListing.length + ' active · ' + soldListings.length + ' sold', () => openGroup('selling')],
           ['store', 'My shop', shop ? shop.name : 'Create your shop', () => navigate(shopPath)],
+          ['heart', 'Saved listings', savedCount === null ? 'Items you saved' : savedCount + ' saved', () => openGroup('saved')],
         ].map(([icon, title, sub, open]) => (
           <button type="button" className="me-row" key={title} onClick={open}>
             <MpIcon name={icon} size={22} />
@@ -2934,7 +2946,6 @@ export default function Profile() {
           ['shieldCheck', 'Trust and reputation', 'Vouches and deals', () => openGroup('trust')],
           ['users', 'Followers and following', followerCount + ' followers', () => openGroup('network')],
           ['shoppingBag', 'Buying and discover', 'Messages, requests, shops', () => openGroup('buying')],
-          ['user', 'Edit profile', 'Name, phone and city', () => openGroup('profile', { edit: true })],
           ['settings', 'Settings and privacy', 'Privacy, notifications, account', () => openGroup('account')],
         ].map(([icon, title, sub, open]) => (
           <button type="button" className="me-row" key={title} onClick={open}>

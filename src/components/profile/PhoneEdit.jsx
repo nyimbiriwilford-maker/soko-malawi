@@ -20,9 +20,9 @@ export default function PhoneEdit({ form, setForm, cities, saving, message, onSa
   useEffect(() => { onOpen() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (key) => (e) => setForm(f => ({ ...f, [key]: e.target.value }))
   return (
-    <section className="pe" aria-label="Edit profile">
+    <section className="pe" aria-label="Personal information">
       <style>{css}</style>
-      <h2>Edit profile</h2>
+      <h2>Personal information</h2>
       <label>Name<input value={form.full_name} onChange={set('full_name')} autoComplete="name" /></label>
       <label>City
         <select value={form.city} onChange={set('city')}>

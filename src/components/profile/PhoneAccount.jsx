@@ -29,7 +29,7 @@ const css = `
 
 const allowed = () => typeof Notification !== 'undefined' && Notification.permission === 'granted'
 
-export default function PhoneAccount({ userId, email, since, type, onSafety, onSignOut }) {
+export default function PhoneAccount({ userId, email, since, type, onSafety, onSignOut, onPersonal }) {
   const [screen, setScreen] = useState('')
   const [notice, setNotice] = useState(allowed() ? 'Allowed on this device' : 'Tap to turn on')
 
@@ -81,6 +81,7 @@ export default function PhoneAccount({ userId, email, since, type, onSafety, onS
       <style>{css}</style>
       <h2>Settings and privacy</h2>
       <h3>Privacy</h3>
+      {row('Personal information', 'Your name, phone and city', onPersonal)}
       <button type="button" className="pa-row pa-switch" role="switch" aria-checked={online === false} disabled={online === null} onClick={toggleOnline}>
         <span>
           <strong>Hide my online status</strong>
