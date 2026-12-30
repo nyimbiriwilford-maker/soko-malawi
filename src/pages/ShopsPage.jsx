@@ -513,6 +513,36 @@ const css = `
     .sps-results-row { margin-bottom: 10px; }
     .sps-results-count { font-size: 12.5px !important; }
   }
+  /* shops-phone */
+  @media (max-width: 900px) {
+.sps-root.sps-root .sps-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.sps-root.sps-root .sps-title-row h1 { font-size: 22px; margin: 0; }
+.sps-root.sps-root .sps-title-row p, .sps-root.sps-root .sps-view-toggle { display: none; }
+.sps-root.sps-root .sps-open-shop-label { display: none !important; }
+.sps-root.sps-root .sps-open-shop-short { display: inline !important; }
+.sps-root.sps-root .sps-open-shop-short::after { content: " shop"; }
+.sps-root.sps-root .sps-open-shop-btn { flex: 0 0 auto; width: auto; min-height: 0; height: 36px; gap: 5px; padding: 0 14px; border-radius: 999px; background: #1A7A4A; font-size: 13px; white-space: nowrap; box-shadow: none; }
+.sps-root.sps-root .sps-filter-bar { display: flex; flex-wrap: nowrap; gap: 8px; margin-bottom: 8px; }
+.sps-root.sps-root .sps-filter-search-wrap { flex: 1; min-width: 0; max-width: none; }
+.sps-root.sps-root .sps-filter-search-wrap input { width: 100%; height: 44px; box-sizing: border-box; border-radius: 12px; }
+.sps-root.sps-root .sps-mobile-filter-btn { position: relative; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; gap: 0; justify-content: center; border-radius: 12px; font-size: 0; }
+.sps-root.sps-root .sps-mobile-filter-btn .sps-filter-badge { position: absolute; top: -5px; right: -5px; font-size: 10px; }
+.sps-root.sps-root .sps-chip { min-height: 0; height: 34px; padding: 0 12px; font-size: 12.5px; }
+.sps-root.sps-root .sps-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.sps-root.sps-root .sps-shop-card { border-radius: 16px; box-shadow: none; transform: none; }
+.sps-root.sps-root .sps-card-cover { height: 96px; border-radius: 16px 16px 0 0; }
+.sps-root.sps-root .sps-card-logo { width: 60px; height: 60px; bottom: -24px; left: 12px; border-radius: 16px; border-width: 3px; box-shadow: none; }
+.sps-root.sps-root .sps-card-logo img { border-radius: 13px; }
+.sps-root.sps-root .sps-card-body { position: relative; display: block; padding: 34px 12px 12px; }
+.sps-root.sps-root .sps-card-name { font-size: 16px; }
+.sps-root.sps-root .sps-card-name-row { margin: 0 0 2px; }
+.sps-root.sps-root .sps-card-category { display: inline; font-size: 12.5px; }
+.sps-root.sps-root .sps-card-location { display: inline-flex; align-items: center; gap: 3px; margin: 0; font-size: 12.5px; vertical-align: bottom; }
+.sps-root.sps-root .sps-card-category::after { content: " · "; }
+.sps-root.sps-root .sps-card-stats { margin: 4px 0 0; font-size: 12px; }
+.sps-root.sps-root .sps-card-body > .sps-follow-btn { position: absolute; top: 8px; right: 10px; width: auto; min-height: 0; height: 34px; padding: 0 16px; font-size: 12.5px; border-radius: 999px; }
+.sps-root.sps-root .sps-card-body > .sps-follow-btn:not(.following) { border-color: #1A7A4A !important; color: #1A7A4A !important; background: #fff !important; }
+  }
 `
 
 const Icon = {
@@ -1157,7 +1187,7 @@ export default function ShopsPage() {
                       <span>{shop.city ? `${shop.city}, ` : ''}{shop.district || 'Malawi'}</span>
                       <span style={{ color: T.border }}>•</span>
                       <span className="sps-meta-extra">{shop.follower_count >= 1000 ? `${(shop.follower_count / 1000).toFixed(1)}K` : shop.follower_count || 0} followers</span>
-                      {shop.rating && (
+                      {shop.rating > 0 && (
                         <span className="sps-meta-extra" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                           <span style={{ color: T.border }}>•</span>
                           <span className="star" style={{ color: T.gold }}><Icon.Star /></span>
@@ -1228,7 +1258,7 @@ export default function ShopsPage() {
                       <span>{shop.follower_count >= 1000
                         ? `${(shop.follower_count / 1000).toFixed(1)}K`
                         : shop.follower_count || 0} followers</span>
-                      {shop.rating && (
+                      {shop.rating > 0 && (
                         <>
                           <span className="dot">•</span>
                           <span className="star"><Icon.Star /></span>
