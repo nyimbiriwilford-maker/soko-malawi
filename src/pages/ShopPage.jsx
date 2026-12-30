@@ -1334,6 +1334,39 @@ const css = `
     animation: ss-drawer-spin 0.6s linear infinite;
   }
   @keyframes ss-drawer-spin { to { transform: rotate(360deg); } }
+  /* shop-phone-1: less clutter on phones */
+  .sp-root .sp-m-only { display: none; }
+  @media (max-width: 900px) {
+    .sp-root .sp-m-only { display: block; }
+    .sp-root .sp-side-card.sp-m-only { margin-top: 10px; }
+    .sp-root .sp-stats,
+    .sp-root .sp-sidebar,
+    .sp-root .sp-tab-policies,
+    .sp-root .sp-products-head,
+    .sp-root .sp-followers-count,
+    .sp-root .sp-listing-body .sp-listing-meta .dot,
+    .sp-root .sp-listing-body .sp-listing-meta .dot + span,
+    .sp-root .sp-list-price-row > span { display: none !important; }
+    .sp-root .sp-shop-meta .meta-followers-inline { display: inline !important; }
+    .sp-root .sp-shop-meta > span:first-child:not(.star) ~ .meta-followers-inline::before { content: '· '; }
+    .sp-root .sp-tabs { margin-top: 12px; }
+    .sp-root .sp-feature-mini { width: 100%; min-height: 40px; margin-bottom: 8px; border: 1px solid #F4B740; border-radius: 11px; background: #FFF8E6; color: #6B4A00; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  }
+  /* shop-phone-fix: photo buttons and owner buttons on phones */
+  @media (max-width: 900px) {
+    .sp-root .sp-logo-overlay { inset: auto -8px -8px auto; width: 30px; height: 30px; border: 2px solid #fff; border-radius: 50%; background: #E8ECE9 !important; display: grid; place-items: center; }
+    .sp-root .sp-logo-overlay-btn { padding: 0; border: 0; background: none; box-shadow: none; font-size: 0; }
+    .sp-root .sp-logo-overlay-btn::before { content: '📷'; font-size: 13px; }
+    .sp-root .sp-cover-overlay { top: 10px; right: 10px; bottom: auto; left: auto; }
+    .sp-root .sp-cover-overlay-btn { display: flex; align-items: center; justify-content: center; gap: 0; width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 50%; font-size: 0; }
+    .sp-root .sp-cover-overlay-btn::before { content: '📷'; font-size: 16px; }
+    .sp-root .sp-owner-bar { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+    .sp-root .sp-owner-btn { min-width: 0; min-height: 44px; padding: 0 4px; justify-content: center; white-space: nowrap; font-size: 12.5px; }
+    .sp-root .sp-owner-btn.primary { grid-column: auto; }
+    .sp-root .sp-owner-btn svg { flex-shrink: 0; width: 14px; height: 14px; }
+    .sp-root .sp-owner-btn:not(.primary) .owner-btn-label { display: none; }
+  }
+
 `
 
 const Icon = {
@@ -2351,6 +2384,45 @@ if (!shop) {
     setMoreMenuOpen(false)
   }
 
+  const socialRow = (
+    <>
+            {(shop.social_facebook || shop.whatsapp || shop.social_instagram || shop.social_tiktok || shop.social_x || shop.social_website) && (
+              <div className="sp-social-row">
+                {shop.social_facebook && (
+                  <a className="sp-social-icon" style={{ background: '#1877f2' }} href={shop.social_facebook} target="_blank" rel="noopener noreferrer" title="Facebook">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M22 12.06C22 6.5 17.52 2 12 2S2 6.5 2 12.06c0 5 3.66 9.16 8.44 9.94v-7.03H7.9v-2.91h2.54V9.84c0-2.5 1.49-3.89 3.78-3.89 1.1 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.89h2.78l-.44 2.91h-2.34V22c4.78-.78 8.44-4.94 8.44-9.94Z"/></svg>
+                  </a>
+                )}
+                {shop.whatsapp && (
+                  <a className="sp-social-icon" style={{ background: '#25d366' }} href={`https://wa.me/${shop.whatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" title="WhatsApp">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.94.56 3.76 1.53 5.3L2 22l4.94-1.61a9.84 9.84 0 0 0 5.1 1.4h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.51 2 12.04 2Zm5.78 14.04c-.24.69-1.42 1.32-1.95 1.4-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.6-2.9-1.25-4.79-4.16-4.93-4.36-.14-.2-1.18-1.57-1.18-3 0-1.42.74-2.12 1-2.41.26-.29.57-.36.76-.36.19 0 .38 0 .55.01.18.01.41-.07.64.49.24.58.81 2.01.88 2.16.07.15.12.32.02.5-.1.18-.15.3-.3.46-.15.16-.31.36-.44.48-.15.14-.3.29-.13.57.17.28.76 1.25 1.63 2.02 1.12.99 2.07 1.3 2.37 1.45.3.15.47.13.65-.06.18-.2.76-.88.96-1.19.2-.3.4-.25.67-.15.27.1 1.71.81 2 .96.29.15.49.22.56.34.07.13.07.71-.17 1.4Z"/></svg>
+                  </a>
+                )}
+                {shop.social_instagram && (
+                  <a className="sp-social-icon" style={{ background: 'linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888)' }} href={shop.social_instagram} target="_blank" rel="noopener noreferrer" title="Instagram">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#fff" stroke="none"/></svg>
+                  </a>
+                )}
+                {shop.social_tiktok && (
+                  <a className="sp-social-icon" style={{ background: '#000' }} href={shop.social_tiktok} target="_blank" rel="noopener noreferrer" title="TikTok">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M16.6 5.82c-.83-.7-1.36-1.7-1.42-2.82h-3.05v13.13c0 1.6-1.3 2.9-2.9 2.9a2.9 2.9 0 0 1 0-5.8c.27 0 .54.04.79.11V10.3a6 6 0 0 0-.79-.05A5.95 5.95 0 0 0 3.3 16.2a5.95 5.95 0 0 0 5.95 5.95 5.95 5.95 0 0 0 5.95-5.95V9.27a8.16 8.16 0 0 0 4.76 1.52V7.74c-1.13 0-2.18-.36-3.36-1.92Z"/></svg>
+                  </a>
+                )}
+                {shop.social_x && (
+                  <a className="sp-social-icon" style={{ background: '#000' }} href={shop.social_x} target="_blank" rel="noopener noreferrer" title="X">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M18.9 2H22l-7.6 8.7L22.6 22H16l-5.2-6.8L4.9 22H1.8l8.1-9.3L1.4 2h6.7l4.7 6.2L18.9 2Zm-2.2 18h1.7L7.4 4H5.6l11.1 16Z"/></svg>
+                  </a>
+                )}
+                {shop.social_website && (
+                  <a className="sp-social-icon" style={{ background: T.green }} href={shop.social_website} target="_blank" rel="noopener noreferrer" title="Website">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                  </a>
+                )}
+              </div>
+            )}
+    </>
+  )
+
   return (
     <div
       ref={rootRef}
@@ -2794,7 +2866,7 @@ if (!shop) {
       <div className="sp-tabs">
         <div className="sp-tabs-left">
           {['listings', 'about', 'reviews', 'policies'].map(t => (
-            <button key={t} className={`sp-tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>
+            <button key={t} className={`sp-tab sp-tab-${t} ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>
               {t === 'listings' && 'Listings'}
               {t === 'about' && 'About'}
               {t === 'reviews' && `Reviews (${shop.review_count || 0})`}
@@ -2811,6 +2883,11 @@ if (!shop) {
             <>
               {/* Search + filters — in-flow toolbar above the products so the
                   sticky tab bar stays slim and listings keep the viewport */}
+              {isOwner && featureableListings.length > 0 && (
+                <button type="button" className="sp-m-only sp-feature-mini" disabled={!!featuringId} onClick={() => setFeatureSheetOpen(true)}>
+                  ★ Feature a product
+                </button>
+              )}
               <div className="sp-listings-toolbar">
                 <div className="sp-shop-search">
                   <input
@@ -3076,6 +3153,10 @@ if (!shop) {
               {shop.whatsapp && <div className="sp-about-row"><Icon.Phone /> WhatsApp: {shop.whatsapp}</div>}
               {shop.phone && <div className="sp-about-row"><Icon.Phone /> {shop.phone}</div>}
               {shop.address && <div className="sp-about-row"><Icon.Pin /> {shop.address}</div>}
+              <div className="sp-m-only">
+                {owner?.full_name && <div className="sp-about-row">Owner: {owner.full_name}</div>}
+                {socialRow}
+              </div>
             </div>
           )}
 
@@ -3170,8 +3251,8 @@ if (!shop) {
             </div>
           )}
 
-          {tab === 'policies' && (
-            <div className="sp-side-card" style={{ marginBottom: 0 }}>
+          {(tab === 'policies' || tab === 'about') && (
+            <div className={`sp-side-card${tab === 'about' ? ' sp-m-only' : ''}`} style={{ marginBottom: 0 }}>
               <div className="sp-side-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 Shop Policies
                 {isOwner && (
@@ -3276,43 +3357,9 @@ if (!shop) {
             <div className="sp-side-title">About this shop</div>
             <div className="sp-about-text">{shop.description || 'This shop hasn\u2019t added a description yet.'}</div>
             <div className="sp-about-row"><Icon.Pin /> {shop.city ? `${shop.city}, ` : ''}{shop.district || 'Malawi'}</div>
-            <div className="sp-about-row"><Icon.Clock /> Open now · 08:00 AM – 06:00 PM</div>
             {shop.phone && <div className="sp-about-row"><Icon.Phone /> {shop.phone}</div>}
             {shop.whatsapp && <div className="sp-about-row"><Icon.Phone /> WhatsApp</div>}
-            {(shop.social_facebook || shop.whatsapp || shop.social_instagram || shop.social_tiktok || shop.social_x || shop.social_website) && (
-              <div className="sp-social-row">
-                {shop.social_facebook && (
-                  <a className="sp-social-icon" style={{ background: '#1877f2' }} href={shop.social_facebook} target="_blank" rel="noopener noreferrer" title="Facebook">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M22 12.06C22 6.5 17.52 2 12 2S2 6.5 2 12.06c0 5 3.66 9.16 8.44 9.94v-7.03H7.9v-2.91h2.54V9.84c0-2.5 1.49-3.89 3.78-3.89 1.1 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.89h2.78l-.44 2.91h-2.34V22c4.78-.78 8.44-4.94 8.44-9.94Z"/></svg>
-                  </a>
-                )}
-                {shop.whatsapp && (
-                  <a className="sp-social-icon" style={{ background: '#25d366' }} href={`https://wa.me/${shop.whatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" title="WhatsApp">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.94.56 3.76 1.53 5.3L2 22l4.94-1.61a9.84 9.84 0 0 0 5.1 1.4h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.51 2 12.04 2Zm5.78 14.04c-.24.69-1.42 1.32-1.95 1.4-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.6-2.9-1.25-4.79-4.16-4.93-4.36-.14-.2-1.18-1.57-1.18-3 0-1.42.74-2.12 1-2.41.26-.29.57-.36.76-.36.19 0 .38 0 .55.01.18.01.41-.07.64.49.24.58.81 2.01.88 2.16.07.15.12.32.02.5-.1.18-.15.3-.3.46-.15.16-.31.36-.44.48-.15.14-.3.29-.13.57.17.28.76 1.25 1.63 2.02 1.12.99 2.07 1.3 2.37 1.45.3.15.47.13.65-.06.18-.2.76-.88.96-1.19.2-.3.4-.25.67-.15.27.1 1.71.81 2 .96.29.15.49.22.56.34.07.13.07.71-.17 1.4Z"/></svg>
-                  </a>
-                )}
-                {shop.social_instagram && (
-                  <a className="sp-social-icon" style={{ background: 'linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888)' }} href={shop.social_instagram} target="_blank" rel="noopener noreferrer" title="Instagram">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#fff" stroke="none"/></svg>
-                  </a>
-                )}
-                {shop.social_tiktok && (
-                  <a className="sp-social-icon" style={{ background: '#000' }} href={shop.social_tiktok} target="_blank" rel="noopener noreferrer" title="TikTok">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M16.6 5.82c-.83-.7-1.36-1.7-1.42-2.82h-3.05v13.13c0 1.6-1.3 2.9-2.9 2.9a2.9 2.9 0 0 1 0-5.8c.27 0 .54.04.79.11V10.3a6 6 0 0 0-.79-.05A5.95 5.95 0 0 0 3.3 16.2a5.95 5.95 0 0 0 5.95 5.95 5.95 5.95 0 0 0 5.95-5.95V9.27a8.16 8.16 0 0 0 4.76 1.52V7.74c-1.13 0-2.18-.36-3.36-1.92Z"/></svg>
-                  </a>
-                )}
-                {shop.social_x && (
-                  <a className="sp-social-icon" style={{ background: '#000' }} href={shop.social_x} target="_blank" rel="noopener noreferrer" title="X">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M18.9 2H22l-7.6 8.7L22.6 22H16l-5.2-6.8L4.9 22H1.8l8.1-9.3L1.4 2h6.7l4.7 6.2L18.9 2Zm-2.2 18h1.7L7.4 4H5.6l11.1 16Z"/></svg>
-                  </a>
-                )}
-                {shop.social_website && (
-                  <a className="sp-social-icon" style={{ background: T.green }} href={shop.social_website} target="_blank" rel="noopener noreferrer" title="Website">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-                  </a>
-                )}
-              </div>
-            )}
+            {socialRow}
           </div>
 
           <div className="sp-side-card">
