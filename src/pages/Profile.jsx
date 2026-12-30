@@ -2907,6 +2907,18 @@ export default function Profile() {
         <PhoneSaved userId={user.id} onCount={setSavedCount} />
       )}
 
+      <section className="me-cover" aria-label="Cover photo">
+        {profile.cover_url && <img src={profile.cover_url} alt="" />}
+        <div>
+          <button type="button" onClick={() => coverRef.current?.click()} disabled={uploadingCover}>
+            {uploadingCover ? 'Uploading…' : profile.cover_url ? 'Change cover' : 'Add cover photo'}
+          </button>
+          {profile.cover_url && (
+            <button type="button" onClick={() => window.confirm('Remove your cover photo?') && removeCover()}>Remove</button>
+          )}
+        </div>
+      </section>
+
       <section className="me-head" aria-label="My profile">
         <button type="button" className="me-view" onClick={() => navigate('/profile/' + user.id)}>View as buyer</button>
         <button type="button" className="me-photo" onClick={() => fileRef.current?.click()} disabled={uploadingAvatar}>
@@ -16448,11 +16460,11 @@ const css = `
 
   /* me-desk */
   @media (min-width: 768px) {
-    .mp-page { display: grid; grid-template-columns: 320px minmax(0, 760px); grid-template-rows: auto 1fr; justify-content: center; align-content: start; column-gap: 20px; padding: 20px 16px; }
+    .mp-page { display: grid; grid-template-columns: 320px minmax(0, 760px); grid-template-rows: auto auto 1fr; justify-content: center; align-content: start; column-gap: 20px; padding: 20px 16px; }
     .mp-page > .mp-topbar, .mp-page > .mp-hero-premium, .mp-page > .mp-shell, .mp-page > .me-back { display: none !important; }
-    .mp-page > .me-head { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 20px; border-radius: 16px 16px 0 0; background: #fff; }
-    .mp-page > .me-list { grid-column: 1; grid-row: 2; align-self: start; display: block; padding-bottom: 8px; border-radius: 0 0 16px 16px; background: #fff; }
-    .mp-page > .pp, .mp-page > .pl, .mp-page > .ps, .mp-page > .pt, .mp-page > .pn, .mp-page > .pb, .mp-page > .pe, .mp-page > .pa { grid-column: 2; grid-row: 1 / span 2; align-self: start; display: block !important; min-width: 0; padding: 20px 24px; border-radius: 16px; background: #fff; }
+    .mp-page > .me-head { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 20px; border-radius: 16px 16px 0 0; background: #fff; }
+    .mp-page > .me-list { grid-column: 1; grid-row: 3; align-self: start; display: block; padding-bottom: 8px; border-radius: 0 0 16px 16px; background: #fff; }
+    .mp-page > .pp, .mp-page > .pl, .mp-page > .ps, .mp-page > .pt, .mp-page > .pn, .mp-page > .pb, .mp-page > .pe, .mp-page > .pa { grid-column: 2; grid-row: 2 / span 2; margin-top: 16px; align-self: start; display: block !important; min-width: 0; padding: 20px 24px; border-radius: 16px; background: #fff; }
     .mp-page > .pp { padding: 20px 8px; }
     .mp-page .pp .pl { display: block !important; padding: 0 16px; }
     .mp-page .pa-full { inset: 0 0 0 auto; width: 420px; box-shadow: -8px 0 24px rgba(0,0,0,.15); }
@@ -16470,6 +16482,19 @@ const css = `
     .mp-page .me-row em { font-size: 12px; font-style: normal; color: #54625A; }
     .mp-page .me-row.is-alert, .mp-page .me-row.is-alert em { color: #9A5B00; }
     .mp-page .me-row b { font-size: 20px; font-weight: 400; color: #9AA69F; }
+  }
+  .me-cover { display: none; }
+  @media (min-width: 768px) {
+    .mp-page > .me-cover { grid-column: 1 / -1; grid-row: 1; display: block; position: relative; height: clamp(180px, 22vw, 260px); overflow: hidden; border-radius: 16px; background: linear-gradient(120deg, #0B6B3E, #1C9A5F 60%, #F4B740); }
+    .mp-page .me-cover img { width: 100%; height: 100%; object-fit: cover; }
+    .mp-page .me-cover div { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; }
+    .mp-page .me-cover button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: rgba(255,255,255,.94); color: #13201A; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+    /* The profile photo overlaps the cover */
+    .mp-page > .me-head { position: relative; z-index: 2; margin: -56px 12px 0; padding-top: 0; border-radius: 16px 16px 0 0; }
+    .mp-page > .me-list { margin: 0 12px; }
+    .mp-page .me-photo { margin-top: -4px; }
+    .mp-page .me-circle { width: 112px; height: 112px; border: 4px solid #fff; box-shadow: 0 2px 10px rgba(0,0,0,.14); }
+    .mp-page .me-view { order: 5; align-self: center; margin-top: 6px; }
   }
   .me-back { display: none; }
   @media (max-width: 767px) {
