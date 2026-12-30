@@ -1209,8 +1209,10 @@ export default function Profile() {
   async function loadShop(uid) {
     const { data } = await supabase
       .from('shops')
-      .select('id, name, slug, is_verified, logo_url, city, created_at, updated_at')
+      .select('*')
       .eq('owner_id', uid)
+      .order('created_at', { ascending: false })
+      .limit(1)
       .maybeSingle()
     setShop(data || null)
   }

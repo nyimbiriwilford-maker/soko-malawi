@@ -25,6 +25,9 @@ const css = `
 .pp strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: #13201A; }
 .pp em { font-style: normal; font-size: 13px; color: #54625A; }
 .pp .pp-add { width: 100%; min-height: 46px; margin-top: 16px; border: 0; border-radius: 99px; background: #0B6B3E; color: #fff; font-size: 14px; font-weight: 700; }
+.pp-sub { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #EEF2EF; }
+.pp-sub button { flex: 1; min-height: 40px; border: 0; border-radius: 9px; background: none; color: #54625A; font-weight: 600; }
+.pp-sub button.on { background: #fff; color: #0B6B3E; }
 .pp-note { padding: 28px 0 0; text-align: center; color: #54625A; }
 `
 
@@ -35,24 +38,44 @@ export default function PhonePosts({ userId, shop, shopPath, ...listings }) {
   const [tab, setTab] = useState('listings')
   const [data, setData] = useState({ tab: '', rows: [] })
   const [error, setError] = useState('')
+  const [ended, setEnded] = useState(false)
+  const [myShops, setMyShops] = useState(null)
 
   useEffect(() => {
     if (tab !== 'requests' && tab !== 'services') return
     let stale = false
     setError('')
     const query = tab === 'requests'
-      ? supabase.from('buyer_requests').select('id, title, budget, status, image_url').eq('user_id', userId)
+      ? supabase.from('buyer_requests').select('id, title, budget, status, image_url, expires_at').eq('user_id', userId)
       : supabase.from('services').select('id, name, city, status, media_urls').eq('provider_id', userId)
     query.order('created_at', { ascending: false }).then(({ data, error }) => {
       if (stale) return
       if (error) setError('Could not load this list. Try again.')
       const rows = (data || []).map(item => tab === 'requests'
-        ? { id: item.id, title: item.title, image: item.image_url, sub: [money(item.budget), item.status].filter(Boolean).join(' · '), to: '/looking-for?request=' + item.id }
+        ? { id: item.id, title: item.title, image: item.image_url,
+            ended: ['fulfilled', 'closed', 'expired'].includes(item.status) || (!!item.expires_at && new Date(item.expires_at) < new Date()),
+            sub: [money(item.budget), item.status === 'fulfilled' ? 'Fulfilled' : item.expires_at ? (new Date(item.expires_at) < new Date() ? 'Expired ' : 'Open until ') + new Date(item.expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''].filter(Boolean).join(' · '), to: '/looking-for?request=' + item.id }
         : { id: item.id, title: item.name, image: item.media_urls?.[0], sub: [item.city, item.status].filter(Boolean).join(' · '), to: '/services/' + item.id })
       setData({ tab, rows })
     })
     return () => { stale = true }
   }, [tab, userId])
+
+  // Load your shops when the Shop tab opens, and say so if it fails
+  useEffect(() => {
+    if (tab !== 'shop') return
+    let stale = false
+    setError('')
+    setMyShops(null)
+    supabase.from('shops').select('*').eq('owner_id', userId).then(({ data, error }) => {
+      if (stale) return
+      if (error) setError('Could not load your shop: ' + error.message)
+      setMyShops(data || [])
+    })
+    return () => { stale = true }
+  }, [tab, userId])
+
+  const shown = tab === 'requests' ? data.rows.filter(r => r.ended === ended) : data.rows
 
   const row = (item) => (
     <button type="button" className="pp-item" key={item.id} onClick={() => navigate(item.to)}>
@@ -78,18 +101,25 @@ export default function PhonePosts({ userId, shop, shopPath, ...listings }) {
       {tab === 'listings' && <PhoneListings {...listings} />}
       {list && (
         <div className="pp-body">
+          {tab === 'requests' && (
+            <div className="pp-sub">
+              <button type="button" className={ended ? '' : 'on'} onClick={() => setEnded(false)}>Active</button>
+              <button type="button" className={ended ? 'on' : ''} onClick={() => setEnded(true)}>Expired</button>
+            </div>
+          )}
           {error && <p className="pp-note" role="alert">{error}</p>}
           {data.tab !== tab && <p className="pp-note">Loading…</p>}
-          {data.tab === tab && !data.rows.length && !error && <p className="pp-note">{tab === 'requests' ? 'You have not posted a request.' : 'You have not added a service.'}</p>}
-          {data.tab === tab && data.rows.map(row)}
+          {data.tab === tab && !shown.length && !error && <p className="pp-note">{tab === 'requests' ? (ended ? 'No expired requests.' : 'No active requests.') : 'You have not added a service.'}</p>}
+          {data.tab === tab && shown.map(row)}
           {tab === 'requests' ? add('Open Looking for', '/looking-for') : add('Manage my services', '/services?tab=mine')}
         </div>
       )}
       {tab === 'shop' && (
         <div className="pp-body">
-          {shop
-            ? row({ id: shop.id, title: shop.name, image: shop.logo_url, sub: 'Open your shop', to: shopPath })
-            : <><p className="pp-note">You do not have a shop yet.</p>{add('Create your shop', shopPath)}</>}
+          {error && <p className="pp-note" role="alert">{error}</p>}
+          {!myShops && <p className="pp-note">Loading…</p>}
+          {myShops?.map(s => row({ id: s.id, title: s.name, image: s.logo_url, sub: 'Open your shop', to: '/shop/' + (s.slug || s.id) }))}
+          {myShops && !myShops.length && !error && <><p className="pp-note">No shop is linked to this account.</p>{add('Create your shop', shopPath)}</>}
         </div>
       )}
     </section>
