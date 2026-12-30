@@ -852,7 +852,7 @@ export default function Profile() {
     if (navigationType === 'PUSH') setMeOpen(false)
   }, [location.key, navigationType])
   useEffect(() => {
-    const onBack = (e) => { if (!e.state?.me) setMeOpen(false) }
+    const onBack = () => setMeOpen(false)
     window.addEventListener('popstate', onBack)
     return () => window.removeEventListener('popstate', onBack)
   }, [])
@@ -2828,7 +2828,7 @@ export default function Profile() {
       </header>
 
       {/* ═══ STEP 4 — Premium marketplace hero (UI only) ═══ */}
-      <button type="button" className="me-back" onClick={() => (window.history.state?.me ? window.history.back() : setMeOpen(false))}>‹ Profile</button>
+      <button type="button" className="me-back" onClick={() => { setMeOpen(false); if (window.history.state?.me) window.history.back() }}>‹ Profile</button>
 
       {meOpen && activeGroup === 'selling' && (
         <PhoneListings
