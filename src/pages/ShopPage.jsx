@@ -1369,7 +1369,7 @@ const css = `
 
   /* shop-cards: line icons and one card style on phones */
   .sp-link-btn, .sp-owner-btn, .sp-cover-overlay-btn, .sp-logo-overlay-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-  .sp-img-ph { color: #9AA69F; } @media (max-width: 768px) { .sp-root { padding-bottom: 0; } } @media (max-width: 900px) { .sp-root > div[aria-hidden] { display: none; } .sp-root .sp-similar-wrap { box-shadow: none; border-bottom: 0; background: transparent; } .sp-root .sp-similar { padding-bottom: 16px; } .sp-root .sp-similar-grid { display: flex; overflow-x: auto; gap: 10px; scroll-snap-type: x mandatory; scrollbar-width: none; } .sp-root .sp-similar-card { flex: 0 0 136px; max-width: 136px; flex-direction: column; justify-content: flex-start; text-align: center; gap: 8px; padding: 14px 10px; box-shadow: none; scroll-snap-align: start; } .sp-root .sp-similar-avatar { width: 60px; height: 60px; border-radius: 50%; } .sp-root .sp-similar-info { width: 100%; flex: none; } .sp-root .sp-similar-name { justify-content: center; white-space: normal; line-height: 1.3; } .sp-root .sp-similar-name svg { flex-shrink: 0; } .sp-root .sp-similar-info .sp-similar-bottom { justify-content: center; } } @media (max-width: 900px) { .sp-root .sp-view-toggle { display: none; } } .sp-similar-place { font-size: 11px; color: #7C8981; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sp-root .sp-listing-price span { white-space: nowrap; } @media (max-width: 768px) { body:has(.sp-root) { background: #F6F8F7; padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } .sp-root, .sp-root.sp-theme-dark, .sp-root .sp-similar-wrap { background: #F6F8F7; } .sp-root .sp-similar-wrap { border-top: 0; } .sp-root .sp-similar-wrap .sp-similar { padding-bottom: 0; } }
+  .sp-img-ph { color: #9AA69F; } @media (max-width: 768px) { .sp-root { padding-bottom: 0; } } @media (max-width: 900px) { .sp-root > div[aria-hidden] { display: none; } .sp-root .sp-similar-wrap { box-shadow: none; border-bottom: 0; background: transparent; } .sp-root .sp-similar { padding-bottom: 16px; } .sp-root .sp-similar-grid { display: flex; overflow-x: auto; gap: 10px; scroll-snap-type: x mandatory; scrollbar-width: none; } .sp-root .sp-similar-card { flex: 0 0 136px; max-width: 136px; flex-direction: column; justify-content: flex-start; text-align: center; gap: 8px; padding: 14px 10px; box-shadow: none; scroll-snap-align: start; } .sp-root .sp-similar-avatar { width: 60px; height: 60px; border-radius: 50%; } .sp-root .sp-similar-info { width: 100%; flex: none; } .sp-root .sp-similar-name { justify-content: center; white-space: normal; line-height: 1.3; } .sp-root .sp-similar-name svg { flex-shrink: 0; } .sp-root .sp-similar-info .sp-similar-bottom { justify-content: center; } } @media (max-width: 900px) { .sp-root .sp-view-toggle { display: none; } } .sp-similar-place { font-size: 11px; color: #7C8981; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sp-root .sp-listing-price span { white-space: nowrap; } @media (max-width: 768px) { body:has(.sp-root) { background: #F6F8F7; padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } .sp-root, .sp-root.sp-theme-dark, .sp-root .sp-similar-wrap { background: #F6F8F7; } .sp-root .sp-similar-wrap { border-top: 0; } .sp-root .sp-similar-wrap .sp-similar { padding-bottom: 0; } } .sp-root .sp-flash-fire { display: none; } @media (min-width: 901px) { .sp-root .sp-badge-stack > span:not(.sp-flash-fire) { display: none; } .sp-root .sp-badge-stack > .sp-flash-fire { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #fff; font-size: 17px; box-shadow: 0 2px 8px rgba(0,0,0,.15); } } @media (min-width: 901px) { .sp-root .sp-badge-stack > .sp-flash-fire { width: 26px; height: 30px; font-size: 0; border-radius: 0; box-shadow: none; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 36'><path fill='%23FF6A1A' d='M17 1c1 7 11 11 11 21 0 8-5.500 13-12 13S4 30 4 23c0-5 2.500-8.500 5-11 0 3 1.500 5 3.500 5.500C11 11 13 5 17 1z'/><path fill='%23FFC93C' d='M16.500 16c1 4.500 6.500 7 6.500 12 0 4-3 7-7 7s-7-3-7-6.500c0-3 1.500-5 3-6.500.3 2 1.300 3 2.500 3.200-.5-3.700.3-6.700 2-9.200z'/></svg>") center / contain no-repeat; filter: drop-shadow(0 1px 3px rgba(0,0,0,.35)); } }
   /* shop-desktop */
   @media (min-width: 901px) {
     .sp-root .sp-stats, .sp-root .sp-sidebar, .sp-root .sp-tab-policies, .sp-root .sp-products-head,
@@ -1396,6 +1396,19 @@ const css = `
     .sp-root .sp-similar-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
   }
   @media (min-width: 1100px) { .sp-root .sp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  /* shop-cards-banner */
+  .sp-root .sp-listing-card { border-radius: 14px; box-shadow: none; height: 100%; }
+  .sp-root .sp-listing-body { padding: 10px; gap: 4px; flex: 0 0 auto; }
+  .sp-root .sp-listing-title { min-height: 0; font-size: 13.5px; font-weight: 600; }
+  .sp-root .sp-listing-price { margin-top: 0; font-size: 15px; font-weight: 800; }
+  .sp-root .sp-listing-body .sp-listing-meta { display: flex; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; font-size: 11.5px; }
+  .sp-root .sp-verify-banner-inner { flex-wrap: nowrap !important; padding: 8px 12px !important; gap: 10px !important; }
+  .sp-root .sp-verify-banner-inner > div:nth-child(2) { min-width: 0 !important; }
+  .sp-root .sp-verify-banner-inner > div:nth-child(2) > div:first-child { margin: 0 !important; }
+  .sp-root .sp-verify-banner-inner > div:nth-child(2) > div:first-child > span + span,
+  .sp-root .sp-verify-banner-inner > div:nth-child(2) > div + div,
+  .sp-root .sp-verify-benefits { display: none !important; }
+  @media (max-width: 600px) { .sp-root .sp-verify-banner-wrap { padding: 0 10px !important; } .sp-root .sp-verify-banner-inner > div:first-child { display: none !important; } }
   @media (max-width: 900px) {
     .sp-root .sp-cam-label { display: none; }
     .sp-root .sp-logo-overlay-btn::before, .sp-root .sp-cover-overlay-btn::before { content: none; }
@@ -2772,7 +2785,7 @@ if (!shop) {
       </div>
 
       {/* ── VERIFICATION BANNER (owner only, unverified) ── */}
-      {isOwner && !shop.is_verified && (
+      {isOwner && !shop.is_verified && !localStorage.getItem('sp-verify-off') && (
         <div className="sp-verify-banner-wrap" style={{
           maxWidth: 1180, margin: '12px auto 0', padding: '0 24px',
         }}>
@@ -2857,7 +2870,7 @@ if (!shop) {
 
             {/* Dismiss */}
             <button
-              onClick={e => e.currentTarget.closest('div[style]').parentElement.style.display = 'none'}
+              onClick={e => { localStorage.setItem('sp-verify-off', '1'); e.currentTarget.closest('.sp-verify-banner-wrap').style.display = 'none' }}
               style={{
                 flexShrink: 0, background: 'none', border: 'none',
                 color: 'rgba(255,255,255,0.3)', cursor: 'pointer', padding: 4,
@@ -3069,7 +3082,7 @@ if (!shop) {
                                 <div className="sp-img-ph"><Package size={28} strokeWidth={1.5} /></div>
                               )}
                               {promo && (
-                                <div className="sp-badge-stack">
+                                <div className="sp-badge-stack">{price.sale && <span className="sp-flash-fire" role="img" aria-label="Flash sale">🔥</span>}
                                   <span className={promo.includes('Sale') || promo === 'Sale' ? 'sp-sale-badge' : 'sp-featured-badge'}>{promo}</span>
                                 </div>
                               )}
@@ -3136,7 +3149,7 @@ if (!shop) {
                               ) : (
                                 <div className="sp-img-ph"><Package size={28} strokeWidth={1.5} /></div>
                               )}
-                              <div className="sp-badge-stack">
+                              <div className="sp-badge-stack">{price.sale && <span className="sp-flash-fire" role="img" aria-label="Flash sale">🔥</span>}
                                 {promo && (
                                   <span className={promo === 'Sale' || promo.includes('Sale') ? 'sp-sale-badge' : 'sp-featured-badge'}>
                                     {promo}
