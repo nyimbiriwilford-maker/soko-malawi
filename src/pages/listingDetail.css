@@ -100,7 +100,7 @@
 .ld-page .ld-bar .ld-btn.icon{flex:0 0 46px}
 .ld-page .ld-bar .ld-btn.gold{padding:0 12px}
 .ld-bar .ld-btn.icon span{display:none}
-@media(max-width:768px){.ld-bar{bottom:calc(var(--bottom-nav-h,60px) + env(safe-area-inset-bottom,0px));padding-bottom:7px}}
+@media(max-width:768px){body:has(.ld-bar){padding-bottom:0}.ld-page{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}}
 /* the chat-bot bubble would cover the action bar */
 @media(max-width:959px){body:has(.ld-bar) .sokobot-launcher{display:none}}
 

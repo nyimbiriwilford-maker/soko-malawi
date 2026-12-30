@@ -88,6 +88,7 @@ function AppMobileBottomNav({ enabled }) {
     p.startsWith('/onboarding') ||
     p.startsWith('/verify-payment') ||
     p.startsWith('/services/') ||
+    p.startsWith('/listing/') ||
     p.startsWith('/chat/') ||
     p === '/post' || p.startsWith('/post/') // focused flow: only its own action bar
   ) {
