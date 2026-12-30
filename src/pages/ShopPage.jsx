@@ -1369,14 +1369,14 @@ const css = `
 
   /* shop-cards: line icons and one card style on phones */
   .sp-link-btn, .sp-owner-btn, .sp-cover-overlay-btn, .sp-logo-overlay-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-  .sp-img-ph { color: #9AA69F; }
+  .sp-img-ph { color: #9AA69F; } @media (max-width: 900px) { .sp-root .sp-view-toggle { display: none; } }
   @media (max-width: 900px) {
     .sp-root .sp-cam-label { display: none; }
     .sp-root .sp-logo-overlay-btn::before, .sp-root .sp-cover-overlay-btn::before { content: none; }
     .sp-root .sp-logo-overlay-btn, .sp-root .sp-cover-overlay-btn { color: #13201A; gap: 0; }
     .sp-root .sp-listing-card { border-radius: 14px; box-shadow: none; height: 100%; }
     .sp-root .sp-listing-body { padding: 10px; gap: 4px; }
-    .sp-root .sp-listing-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; font-size: 13px; font-weight: 600; }
+    .sp-root .sp-listing-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 0; font-size: 13px; font-weight: 600; }
     .sp-root .sp-listing-price { font-size: 15px; font-weight: 800; }
     .sp-root .sp-listing-body .sp-listing-meta { display: flex; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; font-size: 11.5px; }
     .sp-root .sp-similar-followers,
@@ -1384,6 +1384,9 @@ const css = `
     .sp-root .sp-similar-bottom > span[style] { display: none !important; }
     .sp-root .sp-similar-bottom { justify-content: flex-start; }
   }
+  .sp-root .sp-place { display: flex; align-items: center; gap: 3px; min-width: 0; max-width: 100%; }
+  .sp-root .sp-place svg { flex-shrink: 0; }
+  .sp-root .sp-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 `
 
 const Icon = {
@@ -1415,6 +1418,22 @@ Check: () => <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#16a34a
 function initials(name) {
   if (!name) return '?'
   return name.trim().split(/\s+/).slice(0, 2).map(p => p[0]?.toUpperCase()).join('')
+}
+
+function retryImg(e) {
+  const img = e.currentTarget
+  if (img.dataset.retried) { img.style.display = 'none'; return }
+  img.dataset.retried = '1'
+  const src = img.src
+  setTimeout(() => { img.src = src + (src.includes('?') ? '&' : '?') + 'retry=1' }, 1500)
+}
+
+function placeOf(l) {
+  const seen = new Set()
+  return [l.area, l.city, (l.district || '').replace(/\s*district$/i, '')]
+    .map(v => (v || '').trim())
+    .filter(v => v && !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase()))
+    .join(', ')
 }
 
 export default function ShopPage() {
@@ -1630,7 +1649,7 @@ export default function ShopPage() {
           // Also include seller's products without shop_id so shops always show inventory.
           const LIVE = ['published', 'active']
           const LISTING_SELECT =
-            'id, title, price, price_type, images, city, district, promo_badge, flash_sale_price, flash_sale_expires_at, category, condition, featured, is_featured, featured_until, created_at, seller_id, shop_id, description, availability_status'
+            'id, title, price, price_type, images, area, city, district, promo_badge, flash_sale_price, flash_sale_expires_at, category, condition, featured, is_featured, featured_until, created_at, seller_id, shop_id, description, availability_status'
           let listingData = []
           let listErr = null
           if (shopData.owner_id) {
@@ -3019,7 +3038,7 @@ if (!shop) {
                           >
                             <div className="sp-list-thumb">
                               {cover ? (
-                                <img src={cover} alt="" loading="lazy" />
+                                <img src={cover} alt="" loading="lazy" onError={retryImg} />
                               ) : (
                                 <div className="sp-img-ph"><Package size={28} strokeWidth={1.5} /></div>
                               )}
@@ -3042,12 +3061,12 @@ if (!shop) {
                             <div className="sp-list-body">
                               <div className="sp-listing-title">{item.title}</div>
                               <div className="sp-listing-meta">
-                                {item.city && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><Icon.Pin /> {item.city}</span>}
-                                {item.city && cond && <span className="dot" />}
+                                {placeOf(item) && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><Icon.Pin /> {placeOf(item)}</span>}
+                                {placeOf(item) && cond && <span className="dot" />}
                                 {cond && <span>{cond}</span>}
                                 {item.category && (
                                   <>
-                                    {(item.city || cond) && <span className="dot" />}
+                                    {(placeOf(item) || cond) && <span className="dot" />}
                                     <span>{item.category}</span>
                                   </>
                                 )}
@@ -3087,7 +3106,7 @@ if (!shop) {
                           >
                             <div className="sp-listing-img-wrap">
                               {cover ? (
-                                <img src={cover} alt={item.title} loading="lazy" />
+                                <img src={cover} alt={item.title} loading="lazy" onError={retryImg} />
                               ) : (
                                 <div className="sp-img-ph"><Package size={28} strokeWidth={1.5} /></div>
                               )}
@@ -3117,9 +3136,9 @@ if (!shop) {
                                 <span className={price.sale ? 'sale' : ''}>{price.main}</span>
                               </div>
                               <div className="sp-listing-meta">
-                                {(item.city || item.district) && (
-                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                                    <Icon.Pin /> {item.city || item.district}
+                                {placeOf(item) && (
+                                  <span className="sp-place" title={placeOf(item)}>
+                                    <Icon.Pin /> <span>{placeOf(item)}</span>
                                   </span>
                                 )}
                                 {shop.rating > 0 && (
@@ -3549,7 +3568,7 @@ if (!shop) {
                     >
                       <div className="sp-feature-pick-thumb">
                         {cover ? (
-                          <img src={cover} alt="" loading="lazy" />
+                          <img src={cover} alt="" loading="lazy" onError={retryImg} />
                         ) : (
                           <div className="sp-img-ph" style={{ fontSize: 18 }}>📦</div>
                         )}
