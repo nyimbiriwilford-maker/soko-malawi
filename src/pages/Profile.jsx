@@ -25,7 +25,7 @@ import PhoneEdit from '../components/profile/PhoneEdit'
 import PhoneBuying from '../components/profile/PhoneBuying'
 import PhoneNetwork from '../components/profile/PhoneNetwork'
 import PhoneTrust from '../components/profile/PhoneTrust'
-import PhoneListings from '../components/profile/PhoneListings'
+import PhonePosts from '../components/profile/PhonePosts'
 import useVerificationAttention from '../hooks/useVerificationAttention'
 import SellerVerificationBanner from '../components/SellerVerificationBanner'
 import PendingVerificationCard from '../components/PendingVerificationCard'
@@ -2838,7 +2838,10 @@ export default function Profile() {
       <button type="button" className="me-back" onClick={() => { setMeOpen(false); if (window.history.state?.me) window.history.back() }}>‹ Profile</button>
 
       {meOpen && activeGroup === 'selling' && (
-        <PhoneListings
+        <PhonePosts
+          userId={user.id}
+          shop={shop}
+          shopPath={shopPath}
           items={sellingTab === 'sold' ? soldListings : activeListing}
           sold={sellingTab === 'sold'}
           onTab={(sold) => {
@@ -2908,8 +2911,7 @@ export default function Profile() {
       <div className="me-list">
         {/* me-selling */}
         {[
-          ['package', 'My listings', activeListing.length + ' active · ' + soldListings.length + ' sold', () => openGroup('selling')],
-          ['store', 'My shop', shop ? shop.name : 'Create your shop', () => navigate(shopPath)],
+          ['package', 'My posts', 'Listings, requests, services, shop', () => openGroup('selling')],
           ['heart', 'Saved', 'Listings, requests, shops, services', () => openGroup('saved')],
         ].map(([icon, title, sub, open]) => (
           <button type="button" className="me-row" key={title} onClick={open}>
