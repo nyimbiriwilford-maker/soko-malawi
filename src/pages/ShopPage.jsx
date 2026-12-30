@@ -1370,6 +1370,32 @@ const css = `
   /* shop-cards: line icons and one card style on phones */
   .sp-link-btn, .sp-owner-btn, .sp-cover-overlay-btn, .sp-logo-overlay-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .sp-img-ph { color: #9AA69F; } @media (max-width: 768px) { .sp-root { padding-bottom: 0; } } @media (max-width: 900px) { .sp-root > div[aria-hidden] { display: none; } .sp-root .sp-similar-wrap { box-shadow: none; border-bottom: 0; background: transparent; } .sp-root .sp-similar { padding-bottom: 16px; } .sp-root .sp-similar-grid { display: flex; overflow-x: auto; gap: 10px; scroll-snap-type: x mandatory; scrollbar-width: none; } .sp-root .sp-similar-card { flex: 0 0 136px; max-width: 136px; flex-direction: column; justify-content: flex-start; text-align: center; gap: 8px; padding: 14px 10px; box-shadow: none; scroll-snap-align: start; } .sp-root .sp-similar-avatar { width: 60px; height: 60px; border-radius: 50%; } .sp-root .sp-similar-info { width: 100%; flex: none; } .sp-root .sp-similar-name { justify-content: center; white-space: normal; line-height: 1.3; } .sp-root .sp-similar-name svg { flex-shrink: 0; } .sp-root .sp-similar-info .sp-similar-bottom { justify-content: center; } } @media (max-width: 900px) { .sp-root .sp-view-toggle { display: none; } } .sp-similar-place { font-size: 11px; color: #7C8981; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sp-root .sp-listing-price span { white-space: nowrap; } @media (max-width: 768px) { body:has(.sp-root) { background: #F6F8F7; padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } .sp-root, .sp-root.sp-theme-dark, .sp-root .sp-similar-wrap { background: #F6F8F7; } .sp-root .sp-similar-wrap { border-top: 0; } .sp-root .sp-similar-wrap .sp-similar { padding-bottom: 0; } }
+  /* shop-desktop */
+  @media (min-width: 901px) {
+    .sp-root .sp-stats, .sp-root .sp-sidebar, .sp-root .sp-tab-policies, .sp-root .sp-products-head,
+    .sp-root .sp-view-toggle, .sp-root .sp-followers-count, .sp-root .sp-similar-followers,
+    .sp-root .sp-listing-body .sp-listing-meta .dot, .sp-root .sp-listing-body .sp-listing-meta .dot + span { display: none !important; }
+    .sp-root .sp-m-only { display: block; }
+    .sp-root .sp-side-card.sp-m-only { margin-top: 12px; }
+    .sp-root .sp-cover { height: clamp(210px, 22vw, 280px); border-radius: 18px 18px 0 0; box-shadow: none; }
+    .sp-root .sp-cover:not(:has(img)) { background: repeating-radial-gradient(circle at 18% 130%, transparent 0 17px, rgba(255,255,255,.11) 18px 19px, transparent 20px 26px), repeating-radial-gradient(circle at 86% -40%, transparent 0 17px, rgba(255,214,120,.17) 18px 19px, transparent 20px 26px), radial-gradient(60% 120% at 88% 100%, rgba(244,183,64,.9), transparent 70%), linear-gradient(115deg, #06301F, #0B6B3E 55%, #12804C); }
+    .sp-root .sp-shophead-inner { margin-top: 0; border-top: 0; border-radius: 0 0 18px 18px; padding: 18px 22px 18px 196px; min-height: 108px; flex-wrap: nowrap; }
+    .sp-root .sp-logo-frame { top: -52px; width: 148px; height: 148px; border-radius: 22px; }
+    .sp-root .sp-shop-info { flex: 1; min-width: 0; }
+    .sp-root .sp-shophead-right { align-self: center; }
+    .sp-root .sp-owner-bar { display: flex; flex-wrap: nowrap; gap: 8px; }
+    .sp-root .sp-shop-meta .meta-followers-inline { display: inline !important; }
+    .sp-root .sp-shop-meta .meta-followers-inline::before { content: '· '; }
+    .sp-root .sp-tabs { position: sticky; top: calc(var(--sp-nav-offset) - 8px); z-index: 40; background: #F6F8F7; }
+    .sp-root .sp-main { grid-template-columns: minmax(0, 1fr); padding-bottom: 32px; }
+    .sp-root .sp-feature-mini { align-self: flex-end; margin-bottom: 10px; padding: 8px 14px; border: 1px solid #F4B740; border-radius: 10px; background: #FFF8E6; color: #6B4A00; font-family: inherit; font-weight: 700; cursor: pointer; }
+    .sp-root .sp-listings-toolbar { flex-wrap: nowrap; }
+    .sp-root .sp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .sp-root .sp-listing-card { height: 100%; }
+    .sp-root .sp-listing-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 0; }
+    .sp-root .sp-similar-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  }
+  @media (min-width: 1100px) { .sp-root .sp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @media (max-width: 900px) {
     .sp-root .sp-cam-label { display: none; }
     .sp-root .sp-logo-overlay-btn::before, .sp-root .sp-cover-overlay-btn::before { content: none; }
