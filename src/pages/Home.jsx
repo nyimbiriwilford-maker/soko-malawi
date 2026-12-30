@@ -1604,8 +1604,8 @@ function LatestListingCard({ listing, delay = 0, onClick, user, navigate, saved,
             }}
           />
         ) : (
-          <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 36, color: T.gray400 }}>
-            {meta.emoji}
+          <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9AA69F' }}>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5" /></svg>
           </div>
         )}
 
@@ -1669,14 +1669,14 @@ function LatestListingCard({ listing, delay = 0, onClick, user, navigate, saved,
         <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column' }}>
           <div className="soko-latest-footer" style={{ paddingTop: 10, borderTop: '1px solid #f1f3f4', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, minWidth: 0, flex: 1, fontSize: 12, fontWeight: 500, color: '#80868b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {Icon.pin(13)} {listing.city || 'Malawi'}
+              {Icon.pin(13)} <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{[...new Set([listing.area, listing.city, (listing.district || '').replace(/\s*district$/i, '')].map(v => (v || '').trim()).filter(Boolean))].join(', ') || 'Malawi'}</span>
             </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', flexShrink: 0, fontSize: 12, fontWeight: 500, color: '#80868b' }}>
+            <span className="soko-latest-time" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', flexShrink: 0, fontSize: 12, fontWeight: 500, color: '#80868b' }}>
               {Icon.clock(13)} {timeSincePosted(listing.created_at)}
             </span>
           </div>
           {isVerif && (
-            <div style={{ marginTop: 8 }}>
+            <div className="soko-latest-verified" style={{ marginTop: 8 }}>
               <span aria-label="Verified seller" style={{ display: 'inline-flex', alignSelf: 'flex-start', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 999, background: '#e8f0fe', color: '#1A73E8', fontSize: 12, fontWeight: 700, lineHeight: 1.2 }}>
                 <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1A73E8" d="M12 0a4 4 0 0 1 3.2 1.6 4 4 0 0 1 3.6 1 4 4 0 0 1 1 3.6A4 4 0 0 1 21.4 9.4a4 4 0 0 1 0 5.2A4 4 0 0 1 19.8 17.8a4 4 0 0 1-1 3.6 4 4 0 0 1-3.6 1A4 4 0 0 1 12 24a4 4 0 0 1-3.2-1.6 4 4 0 0 1-3.6-1 4 4 0 0 1-1-3.6A4 4 0 0 1 2.6 14.6a4 4 0 0 1 0-5.2A4 4 0 0 1 4.2 6.2a4 4 0 0 1 1-3.6 4 4 0 0 1 3.6-1A4 4 0 0 1 12 0Z"/><path d="m7.5 12.5 3 3 6-7" stroke="#fff" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
                 Verified seller
@@ -1757,6 +1757,16 @@ function LatestListingsSection({ listings, navigate, loading, user, savedIds, on
           flex-direction: column;
         }
         .soko-latest-body { gap: 0 !important; }
+        /* home-latest-card: same card as the shop page, on phones */
+        @media (max-width: 900px) {
+          .soko-latest-grid .soko-latest-card { border-radius: 14px !important; border-color: #E5E9E7 !important; box-shadow: none !important; }
+          .soko-latest-card .soko-latest-body { padding: 10px !important; }
+          .soko-latest-card .soko-latest-body .soko-latest-title { font-size: 13px !important; font-weight: 600 !important; white-space: normal !important; display: -webkit-box !important; -webkit-line-clamp: 2 !important; -webkit-box-orient: vertical !important; overflow: hidden !important; }
+          .soko-latest-card .soko-latest-body .soko-latest-price { font-size: 15px !important; margin-top: 4px !important; }
+          .soko-latest-card .soko-latest-footer { padding-top: 4px !important; border-top: 0 !important; }
+          .soko-latest-card .soko-latest-footer > span { font-size: 11.5px !important; }
+          .soko-latest-card .soko-latest-time, .soko-latest-card .soko-latest-verified { display: none !important; }
+        }
         .soko-latest-title {
           min-height: 0 !important;
           height: auto !important;
@@ -5004,7 +5014,7 @@ export default function Home() {
       // Phase 3.1 — featured discovery is a dedicated query only (featured_until > now).
       // Recent posts feed is separate and never used as the featured source.
       const LISTING_SELECT =
-        'id, title, price, price_type, images, city, category, condition, featured, is_featured, featured_until, flash_sale_price, flash_sale_expires_at, promo_badge, bulk_pricing, stock_qty, created_at, seller_id, shop_id, latitude, longitude, status, description, tags, contact_methods, call_number'
+        'id, title, price, price_type, images, area, district, city, category, condition, featured, is_featured, featured_until, flash_sale_price, flash_sale_expires_at, promo_badge, bulk_pricing, stock_qty, created_at, seller_id, shop_id, latitude, longitude, status, description, tags, contact_methods, call_number'
       const nowIso = new Date().toISOString()
       // Live listings may be `published` or `active` depending on env/admin path
       const LIVE = ['published', 'active']
