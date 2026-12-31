@@ -3147,7 +3147,7 @@ function BannerEditor({ banner, onSave, onCancel, saving }) {
     description: banner?.description || '',
     desktop_image_url: initialDesktopImage,
     mobile_image_url: banner?.mobile_image_url || '',
-    button_link: banner?.button_link || '/listings',
+    button_link: banner?.button_link || '/search',
     button_text: banner?.button_text || banner?.cta_label || 'Explore Marketplace',
     background_color: initialSolid,
     background_color_2: initialSecond,
@@ -3729,7 +3729,7 @@ function BannerEditor({ banner, onSave, onCancel, saving }) {
           <div>
             <div style={{ fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 4 }}>LINK</div>
             <input type="text" value={form.button_link} onChange={e => { set('button_link', e.target.value); setFormError('') }}
-              placeholder="/listings or https://example.com" style={i} />
+              placeholder="/search or https://example.com" style={i} />
             <div style={{ fontSize: 11, marginTop: 4, color: form.button_link.trim() && !linkValid ? '#dc2626' : '#888', overflowWrap: 'anywhere' }}>
               Internal path starts with /. External links must start with https:// and open in a new tab.
             </div>

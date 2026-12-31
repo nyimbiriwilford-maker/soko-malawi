@@ -377,7 +377,7 @@ function FeaturedListingsRow({ listings, navigate, loading }) {
           {total > 0 && (
             <button
               type="button"
-              onClick={() => navigate('/listings')}
+              onClick={() => navigate('/search')}
               style={{
                 border: 'none', background: 'transparent', cursor: 'pointer',
                 fontFamily: 'inherit', padding: 0,
@@ -458,7 +458,7 @@ function FeaturedListingsRow({ listings, navigate, loading }) {
             </div>
             {isMobile && total > initCount && (
               <div style={{ display: 'flex', justifyContent: 'center', marginTop: 20 }}>
-                <button type="button" className="view-more-btn" onClick={() => navigate('/listings')}>
+                <button type="button" className="view-more-btn" onClick={() => navigate('/search')}>
                   View All Featured Listings
                 </button>
               </div>

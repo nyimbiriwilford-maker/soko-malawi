@@ -27,7 +27,16 @@ const ShopPage          = lazyRetry(() => import('./pages/ShopPage'))
 const ShopsPage         = lazyRetry(() => import('./pages/ShopsPage'))
 const SearchPage        = lazyRetry(() => import('./pages/SearchPage'))
 const ExplorePage       = lazyRetry(() => import('./pages/ExplorePage'))
-const ListingsPage      = lazyRetry(() => import('./pages/ListingsPage'))
+// Old /listings links and bookmarks go to search
+function ListingsRedirect() {
+  const params = new URLSearchParams(useLocation().search)
+  if (params.has('cat')) {
+    params.set('category', params.get('cat'))
+    params.delete('cat')
+  }
+  const query = params.toString()
+  return <Navigate to={query ? `/search?${query}` : '/search'} replace />
+}
 const SafetyPage        = lazyRetry(() => import('./pages/SafetyPage'))
 const ServiceDetailsPage = lazyRetry(() => import('./pages/ServiceDetailsPage'))
 
@@ -498,7 +507,7 @@ const [installPrompt, setInstallPrompt] = useState(null)
             <Route path="/shops"                   element={authed ? <ShopsPage />      : <Navigate to="/login" />} />
             <Route path="/search"                  element={authed ? <SearchPage />     : <Navigate to="/login" />} />
 <Route path="/explore"                 element={authed ? <ExplorePage />    : <Navigate to="/login" />} />
-            <Route path="/listings"                element={authed ? <ListingsPage />   : <Navigate to="/login" />} />
+            <Route path="/listings"                element={<ListingsRedirect />} />
             <Route path="/safety"                  element={authed ? <SafetyPage />    : <Navigate to="/login" />} />
             <Route path="/jobs"                    element={<Navigate to="/" replace />} />
             <Route path="/jobs/*"                  element={<Navigate to="/" replace />} />

@@ -1542,7 +1542,7 @@ function LatestListingsSection({ listings, navigate, loading, user, savedIds, on
           </div>
           <button
             type="button"
-            onClick={() => navigate('/listings')}
+            onClick={() => navigate('/search')}
             style={{
               border: 'none', background: 'transparent', cursor: 'pointer',
               fontFamily: 'inherit', padding: 0,
@@ -1577,7 +1577,7 @@ function LatestListingsSection({ listings, navigate, loading, user, savedIds, on
           <div className="soko-latest-browse-wrap" style={{ display: 'flex', justifyContent: 'center' }}>
             <button
               type="button"
-              onClick={() => navigate('/listings')}
+              onClick={() => navigate('/search')}
               className="soko-btn-outline"
               style={{
                 background: '#fff', color: T.gray800, border: `1.5px solid ${T.gray200}`,
@@ -4024,7 +4024,7 @@ export function HeroBanner({ navigate, slides: externalSlides, previewMode = nul
     const parsed = parseBannerLink(rawLink)
     return {
       type: parsed.type === 'invalid' ? 'internal' : parsed.type,
-      href: parsed.type === 'invalid' ? '/listings' : parsed.href,
+      href: parsed.type === 'invalid' ? '/search' : parsed.href,
     }
   }
 
@@ -4369,7 +4369,7 @@ function SellCtaBanner({ navigate }) {
               <button type="button" className="soko-bb-btn soko-bb-btn-gold" onClick={() => navigate('/post')}>
                 Sell Now {Icon.chevR(14)}
               </button>
-              <button type="button" className="soko-bb-btn soko-bb-btn-ghost" onClick={() => navigate('/listings')}>
+              <button type="button" className="soko-bb-btn soko-bb-btn-ghost" onClick={() => navigate('/search')}>
                 See listings
               </button>
             </div>
