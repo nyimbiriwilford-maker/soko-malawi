@@ -236,7 +236,7 @@ export default function SokoNav({
            border-bottom: 1px solid #eef0f2;
            box-shadow: none;
         }
-        .soko-nav-mobile, .soko-chips { display: none; }
+        .soko-nav-mobile, .soko-search-row, .soko-chips { display: none; }
         .soko-scroll { scrollbar-width: none; }
         .soko-scroll::-webkit-scrollbar { display: none; }
         .soko-quick-scroll { scrollbar-width: none; }
@@ -248,8 +248,7 @@ export default function SokoNav({
         .soko-post-item { position: relative; }
         .soko-post-item.is-status { border: 1px solid rgba(15,157,88,0.14); border-radius: 10px; }
         @media (max-width: 768px) {
-          /* logo row scrolls away, search stays pinned */
-          .soko-nav-glass { top: -50px !important; background: #fff !important; box-shadow: none !important; }
+          .soko-nav-glass { top: 0 !important; background: #fff !important; box-shadow: none !important; }
           .soko-nav-mobile {
             display: flex !important;
             flex-direction: column;
@@ -257,6 +256,7 @@ export default function SokoNav({
             padding: 10px 14px;
             box-sizing: border-box;
           }
+          .soko-search-row { display: block; padding: 10px 14px 0; }
           .soko-search-pill {
             display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 14px;
             background: #f1f3f4; border: none; border-radius: 12px; color: #5f6368;
@@ -492,37 +492,12 @@ export default function SokoNav({
               )}
             </button>
 
-            {/* Profile / Account */}
-            <button
-              type="button"
-              onClick={() => navigate('/profile')}
-              aria-label="My Profile"
-              style={{
-                width: 40, height: 40, borderRadius: 14, padding: 0,
-                background: user?.avatar_url ? 'transparent' : 'linear-gradient(135deg, #0F9D58, #0a7a44)',
-                border: '2px solid rgba(15,157,88,0.35)', overflow: 'hidden',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: '#fff', fontSize: 15, fontWeight: 800, flexShrink: 0,
-                cursor: 'pointer',
-                transition: 'transform 0.14s, box-shadow 0.14s',
-                boxShadow: '0 2px 8px rgba(15,157,88,0.22)',
-                WebkitTapHighlightColor: 'transparent',
-              }}>
-              {user?.avatar_url
-                ? <img src={user.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : (user?.email?.[0] || user?.full_name?.[0] || 'S').toUpperCase()}
-            </button>
               </>
             )}
 
           </div>
         </div>
 
-        {/* Row 2: search */}
-        <button type="button" className="soko-search-pill" aria-label="Search" onClick={() => navigate('/search?focus=1')}>
-          {Icon.search(18)}
-          <span>{search || 'Search products, shops, services…'}</span>
-        </button>
 
       </div>
       {/* ════════════════════ END MOBILE HEADER ════════════════════ */}
@@ -544,6 +519,12 @@ export default function SokoNav({
       </div>
 
     </nav>
+    <div className="soko-search-row">
+      <button type="button" className="soko-search-pill" aria-label="Search" onClick={() => navigate('/search?focus=1')}>
+        {Icon.search(18)}
+        <span>{search || 'Search products, shops, services…'}</span>
+      </button>
+    </div>
     {!hidePillars && window.location.pathname !== '/search' && (
       <div className="soko-chips">
         {SOKO_PILLARS.filter(p => ['shops', 'lookingfor', 'services'].includes(p.key)).map(p => (
