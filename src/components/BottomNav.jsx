@@ -716,4 +716,14 @@ const premiumCss = `
     .sbn-fab { width: 46px; height: 46px; }
     .sbn-fab-core { width: 46px; height: 46px; }
   }
+  /* Compact round Post button, fits inside the bar */
+  .sbn-fab,
+  .sbn-fab-wrap .sbn-fab { width: 44px; height: 36px; min-height: 36px; }
+  .sbn-fab-wrap .sbn-fab-core {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    box-shadow: none;
+  }
+
 `
