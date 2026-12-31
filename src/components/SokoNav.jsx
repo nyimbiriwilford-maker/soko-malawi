@@ -225,6 +225,7 @@ export default function SokoNav({
 }
 
   return (
+    <>
     <nav className="soko-nav-glass">
       <style>{`
         .soko-nav-glass {
@@ -235,7 +236,7 @@ export default function SokoNav({
            border-bottom: 1px solid #eef0f2;
            box-shadow: none;
         }
-        .soko-nav-mobile { display: none; }
+        .soko-nav-mobile, .soko-chips { display: none; }
         .soko-scroll { scrollbar-width: none; }
         .soko-scroll::-webkit-scrollbar { display: none; }
         .soko-quick-scroll { scrollbar-width: none; }
@@ -247,52 +248,33 @@ export default function SokoNav({
         .soko-post-item { position: relative; }
         .soko-post-item.is-status { border: 1px solid rgba(15,157,88,0.14); border-radius: 10px; }
         @media (max-width: 768px) {
+          /* logo row scrolls away, search stays pinned */
+          .soko-nav-glass { top: -50px !important; background: #fff !important; box-shadow: none !important; }
           .soko-nav-mobile {
             display: flex !important;
-            flex-direction: column !important;
-            padding: 10px max(16px, env(safe-area-inset-left)) 10px max(16px, env(safe-area-inset-right)) !important;
-            width: 100% !important;
-            gap: 10px !important;
-            box-sizing: border-box !important;
-            position: relative !important;
-            overflow: hidden !important;
-            background:
-              radial-gradient(120% 120% at 100% -20%, rgba(15,157,88,0.10) 0%, rgba(15,157,88,0) 42%),
-              radial-gradient(90% 90% at -10% 120%, rgba(249,171,0,0.07) 0%, rgba(249,171,0,0) 46%),
-              linear-gradient(180deg, #ffffff 0%, #fcfdfc 100%) !important;
-             border-bottom: 1px solid #eef0f2 !important;
-             box-shadow: none !important;
+            flex-direction: column;
+            gap: 8px;
+            padding: 10px 14px;
+            box-sizing: border-box;
           }
-          .soko-nav-mobile::before,
-          .soko-nav-mobile::after {
-            content: '';
-            position: absolute;
-            border-radius: 50%;
-            pointer-events: none;
-            z-index: 0;
+          .soko-search-pill {
+            display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 14px;
+            background: #f1f3f4; border: none; border-radius: 12px; color: #5f6368;
+            font-family: inherit; font-size: 14px; text-align: left; cursor: pointer;
           }
-          .soko-nav-mobile::before {
-            width: 130px;
-            height: 130px;
-            top: -70px;
-            right: -45px;
-            background: radial-gradient(circle, rgba(15,157,88,0.09) 0%, rgba(15,157,88,0) 70%);
+          .soko-search-pill span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+          .soko-chips { display: flex; gap: 8px; padding: 10px 14px 2px; overflow-x: auto; scrollbar-width: none; }
+          .soko-chips button {
+            display: flex; align-items: center; gap: 6px; flex-shrink: 0; height: 36px; padding: 0 8px; flex: 1 0 auto; justify-content: center;
+            background: #fff; border: 1px solid #e8eaed; border-radius: 999px; color: #374151;
+            font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
           }
-          .soko-nav-mobile::after {
-            width: 90px;
-            height: 90px;
-            bottom: -55px;
-            left: -35px;
-            background: radial-gradient(circle, rgba(249,171,0,0.07) 0%, rgba(249,171,0,0) 70%);
-          }
-          .soko-nav-mobile > * { position: relative; z-index: 1; }
-          .soko-nav-mobile button:active { transform: scale(0.94); }
+          .soko-chips button.is-active { background: #e8f5ee; border-color: #0F9D58; color: #0a7a44; }
           .soko-nav-desktop { display: none !important; }
           .soko-pillar-row { display: none !important; }
         }
         @media (max-width: 360px) {
           .soko-nav-mobile { padding-left: 12px !important; padding-right: 12px !important; gap: 9px !important; }
-          .soko-nav-mobile button[aria-label="Search"],
           .soko-nav-mobile button[aria-label="Notifications"],
           .soko-nav-mobile button[aria-label="My Profile"] { width: 38px; height: 38px; }
         }
@@ -470,21 +452,6 @@ export default function SokoNav({
           {/* Right side: Search + Notification Bell + Profile */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
 
-            {/* Search icon button */}
-            <button
-              type="button"
-              onClick={() => navigate('/search?focus=1')}
-              aria-label="Search"
-              style={{
-                width: 40, height: 40, padding: 0,
-                background: 'none', border: 'none',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                cursor: 'pointer', color: '#334155', flexShrink: 0,
-                transition: 'transform 0.14s, color 0.14s',
-                WebkitTapHighlightColor: 'transparent',
-              }}>
-              {Icon.search(20)}
-            </button>
 
             {isGuest ? (
               <button type="button" onClick={() => navigate('/login')}
@@ -551,32 +518,11 @@ export default function SokoNav({
           </div>
         </div>
 
-        {/* Row 2: Smart quick actions (plain icons, mobile) */}
-        <div style={{ display: hidePillars ? 'none' : 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '2px 0' }}>
-          {SOKO_PILLARS.filter(p => p.key !== 'verify').map(p => {
-            const isActive = p.key === activePillar
-            return (
-              <button
-                key={p.key}
-                type="button"
-                aria-label={p.label}
-                onClick={() => navigate(p.path)}
-                style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  width: 40, height: 40,
-                  padding: 0,
-                  background: 'none', border: 'none',
-                  cursor: 'pointer',
-                  color: isActive ? T.green : '#64748b',
-                  fontFamily: 'inherit',
-                  transition: 'transform 0.14s, color 0.14s',
-                  WebkitTapHighlightColor: 'transparent',
-                }}>
-                {p.mobileIcon ? p.mobileIcon(isActive ? 21 : 19) : p.icon(isActive ? 20 : 19)}
-              </button>
-            )
-          })}
-        </div>
+        {/* Row 2: search */}
+        <button type="button" className="soko-search-pill" aria-label="Search" onClick={() => navigate('/search?focus=1')}>
+          {Icon.search(18)}
+          <span>{search || 'Search products, shops, services…'}</span>
+        </button>
 
       </div>
       {/* ════════════════════ END MOBILE HEADER ════════════════════ */}
@@ -598,5 +544,16 @@ export default function SokoNav({
       </div>
 
     </nav>
+    {!hidePillars && window.location.pathname !== '/search' && (
+      <div className="soko-chips">
+        {SOKO_PILLARS.filter(p => ['shops', 'lookingfor', 'services'].includes(p.key)).map(p => (
+          <button key={p.key} type="button" className={p.key === activePillar ? 'is-active' : ''} onClick={() => navigate(p.path)}>
+            {p.icon(14)}
+            {p.key === 'lookingfor' ? 'Looking For' : p.label}
+          </button>
+        ))}
+      </div>
+    )}
+    </>
   )
 }
