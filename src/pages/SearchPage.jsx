@@ -8,6 +8,7 @@ import React, {
   useEffect, useState, useMemo, useCallback, useRef,
 } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Smartphone, Shirt, Footprints, Car, Sofa, Laptop } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { isListingFeatured, isJobListing, rotateFeaturedFairly } from '../utils/homeUtils'
 import SokoNav from '../components/SokoNav'
@@ -554,13 +555,15 @@ const SUGGESTIONS = [
   'View latest products just added',
 ]
 
+const notExpired = () => `expires_at.is.null,expires_at.gt.${new Date().toISOString()}`
+
 const POPULAR_CATEGORIES = [
-  { key:'Phones & Tablets', label:'Phones & Tablets', icon:'📱' },
-  { key:"Men's Wear", label:"Men's Wear", icon:'👔' },
-  { key:'Shoes', label:'Shoes', icon:'👟' },
-  { key:'Cars', label:'Cars', icon:'🚗' },
-  { key:'Furniture', label:'Furniture', icon:'🛋️' },
-  { key:'Electronics', label:'Electronics', icon:'💻' },
+  { key:'Phones & Tablets', label:'Phones & Tablets', icon:Smartphone },
+  { key:"Men's Wear", label:"Men's Wear", icon:Shirt },
+  { key:'Shoes', label:'Shoes', icon:Footprints },
+  { key:'Cars', label:'Cars', icon:Car },
+  { key:'Furniture', label:'Furniture', icon:Sofa },
+  { key:'Electronics', label:'Electronics', icon:Laptop },
 ]
 
 function EmptyState({ query, onClearFilters, onNotify, label, user, latestProducts, navigate }) {
@@ -588,7 +591,7 @@ function EmptyState({ query, onClearFilters, onNotify, label, user, latestProduc
           {POPULAR_CATEGORIES.map(cat => (
             <button key={cat.key} type="button" onClick={() => navigate(`/search?category=${encodeURIComponent(cat.key)}`)}
               style={{ display:'inline-flex', alignItems:'center', gap:6, background:'#fff', border:`1px solid ${T.gray200}`, borderRadius:12, padding:'8px 14px', fontSize:12, fontWeight:700, color:T.gray800, cursor:'pointer', fontFamily:'inherit', transition:'all 0.15s' }}>
-              <span style={{ fontSize:16 }}>{cat.icon}</span>
+              <cat.icon size={18} strokeWidth={1.8} color={T.green} aria-hidden />
               {cat.label}
             </button>
           ))}
@@ -1021,7 +1024,7 @@ const locationParam = searchParams.get('location') || ''
         safe(async () => {
           const { data, count } = await supabase.from('buyer_requests')
             .select('id,title,budget,city', { count: 'exact' })
-            .not('status','eq','fulfilled').ilike('title',`%${q}%`).limit(LIMITS.requests)
+            .not('status','eq','fulfilled').or(notExpired()).ilike('title',`%${q}%`).limit(LIMITS.requests)
           return { data: data || [], count: count || 0 }
         }),
       ])
@@ -1070,7 +1073,7 @@ const locationParam = searchParams.get('location') || ''
         return count || 0
       }),
       safe(async () => {
-        const { count } = await supabase.from('buyer_requests').select('id', { count:'exact', head:true }).not('status', 'eq', 'fulfilled').ilike('title', `%${q}%`)
+        const { count } = await supabase.from('buyer_requests').select('id', { count:'exact', head:true }).not('status', 'eq', 'fulfilled').or(notExpired()).ilike('title', `%${q}%`)
         return count || 0
       }),
       safe(async () => {
@@ -1250,7 +1253,7 @@ const locationParam = searchParams.get('location') || ''
     let query = supabase
       .from('buyer_requests')
       .select('id, title, description, category, city, cities, created_at, budget, offer_count, urgency, status, image_url, image_urls, view_count, expires_at, user_id, profiles:user_id(full_name, avatar_url, is_verified)', { count: 'exact' })
-      .not('status', 'eq', 'fulfilled')
+      .not('status', 'eq', 'fulfilled').or(notExpired())
       .ilike('title', `%${queryParam}%`)
 
     switch (currentSort) {

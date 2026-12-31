@@ -25,7 +25,7 @@ function useTerms() {
       supabase.from('listings').select('title').eq('status', 'published').order('created_at', { ascending: false }).limit(500),
       supabase.from('shops').select('name').eq('is_active', true).limit(200),
       supabase.from('services').select('name').eq('status', 'active').limit(200),
-      supabase.from('buyer_requests').select('title').neq('status', 'fulfilled').limit(200),
+      supabase.from('buyer_requests').select('title').neq('status', 'fulfilled').or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).limit(200),
     ]).then(results => {
       const count = new Map()
       results.flatMap(r => r.data || []).forEach(row => {
