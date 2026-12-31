@@ -528,26 +528,7 @@ function GlobalStyles() {
       .soko-btn-dark:hover { background: #000; box-shadow: 0 4px 16px rgba(0,0,0,.18); transform: translateY(-1px); }
       .soko-btn-dark:active { transform: scale(.98); }
 
-      .soko-cat-grid {
-        align-items: stretch;
-      }
-      .soko-cat-tile {
-        min-height: 116px;
-      }
-      @media (hover: hover) and (pointer: fine) {
-        .soko-cat-tile:hover { border-color:${T.gray200} !important; box-shadow:${T.shadow}; transform: translateY(-2px); }
-      }
-      .soko-cat-tile:active { transform: translateY(-1px); }
-      .soko-cat-icon-wrap {
-        box-shadow: inset 0 0 0 1px rgba(255,255,255,0.75), 0 2px 6px rgba(15,23,42,0.08);
-      }
-      .soko-cat-more {
-        border-style: dashed !important;
-      }
 
-      @media (max-width: 1200px) {
-        .soko-cat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
-      }
 
       @media (max-width: 980px) {
         .soko-trust-grid { grid-template-columns: repeat(2,1fr) !important; }
@@ -564,50 +545,6 @@ function GlobalStyles() {
           max-width: none !important;
           width: 100% !important;
         }
-        .cat-header-row {
-          padding: 0 20px;
-          margin-bottom: 12px !important;
-        }
-          .soko-cat-grid {
-            display: grid !important;
-            grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-            gap: 8px !important;
-            padding: 8px 20px 16px !important;
-            margin: 0 !important;
-          width: 100% !important;
-          max-width: 100% !important;
-          overflow: visible !important;
-        }
-        .soko-cat-grid .soko-cat-tile {
-          width: auto !important;
-          min-width: 0 !important;
-          max-width: none !important;
-          padding: 10px 6px 9px !important;
-          border-radius: 12px !important;
-          gap: 6px !important;
-          min-height: 96px;
-          display: flex !important;
-          flex-direction: column !important;
-          justify-content: flex-start;
-        }
-        .soko-cat-grid .soko-cat-icon-wrap {
-          width: 34px !important;
-          height: 34px !important;
-          border-radius: 10px !important;
-        }
-        .soko-cat-grid .soko-cat-sub { display: none !important; }
-        .soko-cat-grid .soko-cat-label {
-          font-size: 10.5px !important;
-          line-height: 1.15 !important;
-          text-align: center;
-          white-space: nowrap !important;
-          overflow: hidden !important;
-          text-overflow: ellipsis !important;
-          width: 100%;
-        }
-      }
-      @media (max-width: 980px) and (orientation: landscape) {
-        .soko-cat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
       }
 /* ── Desktop only: compact all categories into ONE horizontal row (mobile untouched) ── */
       @media (min-width: 768px) {
@@ -619,71 +556,8 @@ function GlobalStyles() {
           margin-top: 20px !important;
           margin-bottom: 0 !important;
         }
-        .cat-header-row {
-          padding: 0 24px;
-        }
-        .soko-cat-grid {
-          padding: 8px 24px 16px !important;
-          grid-template-columns: repeat(9, minmax(0, 1fr)) !important;
-          gap: 10px !important;
-        }
-        .soko-cat-grid .soko-cat-tile {
-          min-height: 0 !important;
-          padding: 12px 6px 10px !important;
-          gap: 6px !important;
-        }
-        .soko-cat-grid .soko-cat-icon-wrap {
-          width: 32px !important;
-          height: 32px !important;
-          border-radius: 10px !important;
-        }
-        .soko-cat-grid .soko-cat-sub { display: none !important; }
-        .soko-cat-grid .soko-cat-label {
-          font-size: 11px !important;
-          line-height: 1.1 !important;
-          white-space: nowrap !important;
-          overflow: hidden !important;
-          text-overflow: ellipsis !important;
-          max-width: 100% !important;
-        }
-      }
-      @media (max-width: 640px) {
-        .soko-cat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
-      }
-      @media (max-width: 420px) {
-        .soko-cat-grid { gap: 7px !important; }
-        .soko-cat-grid .soko-cat-tile {
-          min-height: 92px;
-          padding: 9px 6px 8px !important;
-        }
       }
       @media (max-width: 768px) {
-        .cat-header-row {
-          padding: 0 14px;
-          gap: 12px;
-        }
-        .cat-header-row > div:first-child { flex: 1; min-width: 0; }
-        .cat-header-row > button { flex-shrink: 0; }
-        .soko-cat-grid {
-          display: flex !important;
-          flex-direction: row !important;
-          flex-wrap: nowrap !important;
-          overflow-x: auto !important;
-          overflow-y: hidden !important;
-          -webkit-overflow-scrolling: touch;
-          scrollbar-width: none;
-          -ms-overflow-style: none;
-          gap: 8px !important;
-          padding: 8px 14px 16px !important;
-        }
-        .soko-cat-grid::-webkit-scrollbar { display: none !important; }
-        .soko-cat-grid .soko-cat-tile {
-          flex: 0 0 auto !important;
-          width: calc((100vw - 44px) / 3) !important;
-          min-width: calc((100vw - 44px) / 3) !important;
-          max-width: calc((100vw - 44px) / 3) !important;
-          min-height: 92px !important;
-        }
         /* ── App shell (not a website) ── */
         .soko-v3 {
           /* Bottom clearance comes from body (bottom nav) — keep shell light */
@@ -948,11 +822,6 @@ function GlobalStyles() {
       }
       @media (min-width: 768px) {
         .soko-cat-section { padding: 0 24px 0 !important; }
-        .cat-header-row { padding: 0 !important; }
-        .soko-cat-grid { padding: 8px 0 16px !important; }
-      }
-      @media (min-width: 1024px) {
-        .soko-cat-grid { grid-template-columns: repeat(8, minmax(0, 1fr)) !important; }
       }
       @media (max-width: 380px) {
         .soko-listings-grid {
@@ -1067,72 +936,47 @@ function formatPrice(n) {
    no overflow tile).
 ───────────────────────────────────────────────────────────────────────────── */
 const QUICK_CATEGORIES = [
-  { key: 'all',         label: 'All Categories', sub: 'Browse everything', icon: LayoutGrid, fg: '#1a7a4a', bg: '#e8f5ee', isAll: true },
-  { key: 'Vehicles',    label: 'Vehicles',       sub: 'Cars and bikes',    icon: Car,        fg: '#1d4ed8', bg: '#dbeafe' },
-  { key: 'Electronics', label: 'Electronics',    sub: 'Phones and laptops',icon: Smartphone, fg: '#7c3aed', bg: '#ede9fe' },
-  { key: 'Clothing',    label: 'Fashion',        sub: 'Clothes and shoes', icon: Shirt,      fg: '#be185d', bg: '#fce7f3' },
-  { key: 'Property',    label: 'Property',       sub: 'Houses and land',   icon: House,      fg: '#ea580c', bg: '#ffedd5' },
-  { key: 'Agriculture', label: 'Agriculture',    sub: 'Farm and produce',  icon: Sprout,     fg: '#16a34a', bg: '#dcfce7' },
-  { key: 'Services',    label: 'Services',       sub: 'Trusted experts',   icon: Wrench,     fg: '#475569', bg: '#f1f5f9', isServices: true },
+  { key: 'Vehicles',    label: 'Vehicles',    icon: Car,        fg: '#1d4ed8', bg: '#dbeafe' },
+  { key: 'Electronics', label: 'Electronics', icon: Smartphone, fg: '#7c3aed', bg: '#ede9fe' },
+  { key: 'Clothing',    label: 'Fashion',     icon: Shirt,      fg: '#be185d', bg: '#fce7f3' },
+  { key: 'Property',    label: 'Property',    icon: House,      fg: '#ea580c', bg: '#ffedd5' },
+  { key: 'Agriculture', label: 'Agriculture', icon: Sprout,     fg: '#16a34a', bg: '#dcfce7' },
+  { key: 'Services',    label: 'Services',    icon: Wrench,     fg: '#475569', bg: '#f1f5f9', to: '/services' },
 ]
 
-function CategoryGrid({ navigate, onCategoryChange }) {
-  function handleClick(item) {
-    if (item.isServices)  return navigate('/services')
-    if (item.isAll) return navigate('/search')
-    navigate(`/search?category=${encodeURIComponent(item.key)}`)
+const categoryCss = `
+  .hm-cat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; }
+  .hm-cat-head button { background: none; border: none; padding: 8px 0; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .hm-cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 14px; }
+  .hm-cat-tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 4px; background: #fff; border: 1px solid #e8eaed; border-radius: 14px; font-family: inherit; cursor: pointer; }
+  .hm-cat-tile:active { transform: scale(0.97); }
+  .hm-cat-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; }
+  .hm-cat-label { font-size: 12px; font-weight: 700; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (min-width: 769px) {
+    .hm-cat-head { padding: 0; }
+    .hm-cat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; padding: 8px 0; }
   }
+`
 
+function CategoryGrid({ navigate }) {
   return (
-    <section className="soko-cat-section" style={{ padding: '0 20px 0', background: 'transparent', marginBottom: 0 }}>
+    <section className="soko-cat-section">
+      <style>{categoryCss}</style>
       <div style={{ maxWidth: 1400, margin: '0 auto' }}>
-        {/* — Section header — */}
-        <div className="cat-header-row" style={{ display:'flex', alignItems:'flex-end', justifyContent:'space-between', marginBottom:20 }}>
-          <div>
-            <div className="soko-std-title" style={{ fontFamily:T.fontDisplay, fontSize:20, fontWeight:800, color:'#202124', letterSpacing:-0.3, lineHeight:1.2, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>Shop by Category</div>
-            <div style={{ fontSize:13, color:'#5f6368', fontWeight:500, marginTop:4, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>Trusted categories for faster discovery</div>
-          </div>
-          <button type="button" onClick={() => navigate('/search')}
-            style={{ background:'none', border:'none', padding:0, fontSize:13, fontWeight:700, color:T.green, cursor:'pointer', fontFamily:'inherit', whiteSpace:'nowrap', display:'flex', alignItems:'center', gap:4 }}>
-            View All <span style={{ fontSize:14, lineHeight:1 }}>→</span>
-          </button>
+        <div className="hm-cat-head">
+          <div className="soko-std-title" style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800, color: '#202124' }}>Shop by Category</div>
+          <button type="button" onClick={() => navigate('/search')} style={{ color: T.green }}>View All →</button>
         </div>
-        <div
-          className="soko-cat-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-            gap: 12,
-          }}
-        >
-          {QUICK_CATEGORIES.map(item => (
-            <button key={item.key} onClick={() => handleClick(item)} className="soko-cat-tile" style={{
-              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10,
-              background: '#ffffff', border: '1px solid #e8eaed', boxShadow: '0 1px 2px rgba(16,24,40,0.04), 0 4px 12px rgba(16,24,40,0.05)', cursor: 'pointer', padding: '18px 8px 16px',
-              borderRadius: 16, transition: 'border-color .15s, box-shadow .15s, transform .15s',
-              boxSizing: 'border-box',
-            }}>
-              <div className="soko-cat-icon-wrap" style={{ width: 44, height: 44, borderRadius: 12, background: item.bg, color: item.fg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <item.icon size={22} strokeWidth={2.2} aria-hidden />
-              </div>
-              <div style={{ textAlign: 'center', minWidth: 0, width: '100%' }}>
-                <div className="soko-cat-label" style={{ fontSize: 13, fontWeight: 700, color: T.gray900 }}>{item.label}</div>
-                <div className="soko-cat-sub" style={{ fontSize: 10.5, color: T.gray600, marginTop: 1 }}>{item.sub}</div>
-              </div>
+        <div className="hm-cat-grid">
+          {QUICK_CATEGORIES.map(({ key, label, icon: Icon, fg, bg, to }) => (
+            <button key={key} type="button" className="hm-cat-tile"
+              onClick={() => navigate(to || `/search?category=${encodeURIComponent(key)}`)}>
+              <span className="hm-cat-ic" style={{ background: bg, color: fg }}>
+                <Icon size={21} strokeWidth={2.2} aria-hidden />
+              </span>
+              <span className="hm-cat-label" style={{ color: T.gray900 }}>{label}</span>
             </button>
           ))}
-          <button onClick={() => navigate('/search')} className="soko-cat-tile soko-cat-more" style={{
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8,
-            background: '#ffffff', border: '1px solid #e8eaed', boxShadow: '0 1px 2px rgba(16,24,40,0.04), 0 4px 12px rgba(16,24,40,0.05)', cursor: 'pointer', padding: '18px 8px 16px',
-            borderRadius: 16, transition: 'border-color .15s, box-shadow .15s, transform .15s',
-            boxSizing: 'border-box',
-          }}>
-            <div className="soko-cat-icon-wrap" style={{ width: 44, height: 44, borderRadius: 12, background: '#f1f3f4', color: '#6b7280', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Ellipsis size={22} strokeWidth={2.2} aria-hidden />
-            </div>
-            <div className="soko-cat-label" style={{ fontSize: 13.5, fontWeight: 700, color: T.gray900 }}>More</div>
-            <div className="soko-cat-sub" style={{ fontSize: 10.5, color: T.gray600 }}>View all</div>
-          </button>
         </div>
       </div>
     </section>
