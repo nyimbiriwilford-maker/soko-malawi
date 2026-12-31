@@ -13,6 +13,10 @@ import { isListingFeatured, isJobListing, rotateFeaturedFairly } from '../utils/
 import SokoNav from '../components/SokoNav'
 import SearchListingCard from '../components/SearchListingCard'
 import NotifyMeModal from '../components/NotifyMeModal'
+import LookingForRequestCard, { LOOKING_FOR_CARD_CSS } from '../components/LookingFor/LookingForRequestCard'
+import { useSavedRequests } from '../components/LookingFor/useSavedRequests'
+import { useOfferedRequests } from '../components/LookingFor/useRequests'
+import { makeOffer } from '../lib/makeOffer'
 
 /* -----------------------------------------------------------------------------
    DESIGN TOKENS
@@ -511,28 +515,6 @@ function ServiceResultCard({ service, delay, onClick }) {
 /* -----------------------------------------------------------------------------
    REQUEST RESULT CARD - People Looking For tab
 ----------------------------------------------------------------------------- */
-function RequestResultCard({ request, delay, onClick }) {
-  return (
-    <div className="sp-row-card" style={{ animationDelay:`${delay}s` }} onClick={onClick}>
-      <div style={{ width:42, height:42, borderRadius:10, background:T.violetL, color:T.violet, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>{Icon.handshake(18)}</div>
-      <div style={{ flex:1, minWidth:0 }}>
-        <div style={{ display:'flex', alignItems:'center', gap:5 }}>
-          <span style={{ fontSize:14, fontWeight:700, color:T.gray900, overflow:'hidden', display:'-webkit-box', WebkitLineClamp:1, WebkitBoxOrient:'vertical' }}>{request.title}</span>
-          {request.urgency === 'urgent' && (
-            <span style={{ background:T.red, color:'#fff', borderRadius:50, padding:'2px 7px', fontSize:9.5, fontWeight:800, flexShrink:0 }}>URGENT</span>
-          )}
-        </div>
-        <div style={{ display:'flex', alignItems:'center', gap:10, fontSize:11.5, color:T.gray600, marginTop:2, flexWrap:'wrap' }}>
-          <span style={{ color:T.green, fontWeight:700 }}>{request.budget ? `MK ${Number(request.budget).toLocaleString()}` : 'Negotiable'}</span>
-          <span style={{ display:'flex', alignItems:'center', gap:3 }}>{Icon.pin(11)} {(request.cities?.[0] || request.city) || 'Malawi'}</span>
-          <span style={{ display:'flex', alignItems:'center', gap:3 }}>{Icon.clock(11)} {timeAgo(request.created_at)}</span>
-        </div>
-      </div>
-      {Icon.chevR(16)}
-    </div>
-  )
-}
-
 /* -----------------------------------------------------------------------------
    SKELETON CARDS
 ----------------------------------------------------------------------------- */
@@ -1069,6 +1051,8 @@ const locationParam = searchParams.get('location') || ''
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
   
   const [notifyOpen, setNotifyOpen]             = useState(false)
+  const { saved: savedRequests, toggleSave: toggleRequestSave } = useSavedRequests()
+  const offeredIds = useOfferedRequests(user?.id)
   const [latestProducts, setLatestProducts]       = useState([])
   const [searchOpen, setSearchOpen]             = useState(!!searchParams.get('focus'))
   const [liveQuery, setLiveQuery]               = useState(searchParams.get('focus') ? (searchParams.get('q') || '') : '')
@@ -1443,7 +1427,7 @@ const locationParam = searchParams.get('location') || ''
   async function searchLookingFor(currentSort, currentPage) {
     let query = supabase
       .from('buyer_requests')
-      .select('id, title, description, category, city, cities, created_at, budget, offer_count, urgency, image_url', { count: 'exact' })
+      .select('id, title, description, category, city, cities, created_at, budget, offer_count, urgency, status, image_url, image_urls, view_count, expires_at, user_id, profiles:user_id(full_name, avatar_url, is_verified)', { count: 'exact' })
       .not('status', 'eq', 'fulfilled')
       .ilike('title', `%${queryParam}%`)
 
@@ -1870,9 +1854,23 @@ const locationParam = searchParams.get('location') || ''
                 ))}
               </div>
             ) : activeTab === 'lookingfor' ? (
-              <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
-                {allResults.map((r, i) => (
-                  <RequestResultCard key={r.id} request={r} delay={i * 0.04} onClick={() => navigate(resultHref('lookingfor', r))} />
+              <div className="sp-lf-grid">
+                <style>{`
+                  ${LOOKING_FOR_CARD_CSS}
+                  .sp-lf-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:start; }
+                  @media (min-width:768px) { .sp-lf-grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; } }
+                  @media (min-width:1100px) { .sp-lf-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+                `}</style>
+                {allResults.map(r => (
+                  <LookingForRequestCard
+                    key={r.id}
+                    req={{ ...r, user_has_offered: offeredIds.has(r.id) }}
+                    user={user}
+                    saved={savedRequests.has(r.id)}
+                    onSave={toggleRequestSave}
+                    onViewDetails={(req) => navigate(`/looking-for?request=${req.id}`)}
+                    onOffer={(req) => makeOffer(req, { user, navigate })}
+                  />
                 ))}
               </div>
             ) : (
