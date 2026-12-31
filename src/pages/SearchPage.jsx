@@ -12,6 +12,7 @@ import { supabase } from '../lib/supabase'
 import { isListingFeatured, isJobListing, rotateFeaturedFairly } from '../utils/homeUtils'
 import SokoNav from '../components/SokoNav'
 import NotifyMeModal from '../components/NotifyMeModal'
+import { buildChatPath } from '../utils/chatSources'
 
 /* -----------------------------------------------------------------------------
    DESIGN TOKENS
@@ -941,8 +942,7 @@ function ResultCardGrid({ listing, delay, onClick }) {
 /* -----------------------------------------------------------------------------
    RESULT CARD - LIST mode (Marketplace / listings tab)
 ----------------------------------------------------------------------------- */
-function ResultCardList({ listing, delay, onClick }) {
-  const [liked, setLiked] = useState(false)
+function ResultCardList({ listing, delay, onClick, liked, onToggleSave }) {
   const [imgErr, setImgErr] = useState(false)
   const isVerif = listing.seller_verified || listing.shop_is_verified
   const isFeat  = isListingFeatured(listing)
@@ -975,7 +975,7 @@ function ResultCardList({ listing, delay, onClick }) {
           </div>
         </div>
       </div>
-      <button onClick={e => { e.stopPropagation(); setLiked(l => !l) }} style={{ alignSelf:'center', marginRight:14, width:34, height:34, borderRadius:'50%', border:`1.5px solid ${T.gray200}`, background:'#fff', display:'flex', alignItems:'center', justifyContent:'center', color:liked ? T.red : T.gray600, cursor:'pointer' }}>
+      <button onClick={e => { e.stopPropagation(); onToggleSave() }} style={{ alignSelf:'center', marginRight:14, width:34, height:34, borderRadius:'50%', border:`1.5px solid ${T.gray200}`, background:'#fff', display:'flex', alignItems:'center', justifyContent:'center', color:liked ? T.red : T.gray600, cursor:'pointer' }}>
         {Icon.heart(14, liked ? 'currentColor' : 'none')}
       </button>
     </div>
@@ -1483,8 +1483,7 @@ function conditionLabel(listing) {
   return c === 'new' ? 'Brand New' : (c === 'like_new' ? 'Like New' : 'Used')
 }
 
-function FBListingCard({ listing, onClick }) {
-  const [liked, setLiked]   = useState(false)
+function FBListingCard({ listing, onClick, liked, onToggleSave, onChat }) {
   const [hov, setHov]       = useState(false)
   const [imgErr, setImgErr] = useState(false)
   const isVerif  = listing.seller_verified || listing.shop_is_verified
@@ -1527,7 +1526,7 @@ function FBListingCard({ listing, onClick }) {
           </div>
         )}
 
-        <button type="button" onClick={e => { e.stopPropagation(); setLiked(l => !l) }}
+        <button type="button" onClick={e => { e.stopPropagation(); onToggleSave() }}
           style={{ position:'absolute', top:9, right:9, width:30, height:30, borderRadius:'50%', border:'none', background:'rgba(255,255,255,.94)', backdropFilter:'blur(6px)', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color: liked ? T.red : T.gray600, boxShadow:'0 2px 8px rgba(0,0,0,.12)', zIndex:2 }}>
           {Icon.heart(14, liked ? 'currentColor' : 'none')}
         </button>
@@ -1613,7 +1612,7 @@ function FBListingCard({ listing, onClick }) {
           <button type="button" className="sp-fb-act" onClick={e => { e.stopPropagation(); onClick() }}>
             {Icon.eye(13)} View
           </button>
-          <button type="button" className="sp-fb-act" onClick={e => e.stopPropagation()}>
+          <button type="button" className="sp-fb-act" onClick={e => { e.stopPropagation(); onChat() }}>
             {Icon.chat(13)} Chat
           </button>
           {listing.contact_methods?.includes('call') && listing.call_number && (
@@ -1692,6 +1691,38 @@ const locationParam = searchParams.get('location') || ''
   // Incrementing this guarantees the search useEffect re-fires even when
   // applied looks structurally identical (e.g. clearing already-empty filters)
   const [searchTick, setSearchTick] = useState(0)
+
+  const [savedIds, setSavedIds] = useState(() => new Set())
+
+  useEffect(() => {
+    if (!user?.id) return
+    supabase.from('listing_saves').select('listing_id').eq('user_id', user.id)
+      .then(({ data }) => setSavedIds(new Set((data || []).map(r => r.listing_id))))
+  }, [user?.id])
+
+  function setSavedFlag(id, on) {
+    setSavedIds(prev => {
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  async function toggleSave(id) {
+    if (!user?.id) { navigate('/login'); return }
+    const was = savedIds.has(id)
+    setSavedFlag(id, !was)
+    const { data, error } = await supabase.rpc('toggle_listing_save', { p_listing_id: id })
+    if (error) setSavedFlag(id, was)
+    else if (typeof data === 'boolean') setSavedFlag(id, data)
+  }
+
+  function openChat(listing) {
+    if (!listing.seller_id || listing.seller_id === user?.id) { navigate('/listing/' + listing.id); return }
+    if (!user?.id) { navigate('/login'); return }
+    navigate(buildChatPath(listing.seller_id, { source: 'listing', contextId: listing.id }), { state: { source: 'listing' } })
+  }
 
   /* Sync URL → search input */
   useEffect(() => { setSearch(queryParam) }, [queryParam])
@@ -1850,9 +1881,6 @@ const locationParam = searchParams.get('location') || ''
       safe(async () => {
         const { count } = await supabase.from('buyer_requests').select('id', { count:'exact', head:true }).not('status', 'eq', 'fulfilled').ilike('title', `%${q}%`)
         return count || 0
-      }),
-      safe(async () => {
-        return 0
       }),
       safe(async () => {
         const { count } = await supabase.from('services').select('id', { count:'exact', head:true }).eq('status', 'active').ilike('name', `%${q}%`)
@@ -2159,7 +2187,6 @@ const locationParam = searchParams.get('location') || ''
     setPage(1)
     setApplied(next)
     setSearchTick(t => t + 1)
-    setMobileFilterOpen(false)
     doSearch(activeTab, next, sortBy, 1)
   }
 
@@ -2205,6 +2232,10 @@ const locationParam = searchParams.get('location') || ''
   const hasMore = allResults.length < totalCount
   const remaining = Math.max(0, totalCount - allResults.length)
   const showFilterSidebar = activeTab === 'listings'
+  const filterCount = applied.cats.size + applied.conditions.size + applied.delivery.size
+    + (applied.priceMin || applied.priceMax ? 1 : 0)
+    + (applied.district !== 'All Districts' ? 1 : 0)
+    + (applied.verifiedOnly ? 1 : 0) + (applied.nearMe ? 1 : 0)
 
   // Toggle handlers that update local state AND search immediately -
   // used for Near Me / Featured / Verified, which feel better as instant
@@ -2413,9 +2444,9 @@ const locationParam = searchParams.get('location') || ''
                     onClick={() => setMobileFilterOpen(true)}
                   >
                     {Icon.filter(15)} Filters
-                    {(applied.cats.size > 0 || applied.priceMin || applied.priceMax || applied.verifiedOnly || applied.conditions.size > 0) && (
+                    {filterCount > 0 && (
                       <span style={{ background:T.gray900, color:'#fff', borderRadius:'50%', width:18, height:18, fontSize:10, fontWeight:800, display:'flex', alignItems:'center', justifyContent:'center' }}>
-                        {applied.cats.size + (applied.verifiedOnly ? 1 : 0) + applied.conditions.size}
+                        {filterCount}
                       </span>
                     )}
                   </button>
@@ -2463,13 +2494,13 @@ const locationParam = searchParams.get('location') || ''
               viewMode === 'list' ? (
                 <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
                   {allResults.map((l) => (
-                    <ResultCardList key={l.id} listing={l} delay={0} onClick={() => navigate(resultHref('listings', l))} />
+                    <ResultCardList key={l.id} listing={l} delay={0} liked={savedIds.has(l.id)} onToggleSave={() => toggleSave(l.id)} onClick={() => navigate(resultHref('listings', l))} />
                   ))}
                 </div>
               ) : (
                 <div className="sp-results-grid grid-modern">
                   {allResults.map((l) => (
-                    <FBListingCard key={l.id} listing={l} onClick={() => navigate(resultHref('listings', l))} />
+                    <FBListingCard key={l.id} listing={l} liked={savedIds.has(l.id)} onToggleSave={() => toggleSave(l.id)} onChat={() => openChat(l)} onClick={() => navigate(resultHref('listings', l))} />
                   ))}
                 </div>
               )
@@ -2520,6 +2551,10 @@ const locationParam = searchParams.get('location') || ''
               <button onClick={() => setMobileFilterOpen(false)} style={{ background:'none', border:'none', cursor:'pointer', color:T.gray700, display:'flex' }}>{Icon.x(20)}</button>
             </div>
             <FilterPanel {...filterProps} />
+            <button type="button" onClick={() => setMobileFilterOpen(false)}
+              style={{ position:'sticky', bottom:0, width:'100%', marginTop:18, minHeight:48, border:'none', borderRadius:12, background:T.green, color:'#fff', fontSize:15, fontWeight:700, cursor:'pointer' }}>
+              {loading ? 'Searching...' : `Show ${totalCount.toLocaleString()} results`}
+            </button>
           </div>
         </div>
       )}
