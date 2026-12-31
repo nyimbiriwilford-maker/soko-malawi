@@ -237,6 +237,17 @@ export default function SokoNav({
            box-shadow: none;
         }
         .soko-nav-mobile, .soko-search-row, .soko-chips { display: none; }
+        .soko-inline-links { display: none; }
+        .soko-inline-links button {
+          background: none; border: none; height: 38px; padding: 0 12px; border-radius: 10px;
+          font-family: inherit; font-size: 13.5px; font-weight: 600; color: #374151; white-space: nowrap; cursor: pointer;
+        }
+        .soko-inline-links button:hover { background: #f1f3f4; }
+        .soko-inline-links button.is-active { background: #e8f5ee; color: #0a7a44; }
+        @media (min-width: 1100px) {
+          .soko-inline-links { display: flex; gap: 2px; flex-shrink: 0; }
+          .soko-pillar-row { display: none !important; }
+        }
         .soko-scroll { scrollbar-width: none; }
         .soko-scroll::-webkit-scrollbar { display: none; }
         .soko-quick-scroll { scrollbar-width: none; }
@@ -286,7 +297,7 @@ export default function SokoNav({
       {/* ════════════════════ DESKTOP LAYOUT ════════════════════ */}
       <div className="soko-nav-desktop" style={{
         maxWidth: 1400, margin: '0 auto', padding: '10px 20px',
-        display: 'flex', alignItems: 'center', gap: 14, minHeight: 70,
+        display: 'flex', alignItems: 'center', gap: 14, minHeight: 64,
       }}>
 
         {/* Brand */}
@@ -294,10 +305,18 @@ export default function SokoNav({
           <div style={{ fontFamily: T.fontDisplay, fontSize: 22, fontWeight: 800, color: T.green, letterSpacing: '-0.5px', lineHeight: 1.1 }}>
             Soko<span style={{ color: T.amber }}>Mw</span>
           </div>
-          <div style={{ fontSize: 10.5, color: T.gray600, fontWeight: 500, whiteSpace: 'nowrap' }}>
-            Buy. Sell. Find. Anywhere in Malawi.
-          </div>
         </div>
+
+        {/* Section links (wide screens) */}
+        {!hidePillars && (
+          <div className="soko-inline-links">
+            {SOKO_PILLARS.filter(p => ['shops', 'lookingfor', 'services'].includes(p.key)).map(p => (
+              <button key={p.key} type="button" className={p.key === activePillar ? 'is-active' : ''} onClick={() => navigate(p.path)}>
+                {p.key === 'lookingfor' ? 'Looking For' : p.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Desktop Search */}
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: focused ? '#fff' : T.gray100, border: `1.5px solid ${focused ? T.green : 'transparent'}`, borderRadius: 50, padding: '4px 4px 4px 14px', transition: 'border-color 0.2s, background 0.2s', boxShadow: focused ? '0 0 0 3px rgba(15,157,88,0.10)' : 'none', minHeight: 42 }}>
@@ -505,7 +524,7 @@ export default function SokoNav({
       {/* Desktop Pillar Navigation Row */}
       <div className="soko-pillar-row soko-nav-desktop" style={{ borderTop: `1px solid ${T.gray100}`, ...(hidePillars && { display: 'none' }) }}>
         <div style={{ maxWidth: 1400, margin: '0 auto', padding: '0 20px', display: 'flex', alignItems: 'center', gap: 0 }}>
-          {SOKO_PILLARS.map(p => {
+          {SOKO_PILLARS.filter(p => p.key !== 'verify').map(p => {
             const isActive = p.key === activePillar
             return (
               <button key={p.key} type="button" onClick={() => navigate(p.path)}
