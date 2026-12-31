@@ -4630,6 +4630,23 @@ class BannerErrorBoundary extends React.Component {
   render() { if (this.state.hasError) return null; return this.props.children }
 }
 
+// One equal gap between all Home sections
+const HOME_SPACING_CSS = `
+  .soko-v3 { --home-gap: 24px; }
+  @media (min-width: 768px) { .soko-v3 { --home-gap: 40px; } }
+
+  .soko-v3.soko-v3.soko-v3 :is(.lf-section, .soko-cat-section, .soko-featured-banner, .soko-featured-section, .soko-latest-section, .soko-shops-jobs-section, .soko-sell-cta) {
+    margin-top: var(--home-gap) !important;
+    margin-bottom: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+  .soko-v3.soko-v3.soko-v3 .hsvc-section { margin: var(--home-gap) 0 0 !important; }
+  .soko-v3.soko-v3.soko-v3 .soko-sjs-block { margin-bottom: 0 !important; }
+  .soko-v3.soko-v3.soko-v3 :is(.lfr-grid, .soko-cat-grid) { padding-bottom: 0 !important; }
+  .soko-v3.soko-v3.soko-v3 .soko-footer { margin-top: var(--home-gap) !important; }
+`
+
 export default function Home() {
   const navigate = useNavigate()
   const { isOffline } = useNetwork()
@@ -5397,6 +5414,8 @@ export default function Home() {
       <div className="soko-settle soko-settle-d8">
         <SellCtaBanner navigate={navigate} />
       </div>
+
+      <style>{HOME_SPACING_CSS}</style>
 
       <SokoFooter navigate={navigate} />
 
