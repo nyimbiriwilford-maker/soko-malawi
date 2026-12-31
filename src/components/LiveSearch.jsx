@@ -113,6 +113,7 @@ export default function LiveSearch({ liveQuery, setLiveQuery, liveResults, liveL
           <button type="button" className="ls-cancel" onClick={onClose}>Cancel</button>
         </div>
 
+        {q && <button type="button" className="ls-all" onClick={() => commit(q)}>See all results for “{q}”</button>}
         <div className="ls-body">
           {!q && recent.length > 0 && (
             <div className="ls-head">Recent searches
@@ -152,7 +153,6 @@ export default function LiveSearch({ liveQuery, setLiveQuery, liveResults, liveL
 
           {q && liveLoading && <p>Searching…</p>}
           {q && !liveLoading && !groups.length && <p>Nothing matches “{q}” yet.</p>}
-          {q && <button type="button" className="ls-all" onClick={() => commit(q)}>See all results for “{q}”</button>}
         </div>
       </div>
     </div>
@@ -192,7 +192,7 @@ const CSS = `
 .ls-chips { display:flex; flex-wrap:wrap; gap:8px; padding:8px 16px; }
 .ls-panel .ls-chips button { border:1px solid #dadce0; border-radius:8px; padding:8px 12px; font-size:14px; }
 .ls-body p { padding:16px; color:#5f6368; font-size:14px; }
-.ls-panel .ls-all { display:block; width:calc(100% - 32px); margin:16px 16px 0; min-height:46px; border-radius:8px; background:#0F9D58; color:#fff; font-weight:700; text-align:center; }
+.ls-panel .ls-all { display:block; flex:none; width:calc(100% - 24px); margin:10px 12px 0; min-height:46px; border-radius:8px; background:#0F9D58; color:#fff; font-weight:700; text-align:center; }
 @media (min-width:768px) {
   .ls-shade { padding-top:12px; }
   .ls-panel { width:640px; height:auto; max-height:80vh; border-radius:14px; overflow:hidden; box-shadow:0 16px 48px rgba(0,0,0,.2); }
