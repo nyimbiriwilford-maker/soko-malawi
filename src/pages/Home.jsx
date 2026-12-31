@@ -3389,7 +3389,7 @@ function ShopsJobsServicesRow({ navigate, shops, services, loading, currentUser,
         .hsvc-body { padding: 12px; display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; }
         .hsvc-title { font-size: 15px; font-weight: 700; color: #202124; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .hsvc-provider { display: flex; align-items: center; gap: 4px; min-width: 0; }
-        .hsvc-provider-name { font-size: 12px; color: #5f6368; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
+        .hsvc-provider-name { font-size: 12px; color: #5f6368; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
         .hsvc-verified { flex: 0 0 auto; flex-shrink: 0; }
         .hsvc-rating { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #5f6368; min-width: 0; overflow: hidden; white-space: nowrap; }
         .hsvc-rating-val { font-weight: 700; color: #202124; }
@@ -3505,7 +3505,7 @@ function ShopsJobsServicesRow({ navigate, shops, services, loading, currentUser,
            .ts-logo-letter { font-size: 16px; font-weight: 700; color: #0F9D58; }
            .ts-body { padding: 28px 12px 12px; display: flex; flex-direction: column; gap: 4px; }
            .ts-name-row { display: flex; align-items: center; gap: 4px; }
-           .ts-name { font-size: 15px; font-weight: 700; color: #202124; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+           .ts-name { font-size: 15px; font-weight: 700; color: #202124; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
            .ts-category { font-size: 12px; color: #5f6368; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
            .ts-meta { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #5f6368; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
            .ts-rating { font-weight: 700; color: #202124; }
@@ -3547,7 +3547,7 @@ function ShopsJobsServicesRow({ navigate, shops, services, loading, currentUser,
   .hsvc-rail .hsvc-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; padding: 10px 12px; gap: 3px 8px; }
   .hsvc-rail .hsvc-body > * { grid-column: 1 / -1; }
   .hsvc-rail .hsvc-title { font-size: 14px; }
-  .hsvc-rail .hsvc-body > .hsvc-price { grid-column: 1; align-self: center; font-size: 12px; white-space: nowrap; }
+  .hsvc-rail .hsvc-body > .hsvc-price { grid-column: 1; align-self: center; font-size: 12px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .hsvc-rail .hsvc-body > .hsvc-book { grid-column: 2; width: auto; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 12px; }
 
   .ts-rail .ts-open-tile, .hsvc-rail .hsvc-offer-tile { flex: none; width: 100%; min-width: 0; max-width: none; min-height: 48px; flex-direction: row; justify-content: center; gap: 8px; padding: 8px; border-radius: 12px; }
