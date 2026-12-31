@@ -3,7 +3,7 @@
  * Desktop + mobile layout. Only the primary CTA differs per page.
  */
 import { useState, useRef, useEffect } from 'react'
-import { Image as ImageIcon, Wrench, Search, ChevronRight, Clock } from 'lucide-react'
+import { Image as ImageIcon, Wrench, Search, ChevronRight, Clock, Store, Package, Settings, LogOut } from 'lucide-react'
 import { T } from '../constants/tokens'
 import { MALAWI_DISTRICTS } from '../constants/malawiDistricts'
 import { supabase } from '../lib/supabase'
@@ -110,6 +110,78 @@ function NavIconBtn({ icon, label, onClick }) {
     >
       {icon}<span>{label}</span>
     </button>
+  )
+}
+
+function AccountMenu({ user, navigate, onClose }) {
+  const ref = useRef(null)
+  const [slug, setSlug] = useState(user?.shop_slug || null)
+  const [name, setName] = useState(user?.full_name || user?.user_metadata?.full_name || '')
+
+  // Some pages pass a basic user, so look up the name and shop when missing
+  useEffect(() => {
+    if (!user?.id) return
+    if (!user.shop_slug) {
+      supabase.from('shops').select('slug').eq('owner_id', user.id).maybeSingle()
+        .then(({ data }) => { if (data?.slug) setSlug(data.slug) })
+    }
+    if (!user.full_name) {
+      supabase.from('profiles').select('full_name').eq('id', user.id).maybeSingle()
+        .then(({ data }) => { if (data?.full_name) setName(data.full_name) })
+    }
+  }, [user?.id])
+
+  useEffect(() => {
+    const onDown = (e) => { if (!ref.current?.parentElement.contains(e.target)) onClose() }
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
+
+  const go = (path) => { onClose(); navigate(path) }
+
+  async function signOut() {
+    onClose()
+    if (!window.confirm('Sign out of SokoMw on this device?')) return
+    await supabase.auth.signOut()
+    window.location.assign('/login')
+  }
+
+  const items = [
+    { label: slug ? 'My Shop' : 'Create My Shop', icon: Store, onClick: () => go(slug ? `/shop/${slug}` : '/shop-setup') },
+    { label: 'My Listings', icon: Package, onClick: () => go('/profile?tab=selling') },
+    { label: 'Settings', icon: Settings, onClick: () => go('/profile?tab=settings') },
+  ]
+
+  return (
+    <div ref={ref} className="soko-menu" role="menu">
+      <button type="button" role="menuitem" className="soko-menu-head" onClick={() => go('/profile')}>
+        <span className="soko-menu-avatar">
+          {user?.avatar_url
+            ? <img src={user.avatar_url} alt="" />
+            : (name || user?.email || 'S')[0].toUpperCase()}
+        </span>
+        <span className="soko-menu-who">
+          <strong>{name || user?.email || 'My account'}</strong>
+          <small>View profile</small>
+        </span>
+        <ChevronRight size={16} aria-hidden />
+      </button>
+      <hr />
+      {items.map(({ label, icon: ItemIcon, onClick }) => (
+        <button key={label} type="button" role="menuitem" className="soko-menu-item" onClick={onClick}>
+          <ItemIcon size={18} strokeWidth={1.8} aria-hidden />{label}
+        </button>
+      ))}
+      <hr />
+      <button type="button" role="menuitem" className="soko-menu-item is-danger" onClick={signOut}>
+        <LogOut size={18} strokeWidth={1.8} aria-hidden />Sign out
+      </button>
+    </div>
   )
 }
 
@@ -265,6 +337,28 @@ export default function SokoNav({
           .soko-inline-links { display: flex; gap: 2px; flex-shrink: 0; }
           .soko-pillar-row { display: none !important; }
         }
+        .soko-menu {
+          position: absolute; top: calc(100% + 10px); right: 0; width: 272px; padding: 6px; z-index: 300;
+          background: #fff; border: 1px solid #e8eaed; border-radius: 14px; box-shadow: 0 12px 32px rgba(15,23,42,0.14);
+        }
+        .soko-menu button {
+          display: flex; align-items: center; gap: 12px; width: 100%; border: none; background: none;
+          border-radius: 10px; cursor: pointer; text-align: left; font-family: inherit; color: #1f2937;
+        }
+        .soko-menu button:hover, .soko-menu button:focus-visible { background: #f1f3f4; }
+        .soko-menu hr { border: none; border-top: 1px solid #eef0f2; margin: 6px 4px; }
+        .soko-menu-head { padding: 10px; }
+        .soko-menu-avatar {
+          width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; overflow: hidden;
+          display: grid; place-items: center; background: #0F9D58; color: #fff; font-weight: 700;
+        }
+        .soko-menu-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .soko-menu-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .soko-menu-who strong { font-size: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .soko-menu-who small { font-size: 12px; color: #6b7280; }
+        .soko-menu-item { height: 40px; padding: 0 10px; font-size: 13.5px; font-weight: 500; }
+        .soko-menu .soko-menu-item.is-danger { color: #d93025; }
+        .soko-menu .soko-menu-item.is-danger:hover { background: #fdecea; }
         .soko-scroll { scrollbar-width: none; }
         .soko-scroll::-webkit-scrollbar { display: none; }
         .soko-quick-scroll { scrollbar-width: none; }
@@ -448,30 +542,7 @@ export default function SokoNav({
                 ? <img src={user.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 : (user?.email?.[0] || user?.full_name?.[0] || 'S').toUpperCase()}
             </button>
-            {avatarOpen && (
-              <div style={{ position: 'absolute', top: 'calc(100% + 10px)', right: 0, background: T.white, borderRadius: 16, padding: '8px 0', boxShadow: T.shadowLg, minWidth: 190, border: `1px solid ${T.gray200}`, zIndex: 200 }}>
-                {[
-                  { label: 'My Profile', path: '/profile' },
-                  ...(user?.shop_slug
-                    ? [{ label: 'My Shop', path: `/shop/${user.shop_slug}`, green: true, isShop: true }]
-                    : [{ label: 'Create My Shop', path: '/shop-setup', green: true, isShop: true }]),
-                  { label: 'My Listings', path: '/my-listings' },
-                  { label: 'My Chats', path: '/chats' },
-                  { label: 'Settings', path: '/settings' },
-                  { divider: true },
-                  { label: 'Sign Out', path: '/logout', red: true },
-                ].map((item, i) => item.divider
-                  ? <div key={i} style={{ height: 1, background: T.gray200, margin: '4px 0' }} />
-                  : (
-                    <button key={i} type="button" onClick={() => { navigate(item.path); setAvatarOpen(false) }}
-                      style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '9px 16px', textAlign: 'left', background: 'transparent', border: 'none', fontSize: 13.5, fontWeight: item.green ? 700 : 500, color: item.red ? T.red : item.green ? T.green : T.gray800, cursor: 'pointer', fontFamily: 'inherit' }}>
-                      {item.isShop && Icon.shop(13)}
-                      {item.label}
-                    </button>
-                  )
-                )}
-              </div>
-            )}
+            {avatarOpen && <AccountMenu user={user} navigate={navigate} onClose={() => setAvatarOpen(false)} />}
           </div>
             </>
           )}

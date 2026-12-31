@@ -929,8 +929,8 @@ export default function Profile() {
   // Home "Get Featured" / See Pricing → open Selling inventory (?tab=selling)
   useEffect(() => {
     const tab = searchParams.get('tab') || searchParams.get('group')
-    if (tab === 'selling' || tab === 'inventory' || tab === 'featured') {
-      openGroup('selling')
+    if (tab === 'selling' || tab === 'inventory' || tab === 'featured' || tab === 'settings') {
+      openGroup(tab === 'settings' ? 'account' : 'selling')
       const next = new URLSearchParams(searchParams)
       next.delete('tab')
       next.delete('group')
