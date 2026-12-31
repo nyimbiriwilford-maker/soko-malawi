@@ -136,6 +136,7 @@ export default function SokoNav({
   ctaLabel = 'Sell Now',
   onCta,
   hideCta = false,
+  hidePillars = false,
 }) {
   const [focused, setFocusedRaw] = useState(false)
   function setFocused(v) { setFocusedRaw(v); onFocusChange?.(v) }
@@ -551,7 +552,7 @@ export default function SokoNav({
         </div>
 
         {/* Row 2: Smart quick actions (plain icons, mobile) */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '2px 0' }}>
+        <div style={{ display: hidePillars ? 'none' : 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '2px 0' }}>
           {SOKO_PILLARS.filter(p => p.key !== 'verify').map(p => {
             const isActive = p.key === activePillar
             return (
@@ -581,7 +582,7 @@ export default function SokoNav({
       {/* ════════════════════ END MOBILE HEADER ════════════════════ */}
 
       {/* Desktop Pillar Navigation Row */}
-      <div className="soko-pillar-row soko-nav-desktop" style={{ borderTop: `1px solid ${T.gray100}` }}>
+      <div className="soko-pillar-row soko-nav-desktop" style={{ borderTop: `1px solid ${T.gray100}`, ...(hidePillars && { display: 'none' }) }}>
         <div style={{ maxWidth: 1400, margin: '0 auto', padding: '0 20px', display: 'flex', alignItems: 'center', gap: 0 }}>
           {SOKO_PILLARS.map(p => {
             const isActive = p.key === activePillar

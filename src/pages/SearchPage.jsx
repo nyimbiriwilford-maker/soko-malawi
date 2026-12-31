@@ -12,7 +12,6 @@ import { supabase } from '../lib/supabase'
 import { isListingFeatured, isJobListing, rotateFeaturedFairly } from '../utils/homeUtils'
 import SokoNav from '../components/SokoNav'
 import NotifyMeModal from '../components/NotifyMeModal'
-import { buildChatPath } from '../utils/chatSources'
 
 /* -----------------------------------------------------------------------------
    DESIGN TOKENS
@@ -120,13 +119,23 @@ function distanceKm(lat1, lon1, lat2, lon2) {
 
 function timeAgo(ts) {
   if (!ts) return ''
-  const d = Date.now() - new Date(ts)
-  const h = Math.floor(d / 3600000)
-  const m = Math.floor(d / 60000)
-  if (h >= 24) return `${Math.floor(h / 24)}d ago`
-  if (h >= 1)  return `${h}h ago`
-  if (m < 1)   return 'just now'
-  return `${m}m ago`
+  const min = Math.floor((Date.now() - new Date(ts)) / 60000)
+  const days = Math.floor(min / 1440)
+  const say = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'} ago`
+  if (min < 1) return 'Just now'
+  if (min < 60) return say(min, 'min')
+  if (days < 1) return say(Math.floor(min / 60), 'hour')
+  if (days < 7) return say(days, 'day')
+  if (days < 30) return say(Math.floor(days / 7), 'week')
+  if (days < 365) return say(Math.floor(days / 30), 'month')
+  return say(Math.floor(days / 365), 'year')
+}
+
+function cardPlace(l) {
+  const area = (l.area || l.city || '').trim()
+  const district = (l.district || '').trim()
+  if (!area || !district) return area || district || 'Malawi'
+  return area.toLowerCase().includes(district.toLowerCase()) ? area : `${area}, ${district}`
 }
 
 /* -----------------------------------------------------------------------------
@@ -689,6 +698,47 @@ function GlobalStyles() {
         .sp-fb-seller { display: none !important; }
         .sp-fb-rating, .sp-fb-views { display: none !important; }
       }
+      .sp-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 0 8px; }
+      .sp-head h1 { font-size:20px; font-weight:700; letter-spacing:-.3px; min-width:0; overflow-wrap:anywhere; }
+      .sp-head h1 span { color:${T.greenD}; }
+      .sp-bell { flex:0 0 40px; height:40px; border-radius:50%; border:1px solid ${T.gray200}; background:#fff; color:${T.gray800}; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+      .sp-ptabs { display:flex; gap:22px; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid ${T.gray200}; }
+      .sp-ptab { flex-shrink:0; background:none; border:none; border-bottom:2px solid transparent; padding:10px 0; font-size:14px; font-weight:600; color:${T.gray600}; cursor:pointer; }
+      .sp-ptab.active { color:${T.greenD}; border-bottom-color:${T.green}; }
+      .sp-ptab em { font-style:normal; font-weight:500; margin-left:6px; color:${T.gray500}; }
+      .sp-controls { display:flex; justify-content:space-between; gap:10px; margin-bottom:12px; }
+      .sp-control { align-items:center; justify-content:center; gap:6px; height:40px; padding:0 16px; border-radius:10px; border:1px solid ${T.gray200}; background:#fff; font-size:13px; font-weight:600; cursor:pointer; }
+      .sp-control b { background:${T.green}; color:#fff; border-radius:50px; font-size:11px; padding:1px 7px; }
+      .sp-root select.sp-sort { margin-left:auto; height:40px; font-size:13px; }
+      .sp-pc { background:#fff; border:1px solid ${T.gray200}; border-radius:12px; overflow:hidden; cursor:pointer; min-width:0; transition:box-shadow .2s; }
+      .sp-pc:hover { box-shadow:${T.shadowMd}; }
+      .sp-pc-img { position:relative; aspect-ratio:1/1; background:${T.gray100}; color:${T.gray400}; display:flex; align-items:center; justify-content:center; }
+      .sp-pc-img img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+      .sp-pc-tag { position:absolute; top:8px; left:8px; background:#fff; color:${T.gray900}; border-radius:6px; padding:3px 8px; font-size:11px; font-weight:700; }
+      .sp-pc-tag.sale { background:${T.red}; color:#fff; }
+      .sp-pc-price.sale { color:${T.red}; white-space:normal; }
+      .sp-pc-price em { display:inline-block; margin-left:6px; font-size:12px; font-style:normal; font-weight:700; }
+      .sp-pc-price s { display:inline-block; margin-left:6px; font-size:11px; font-weight:500; color:${T.gray500}; }
+      .sp-pc-heart { position:absolute; top:8px; right:8px; width:34px; height:34px; border-radius:50%; border:none; background:rgba(255,255,255,.94); color:${T.gray700}; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+      .sp-pc-meta svg { flex-shrink:0; }
+      @media (max-width:600px) {
+        .sp-pc-heart { width:28px; height:28px; top:6px; right:6px; }
+        .sp-pc-heart svg { width:14px; height:14px; }
+      }
+      .sp-pc-price.sale { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:6px; }
+      .sp-pc-was { display:inline-flex; align-items:baseline; gap:5px; white-space:nowrap; }
+      .sp-pc-was s, .sp-pc-was em { margin-left:0 !important; }
+      .sp-pc-heart.on { color:${T.red}; }
+      .sp-pc-time { position:absolute; left:8px; bottom:8px; background:rgba(0,0,0,.62); color:#fff; border-radius:6px; padding:3px 8px; font-size:11px; font-weight:600; }
+      .sp-pc-body { padding:10px 12px 12px; }
+      .sp-pc-price { font-size:clamp(13px, 3.8vw, 16px); font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .sp-pc-title { font-size:13.5px; color:${T.gray800}; margin:2px 0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .sp-pc-meta { display:flex; align-items:center; gap:4px; font-size:12px; color:${T.gray600}; }
+      .sp-pc-meta span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-transform:capitalize; }
+      .sp-pc-meta i { display:flex; flex-shrink:0; }
+      @media (min-width:600px) and (max-width:900px) {
+        .sp-results-grid.grid-modern { grid-template-columns:repeat(3, minmax(0,1fr)) !important; gap:12px !important; }
+      }
     `}</style>
   )
 }
@@ -852,19 +902,6 @@ function FilterPanel({
         ))}
       </div>
 
-      {/* VERIFIED */}
-      <div className="sp-filter-section">
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
-          <div className="sp-filter-head" style={{ marginBottom:0 }}>
-            <span className="sp-filter-icon-badge" style={{ background:T.greenL, color:T.green }}>{Icon.shield(14)}</span>
-            <span className="sp-filter-title">Verified sellers</span>
-          </div>
-          <div className={`sp-toggle-track${verifiedOnly ? ' on' : ''}`} onClick={() => setVerifiedOnly()} role="switch" aria-checked={verifiedOnly}>
-            <div className="sp-toggle-thumb" />
-          </div>
-        </div>
-      </div>
-
       {/* DELIVERY */}
       <div className="sp-filter-section">
         <div className="sp-filter-head">
@@ -885,105 +922,6 @@ function FilterPanel({
 
 /* -----------------------------------------------------------------------------
    RESULT CARD - GRID mode (Marketplace / listings tab)
------------------------------------------------------------------------------ */
-function ResultCardGrid({ listing, delay, onClick }) {
-  const [hov, setHov]     = useState(false)
-  const [liked, setLiked] = useState(false)
-  const [imgErr, setImgErr] = useState(false)
-  const isVerif = listing.seller_verified || listing.shop_is_verified
-  const isFeat  = isListingFeatured(listing)
-  const isNew   = listing.created_at && (Date.now() - new Date(listing.created_at).getTime()) < 86400000
-
-  return (
-    <div className="sp-card" style={{ animationDelay:`${delay}s` }} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} onClick={onClick}>
-      {/* Image */}
-      <div style={{ position:'relative', width:'100%', height:185, overflow:'hidden', background:T.gray100, flexShrink:0, borderRadius:'12px 12px 0 0' }}>
-        {listing.images?.[0] && !imgErr
-          ? <img src={listing.images[0]} alt={listing.title} onError={() => setImgErr(true)} className="sp-card-img" style={{ width:'100%', height:'100%', objectFit:'cover' }} />
-          : <div style={{ width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center', color:T.gray400 }}>{Icon.package(36)}</div>
-        }
-        {isFeat && (
-          <div style={{ position:'absolute', top:10, left:10, background:`linear-gradient(135deg,${T.amber},#e09800)`, color:'#1a0a00', borderRadius:50, padding:'3px 10px', fontSize:9.5, fontWeight:900, boxShadow:'0 2px 8px rgba(249,171,0,0.4)', display:'flex', alignItems:'center', gap:4 }}>{Icon.sparkles(10)} FEATURED</div>
-        )}
-        {isNew && !isFeat && (
-          <div style={{ position:'absolute', top:10, left:10, background:T.blue, color:'#fff', borderRadius:50, padding:'3px 10px', fontSize:9.5, fontWeight:800 }}>NEW</div>
-        )}
-        {/* Wishlist */}
-        <button onClick={e => { e.stopPropagation(); setLiked(l => !l) }} style={{ position:'absolute', top:9, right:9, width:30, height:30, borderRadius:'50%', border:'none', cursor:'pointer', background:'rgba(255,255,255,0.92)', backdropFilter:'blur(6px)', display:'flex', alignItems:'center', justifyContent:'center', color:liked ? T.red : T.gray700, boxShadow:'0 2px 8px rgba(0,0,0,.12)', transition:'transform .2s' }}>
-          {Icon.heart(14, liked ? 'currentColor' : 'none')}
-        </button>
-      </div>
-
-      {/* Body */}
-      <div style={{ padding:'10px 12px 12px', display:'flex', flexDirection:'column', gap:5, flex:1 }}>
-        <div style={{ display:'flex', alignItems:'center', gap:4 }}>
-          <span style={{ fontSize:13, fontWeight:700, color:T.gray900, overflow:'hidden', display:'-webkit-box', WebkitLineClamp:1, WebkitBoxOrient:'vertical', minWidth:0 }}>{listing.title}</span>
-          {isVerif && <span style={{ flexShrink:0 }}>{Icon.verify(13)}</span>}
-        </div>
-        <div style={{ fontFamily:T.fontDisplay, fontSize:17, fontWeight:800, color:T.green, letterSpacing:'-0.3px' }}>{formatPrice(listing.price)}</div>
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', fontSize:11.5, color:T.gray600 }}>
-          <span style={{ display:'flex', alignItems:'center', gap:3 }}>
-            <span style={{ color:T.green }}>{Icon.pin(11)}</span>{listing.city || 'Malawi'}
-          </span>
-          <span style={{ display:'flex', alignItems:'center', gap:3 }}>
-            {Icon.clock(11)} {timeAgo(listing.created_at)}
-          </span>
-        </div>
-        {isVerif && (
-          <div style={{ display:'flex', alignItems:'center', gap:4, fontSize:11, color:'#15803d', fontWeight:600 }}>
-            {Icon.verify(11)} Verified
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/* -----------------------------------------------------------------------------
-   RESULT CARD - LIST mode (Marketplace / listings tab)
------------------------------------------------------------------------------ */
-function ResultCardList({ listing, delay, onClick, liked, onToggleSave }) {
-  const [imgErr, setImgErr] = useState(false)
-  const isVerif = listing.seller_verified || listing.shop_is_verified
-  const isFeat  = isListingFeatured(listing)
-
-  return (
-    <div className="sp-card-list" style={{ animationDelay:`${delay}s` }} onClick={onClick}>
-      <div style={{ position:'relative', width:140, height:110, flexShrink:0, overflow:'hidden', background:T.gray100 }}>
-        {listing.images?.[0] && !imgErr
-          ? <img src={listing.images[0]} alt={listing.title} onError={() => setImgErr(true)} className="sp-card-img" style={{ width:'100%', height:'100%', objectFit:'cover' }} />
-          : <div style={{ width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center', color:T.gray400 }}>{Icon.package(28)}</div>
-        }
-        {isFeat && <div style={{ position:'absolute', top:8, left:8, background:`linear-gradient(135deg,${T.amber},#e09800)`, color:'#1a0a00', borderRadius:50, padding:'3px 8px', fontSize:9, fontWeight:900, display:'flex' }}>{Icon.sparkles(10)}</div>}
-      </div>
-      <div style={{ flex:1, padding:'12px 14px', display:'flex', flexDirection:'column', justifyContent:'space-between', minWidth:0 }}>
-        <div>
-          <div style={{ display:'flex', alignItems:'center', gap:4, marginBottom:4 }}>
-            <span style={{ fontSize:14, fontWeight:700, color:T.gray900 }}>{listing.title}</span>
-            {isVerif && <span>{Icon.verify(13)}</span>}
-          </div>
-          {listing.description && (
-            <div style={{ fontSize:12, color:T.gray600, lineHeight:1.4, overflow:'hidden', display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical' }}>{listing.description}</div>
-          )}
-        </div>
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginTop:8 }}>
-          <div style={{ fontFamily:T.fontDisplay, fontSize:17, fontWeight:800, color:T.green }}>{formatPrice(listing.price)}</div>
-          <div style={{ display:'flex', alignItems:'center', gap:12, fontSize:11.5, color:T.gray600 }}>
-            <span style={{ display:'flex', alignItems:'center', gap:3 }}>{Icon.pin(11)} {listing.city || 'Malawi'}</span>
-            <span style={{ display:'flex', alignItems:'center', gap:3 }}>{Icon.clock(11)} {timeAgo(listing.created_at)}</span>
-            {isVerif && <span style={{ display:'flex', alignItems:'center', gap:3, color:'#15803d', fontWeight:600 }}>{Icon.verify(11)} Verified</span>}
-          </div>
-        </div>
-      </div>
-      <button onClick={e => { e.stopPropagation(); onToggleSave() }} style={{ alignSelf:'center', marginRight:14, width:34, height:34, borderRadius:'50%', border:`1.5px solid ${T.gray200}`, background:'#fff', display:'flex', alignItems:'center', justifyContent:'center', color:liked ? T.red : T.gray600, cursor:'pointer' }}>
-        {Icon.heart(14, liked ? 'currentColor' : 'none')}
-      </button>
-    </div>
-  )
-}
-
-/* -----------------------------------------------------------------------------
-   SHOP RESULT CARD - Shops tab
 ----------------------------------------------------------------------------- */
 function ShopResultCard({ shop, delay, onClick }) {
   return (
@@ -1483,156 +1421,41 @@ function conditionLabel(listing) {
   return c === 'new' ? 'Brand New' : (c === 'like_new' ? 'Like New' : 'Used')
 }
 
-function FBListingCard({ listing, onClick, liked, onToggleSave, onChat }) {
-  const [hov, setHov]       = useState(false)
+function FBListingCard({ listing, onClick, liked, onToggleSave }) {
   const [imgErr, setImgErr] = useState(false)
-  const isVerif  = listing.seller_verified || listing.shop_is_verified
-  const isFeat   = isListingFeatured(listing)
-  const cond     = conditionLabel(listing)
-  const catStyleObj = catStyle(listing.category)
-  const sellerName = listing.shop_name || listing.seller_name || 'Seller'
-  const rating   = listing.rating ?? listing.shop_rating
-  const reviews  = listing.review_count ?? listing.shop_review_count
-  const views    = listing.view_count
-  const chats    = listing.inquiry_count ?? listing.chat_count
+  const km = listing._distanceKm
+  const saleEnds = listing.flash_sale_expires_at || listing.flash_sale_ends_at
+  const sale = Number(listing.flash_sale_price) > 0 && (!saleEnds || new Date(saleEnds) > new Date())
+  const off = sale && listing.price > 0 ? Math.round((1 - listing.flash_sale_price / listing.price) * 100) : 0
+  const distance = km == null ? '' : km < 1 ? `${Math.round(km * 1000)}m · ` : `${km.toFixed(1)}km · `
 
   return (
-    <div
-      onClick={onClick}
-      onMouseEnter={() => setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      style={{
-        background:'#fff', borderRadius:20, border:`1px solid ${T.gray100}`,
-        boxShadow: hov ? '0 12px 30px rgba(0,0,0,.15)' : '0 2px 8px rgba(0,0,0,.06)',
-        cursor:'pointer', overflow:'hidden',
-        transform: hov ? 'translateY(-5px)' : 'translateY(0)',
-        transition:'box-shadow .25s ease, transform .25s ease',
-      }}
-    >
-      {/* Image - 4:3 ratio */}
-      <div style={{ position:'relative', width:'100%', paddingBottom:'75%', background:T.gray100, overflow:'hidden' }}>
-        <div style={{ position:'absolute', inset:0 }}>
-          {listing.images?.[0] && !imgErr
-            ? <img src={listing.images[0]} alt={listing.title} onError={() => setImgErr(true)}
-                style={{ width:'100%', height:'100%', objectFit:'cover', transition:'transform .45s cubic-bezier(.22,1,.36,1)', transform: hov ? 'scale(1.05)' : 'scale(1)' }}
-              />
-            : <div style={{ width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center', color:T.gray400 }}>{Icon.package(36)}</div>
-          }
-        </div>
-
-        {isFeat && (
-          <div style={{ position:'absolute', top:10, left:10, display:'flex', alignItems:'center', gap:5, background:'#FF7A1A', color:'#fff', padding:'5px 11px', fontSize:10.5, fontWeight:800, borderRadius:50, boxShadow:'0 3px 10px rgba(255,122,26,0.4)', zIndex:2 }}>
-            {Icon.sparkles(11)} Featured
-          </div>
-        )}
-
-        <button type="button" onClick={e => { e.stopPropagation(); onToggleSave() }}
-          style={{ position:'absolute', top:9, right:9, width:30, height:30, borderRadius:'50%', border:'none', background:'rgba(255,255,255,.94)', backdropFilter:'blur(6px)', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color: liked ? T.red : T.gray600, boxShadow:'0 2px 8px rgba(0,0,0,.12)', zIndex:2 }}>
-          {Icon.heart(14, liked ? 'currentColor' : 'none')}
+    <div className="sp-pc" onClick={onClick}>
+      <div className="sp-pc-img">
+        {listing.images?.[0] && !imgErr
+          ? <img src={listing.images[0]} alt={listing.title} loading="lazy" onError={() => setImgErr(true)} />
+          : Icon.package(36)}
+        {isListingFeatured(listing) && <span className="sp-pc-tag">Featured</span>}
+        <button type="button" className={`sp-pc-heart${liked ? ' on' : ''}`} aria-label={liked ? 'Remove from saved' : 'Save listing'}
+          onClick={e => { e.stopPropagation(); onToggleSave() }}>
+          {Icon.heart(16, liked ? 'currentColor' : 'none')}
         </button>
-
-        {listing.category && (
-          <div style={{ position:'absolute', bottom:9, left:9, background:'rgba(255,255,255,.96)', color:catStyleObj.color, borderRadius:50, padding:'3px 10px', fontSize:10.5, fontWeight:700, zIndex:2, boxShadow:'0 1px 4px rgba(0,0,0,.08)' }}>
-            {listing.category}
-          </div>
-        )}
+        <span className="sp-pc-time">{timeAgo(listing.created_at)}</span>
       </div>
-
-      {/* Body */}
-      <div className="sp-fb-body" style={{ padding:'12px 13px 12px', display:'flex', flexDirection:'column', gap:0 }}>
-        <div className="sp-fb-price" style={{ fontFamily:T.fontDisplay, fontSize:17, fontWeight:800, color:T.greenD, letterSpacing:'-0.3px', marginBottom:4 }}>
-          {formatPrice(listing.price)}
+      <div className="sp-pc-body">
+        <div className={`sp-pc-price${sale ? ' sale' : ''}`}>
+          {formatPrice(sale ? listing.flash_sale_price : listing.price)}
+          {off > 0 && <span className="sp-pc-was"><s>{formatPrice(listing.price)}</s><em>-{off}%</em></span>}
         </div>
-
-        <div className="sp-fb-title" style={{ fontSize:13.5, fontWeight:700, color:T.gray900, marginBottom:8, overflow:'hidden', display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical', lineHeight:1.3, minHeight:'2.6em' }}>
-          {listing.title}
-        </div>
-
-        {/* Seller row */}
-        <div className="sp-fb-seller" style={{ display:'flex', alignItems:'center', gap:8, marginBottom:7 }}>
-          <div style={{ width:26, height:26, borderRadius:'50%', flexShrink:0, overflow:'hidden', background:`linear-gradient(135deg, #334155, #1e293b)`, display:'flex', alignItems:'center', justifyContent:'center', color:'#fff', fontWeight:800, fontSize:11 }}>
-            {listing.shop_logo_url || listing.seller_avatar_url
-              ? <img src={listing.shop_logo_url || listing.seller_avatar_url} alt="" style={{ width:'100%', height:'100%', objectFit:'cover' }} />
-              : sellerName[0]?.toUpperCase()}
-          </div>
-          <span style={{ display:'flex', alignItems:'center', gap:4, fontSize:12, fontWeight:700, color:T.gray800, overflow:'hidden', minWidth:0, flex:1 }}>
-            <span style={{ overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{sellerName}</span>
-            {isVerif && <span style={{ flexShrink:0, display:'flex' }}>{Icon.verify(13)}</span>}
-          </span>
-          <span style={{ display:'flex', alignItems:'center', gap:3, fontSize:10.5, color:T.gray500, flexShrink:0 }}>
-            {Icon.clock(11)} {timeAgo(listing.created_at)}
-          </span>
-        </div>
-
-        <div className="sp-fb-rating" style={{ display:'flex', alignItems:'center', gap:4, fontSize:11.5, color:T.gray600, marginBottom:5, minHeight:15 }}>
-          {rating != null
-            ? <>{Icon.star(11)} <span style={{ fontWeight:700, color:T.gray800 }}>{Number(rating).toFixed(1)}</span> {reviews != null && `(${reviews})`}</>
-            : <span style={{ color:T.gray400 }}>No ratings yet</span>}
-        </div>
-
-        <div style={{ display:'flex', alignItems:'center', gap:4, fontSize:11.5, color:T.gray500, marginBottom: listing._distanceKm != null || views != null || chats != null ? 6 : 10 }}>
-          <span style={{ display:'flex', color:T.gray500 }}>{Icon.pin(12)}</span>
-          <span style={{ overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-            {[listing.district, listing.city].filter(Boolean).join(' • ') || 'Malawi'}
-          </span>
-        </div>
-
-        {listing._distanceKm != null && (
-          <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:11, color:T.gray500, marginBottom:6 }}>
-            <span
-              onClick={e => {
-                if (!listing._isPrecise) return
-                e.stopPropagation()
-                const dst = `${listing.latitude},${listing.longitude}`
-                window.open(`https://www.google.com/maps/dir/?api=1&destination=${dst}&travelmode=driving`, '_blank')
-              }}
-              style={{ display:'flex', alignItems:'center', gap:3, color: listing._isPrecise ? T.blue : T.gray500, fontWeight:600, cursor: listing._isPrecise ? 'pointer' : 'default' }}
-            >
-              {Icon.crosshair(12)} {listing._distanceKm < 1 ? `${Math.round(listing._distanceKm * 1000)}m` : `${listing._distanceKm.toFixed(1)}km`} away
-            </span>
-          </div>
-        )}
-
-        {(views != null || chats != null) && (
-          <div className="sp-fb-views" style={{ display:'flex', alignItems:'center', gap:12, fontSize:11, color:T.gray500, marginBottom:10 }}>
-            {views != null && (
-              <span style={{ display:'inline-flex', alignItems:'center', gap:4 }}>
-                {Icon.eye(13)} {views}
-              </span>
-            )}
-            {chats != null && (
-              <span style={{ display:'inline-flex', alignItems:'center', gap:4 }}>
-                {Icon.chat(13)} {chats}
-              </span>
-            )}
-          </div>
-        )}
-
-        <div className="sp-fb-actions">
-          <button type="button" className="sp-fb-act" onClick={e => { e.stopPropagation(); onClick() }}>
-            {Icon.eye(13)} View
-          </button>
-          <button type="button" className="sp-fb-act" onClick={e => { e.stopPropagation(); onChat() }}>
-            {Icon.chat(13)} Chat
-          </button>
-          {listing.contact_methods?.includes('call') && listing.call_number && (
-            <button
-              type="button"
-              className="sp-fb-act sp-fb-act-call"
-              title="Call"
-              onClick={e => {
-                e.stopPropagation()
-                window.open(`tel:${listing.call_number}`, '_self')
-              }}
-            >
-              {Icon.phone(14)}
-            </button>
-          )}
+        <div className="sp-pc-title">{listing.title}</div>
+        <div className="sp-pc-meta">
+          {Icon.pin(12)}<span>{distance}{cardPlace(listing)}</span>
         </div>
       </div>
     </div>
   )
 }
+
 export default function SearchPage() {
   const navigate = useNavigate()
 const [searchParams, setSearchParams] = useSearchParams()
@@ -1670,7 +1493,6 @@ const locationParam = searchParams.get('location') || ''
   const [locating, setLocating]         = useState(false)
   const [userCoords, setUserCoords]     = useState(null) // { lat, lng }
   const [sortBy, setSortBy]             = useState('relevance')
-  const [viewMode, setViewMode]         = useState('grid') // 'grid' | 'list'
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
   
   const [notifyOpen, setNotifyOpen]             = useState(false)
@@ -1716,12 +1538,6 @@ const locationParam = searchParams.get('location') || ''
     const { data, error } = await supabase.rpc('toggle_listing_save', { p_listing_id: id })
     if (error) setSavedFlag(id, was)
     else if (typeof data === 'boolean') setSavedFlag(id, data)
-  }
-
-  function openChat(listing) {
-    if (!listing.seller_id || listing.seller_id === user?.id) { navigate('/listing/' + listing.id); return }
-    if (!user?.id) { navigate('/login'); return }
-    navigate(buildChatPath(listing.seller_id, { source: 'listing', contextId: listing.id }), { state: { source: 'listing' } })
   }
 
   /* Sync URL → search input */
@@ -1916,7 +1732,7 @@ const locationParam = searchParams.get('location') || ''
   async function searchListings(filters, currentSort, currentPage) {
     let query = supabase
       .from('listings')
-      .select('id, title, price, images, city, district, category, subcategory, condition, featured, is_featured, featured_until, created_at, seller_id, shop_id, description, latitude, longitude, precise_location, contact_methods, whatsapp_number, call_number', { count: 'exact' })
+      .select('id, title, price, flash_sale_price, flash_sale_expires_at, flash_sale_ends_at, images, area, city, district, category, subcategory, condition, featured, is_featured, featured_until, created_at, seller_id, shop_id, description, latitude, longitude, precise_location, contact_methods, whatsapp_number, call_number', { count: 'exact' })
       .eq('status', 'published')
 
     // Only filter by title when there's an actual search term - an empty
@@ -2322,6 +2138,7 @@ const locationParam = searchParams.get('location') || ''
           applyFiltersInstant({ district: d })
         }}
         activePillar="marketplace"
+        hidePillars
         ctaLabel="Sell Now"
         onCta={() => navigate('/post')}
         onFocusChange={(focused) => {
@@ -2365,51 +2182,23 @@ const locationParam = searchParams.get('location') || ''
 
       <div className="sp-page">
 
-        {/* -- Search summary -- */}
-        <div className="sp-summary-card" style={{ marginTop:14 }}>
-          <div style={{ minWidth:0, flex:1 }}>
-            <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:4 }}>
-              <span className="sp-summary-ico" style={{ display:'flex', width:32, height:32, borderRadius:10, background:T.gray100, color:T.gray700, alignItems:'center', justifyContent:'center', flexShrink:0 }}>{Icon.search(16)}</span>
-              <div className="sp-summary-title" style={{ fontFamily:T.fontDisplay, fontSize:18, fontWeight:800, color:T.gray900, letterSpacing:'-0.4px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-                {queryParam ? <>Results for <span style={{ color:T.greenD }}>"{queryParam}"</span></> : categoryParam ? <><span style={{ color:T.greenD }}>{CATEGORY_TREE.find(n => n.key === categoryParam)?.label || categoryParam}</span></> : 'Browse marketplace'}
-              </div>
-            </div>
-            <div className="sp-summary-meta" style={{ fontSize:13.5, color:T.gray600, fontWeight:500, paddingLeft:40 }}>
-              {loading ? (
-                <span style={{ display:'inline-flex', alignItems:'center', gap:6 }}>{Icon.spinner(13)} Searching...</span>
-              ) : (
-                `${totalCount.toLocaleString()} ${resultsLabel} found`
-              )}
-            </div>
-          </div>
-          <div className="sp-summary-actions">
-            <button
-              type="button"
-              onClick={() => setNotifyOpen(true)}
-              style={{ display:'flex', alignItems:'center', gap:7, background:T.gray900, color:'#fff', border:'none', borderRadius:50, padding:'10px 16px', fontSize:13, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}
-            >
-              {Icon.bell(14)} Notify me
-            </button>
-          </div>
+        <div className="sp-head">
+          <h1>
+            {loading ? 'Searching...' : `${totalCount.toLocaleString()} ${totalCount === 1 ? resultsLabel.slice(0, -1) : resultsLabel}`}
+            {queryParam ? <> for <span>“{queryParam}”</span></> : categoryParam ? <> in <span>{categoryParam}</span></> : null}
+          </h1>
+          <button type="button" className="sp-bell" onClick={() => setNotifyOpen(true)} aria-label="Notify me about new results" title="Notify me">
+            {Icon.bell(18)}
+          </button>
         </div>
 
-        {/* -- Pillar tabs -- */}
-       <div className="sp-scroll sp-tabs-scroll" style={{ display:'flex', gap:4, overflowX:'auto', marginTop:12, borderBottom:`1px solid ${T.gray200}`, WebkitOverflowScrolling:'touch' }}>
-          {SEARCH_TABS.map(t => {
-            const count = tabCounts[t.key]
-            return (
-              <button
-                key={t.key}
-                type="button"
-                className={`sp-search-tab${activeTab === t.key ? ' active' : ''}`}
-                onClick={() => handleTabChange(t.key)}
-              >
-                <span className="sp-tab-ico">{t.icon(15)}</span>
-                {t.label}
-                {count != null && <span className="sp-tab-count">{count}</span>}
-              </button>
-            )
-          })}
+        <div className="sp-ptabs">
+          {SEARCH_TABS.map(t => (
+            <button key={t.key} type="button" className={`sp-ptab${activeTab === t.key ? ' active' : ''}`} onClick={() => handleTabChange(t.key)}>
+              {t.label}
+              {tabCounts[t.key] != null && <em>{tabCounts[t.key]}</em>}
+            </button>
+          ))}
         </div>
 
         <div className="sp-main-cols" style={{ display:'flex', gap:22, alignItems:'flex-start', paddingTop:18, paddingBottom:40 }}>
@@ -2433,48 +2222,21 @@ const locationParam = searchParams.get('location') || ''
           {/* -- RIGHT COLUMN -- */}
           <div style={{ flex:1, minWidth:0 }}>
 
-            {/* Sort + view toolbar */}
-            <div className="sp-toolbar">
-              <div style={{ display:'flex', alignItems:'center', gap:10, flexWrap:'wrap' }}>
-                {showFilterSidebar && (
-                  <button
-                    type="button"
-                    className="sp-mobile-filter-btn"
-                    style={{ display:'none', alignItems:'center', gap:6, background:T.gray50, border:`1.5px solid ${T.gray200}`, borderRadius:10, padding:'8px 14px', fontSize:13, fontWeight:600, color:T.gray800, cursor:'pointer' }}
-                    onClick={() => setMobileFilterOpen(true)}
-                  >
-                    {Icon.filter(15)} Filters
-                    {filterCount > 0 && (
-                      <span style={{ background:T.gray900, color:'#fff', borderRadius:'50%', width:18, height:18, fontSize:10, fontWeight:800, display:'flex', alignItems:'center', justifyContent:'center' }}>
-                        {filterCount}
-                      </span>
-                    )}
-                  </button>
-                )}
-
-                <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-                  <span style={{ display:'flex', color:T.gray500 }}>{Icon.sliders(14)}</span>
-                  <select className="sp-sort-select" value={sortBy} onChange={e => { setSortBy(e.target.value); setPage(1) }} aria-label="Sort results">
-                    <option value="relevance">Relevance</option>
-                    <option value="newest">Newest first</option>
-                    {activeTab === 'listings' && <option value="price_asc">Price: Low to High</option>}
-                    {activeTab === 'listings' && <option value="price_desc">Price: High to Low</option>}
-                    {activeTab === 'lookingfor' && <option value="price_asc">Budget: Low to High</option>}
-                    {activeTab === 'lookingfor' && <option value="price_desc">Budget: High to Low</option>}
-                  </select>
-                </div>
-              </div>
-
-              {activeTab === 'listings' && (
-                <div style={{ display:'flex', gap:6, background:T.gray50, padding:4, borderRadius:12, border:`1px solid ${T.gray100}` }}>
-                  <button type="button" className={`sp-view-btn${viewMode === 'grid' ? ' active' : ''}`} onClick={() => setViewMode('grid')} title="Grid view" aria-label="Grid view">
-                    {Icon.grid(15)}
-                  </button>
-                  <button type="button" className={`sp-view-btn${viewMode === 'list' ? ' active' : ''}`} onClick={() => setViewMode('list')} title="List view" aria-label="List view">
-                    {Icon.list(15)}
-                  </button>
-                </div>
+            <div className="sp-controls">
+              {showFilterSidebar && (
+                <button type="button" className="sp-mobile-filter-btn sp-control" style={{ display:'none' }} onClick={() => setMobileFilterOpen(true)}>
+                  {Icon.filter(15)} Filters
+                  {filterCount > 0 && <b>{filterCount}</b>}
+                </button>
               )}
+              <select className="sp-sort-select sp-sort" value={sortBy} onChange={e => { setSortBy(e.target.value); setPage(1) }} aria-label="Sort results">
+                <option value="relevance">Relevance</option>
+                <option value="newest">Newest first</option>
+                {activeTab === 'listings' && <option value="price_asc">Price: Low to High</option>}
+                {activeTab === 'listings' && <option value="price_desc">Price: High to Low</option>}
+                {activeTab === 'lookingfor' && <option value="price_asc">Budget: Low to High</option>}
+                {activeTab === 'lookingfor' && <option value="price_desc">Budget: High to Low</option>}
+              </select>
             </div>
 
             {/* -- Results -- */}
@@ -2491,19 +2253,11 @@ const locationParam = searchParams.get('location') || ''
             ) : allResults.length === 0 ? (
               <EmptyState query={queryParam} onClearFilters={clearFiltersAndSearch} onNotify={() => setNotifyOpen(true)} user={user} latestProducts={latestProducts} navigate={navigate} label={resultsLabel} />
             ) : activeTab === 'listings' ? (
-              viewMode === 'list' ? (
-                <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
-                  {allResults.map((l) => (
-                    <ResultCardList key={l.id} listing={l} delay={0} liked={savedIds.has(l.id)} onToggleSave={() => toggleSave(l.id)} onClick={() => navigate(resultHref('listings', l))} />
-                  ))}
-                </div>
-              ) : (
-                <div className="sp-results-grid grid-modern">
-                  {allResults.map((l) => (
-                    <FBListingCard key={l.id} listing={l} liked={savedIds.has(l.id)} onToggleSave={() => toggleSave(l.id)} onChat={() => openChat(l)} onClick={() => navigate(resultHref('listings', l))} />
-                  ))}
-                </div>
-              )
+              <div className="sp-results-grid grid-modern">
+                {allResults.map((l) => (
+                  <FBListingCard key={l.id} listing={l} liked={savedIds.has(l.id)} onToggleSave={() => toggleSave(l.id)} onClick={() => navigate(resultHref('listings', l))} />
+                ))}
+              </div>
             ) : activeTab === 'shops' ? (
               <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
                 {allResults.map((s, i) => (
