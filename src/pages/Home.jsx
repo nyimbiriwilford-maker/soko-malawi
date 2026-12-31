@@ -3526,6 +3526,24 @@ function ShopsJobsServicesRow({ navigate, shops, services, loading, currentUser,
            .ts-open-label { font-size: 14px; font-weight: 700; color: #0F9D58; }
            .ts-open-sub { font-size: 12px; color: #5f6368; text-align: center; line-height: 1.3; }
            .ts-skel { flex: none; width: 220px; border-radius: 16px; overflow: hidden; background: #f1f3f4; }
+
+/* smaller cards on phones */
+@media (max-width: 600px) {
+  .ts-rail, .hsvc-rail { gap: 10px; }
+  .ts-rail .ts-card, .ts-rail .ts-open-tile, .ts-rail .ts-skel,
+  .hsvc-rail .hsvc-card, .hsvc-rail .hsvc-offer-tile { flex: 0 0 164px; width: 164px; min-width: 164px; max-width: 164px; }
+  .ts-rail .ts-cover { height: 60px; }
+  .ts-rail .ts-logo { width: 34px; height: 34px; left: 10px; }
+  .ts-rail .ts-body { padding: 22px 10px 10px; gap: 2px; }
+  .ts-rail .ts-name { font-size: 13px; }
+  .ts-rail .ts-category, .ts-rail .ts-meta { font-size: 11px; }
+  .hsvc-rail .hsvc-cover, .hsvc-rail .hsvc-cover-img, .hsvc-rail .hsvc-cover-empty { height: 82px; flex-basis: 82px; }
+  .hsvc-rail .hsvc-body { padding: 9px; gap: 2px; }
+  .hsvc-rail .hsvc-title { font-size: 13px; }
+  .hsvc-rail .hsvc-price { font-size: 13px; }
+  .hsvc-rail .hsvc-book { height: 36px; border-radius: 10px; font-size: 13px; }
+  .hsvc-rail .hsvc-offer-tile { min-height: 180px; }
+}
            @media (min-width: 1100px) {
              .ts-rail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; overflow: visible; padding: 0 24px; scroll-snap-type: none; }
              .ts-card { width: 100%; }
