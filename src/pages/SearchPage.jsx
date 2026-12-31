@@ -13,6 +13,7 @@ import { isListingFeatured, isJobListing, rotateFeaturedFairly } from '../utils/
 import SokoNav from '../components/SokoNav'
 import SearchListingCard from '../components/SearchListingCard'
 import NotifyMeModal from '../components/NotifyMeModal'
+import LiveSearch from '../components/LiveSearch'
 import LookingForRequestCard, { LOOKING_FOR_CARD_CSS } from '../components/LookingFor/LookingForRequestCard'
 import { useSavedRequests } from '../components/LookingFor/useSavedRequests'
 import { useOfferedRequests } from '../components/LookingFor/useRequests'
@@ -675,185 +676,6 @@ function SeeMoreButton({ onClick, loading, remaining }) {
 /* -----------------------------------------------------------------------------
    LIVE SEARCH OVERLAY
 ----------------------------------------------------------------------------- */
-function LiveSearchOverlay({ liveQuery, setLiveQuery, liveResults, liveLoading, onClose, onCommit, navigate }) {
-  const inputRef = useRef(null)
-
-  useEffect(() => {
-    // Focus and place cursor at end so user can keep typing seamlessly
-    const el = inputRef.current
-    if (!el) return
-    el.focus()
-    const len = el.value.length
-    el.setSelectionRange(len, len)
-  }, [])
-
-  // Sync any characters the user typed in the nav bar before overlay mounted
-  useEffect(() => {
-    if (window.__sokoSearchInput__ !== undefined && window.__sokoSearchInput__ !== liveQuery) {
-      setLiveQuery(window.__sokoSearchInput__)
-      window.__sokoSearchInput__ = undefined
-    }
-  }, [])
-
-  const total = liveResults.listings.length + liveResults.shops.length + liveResults.services.length + liveResults.requests.length
-
-  function MoreHint({ shown, total, label, onClick }) {
-    const extra = total - shown
-    if (extra <= 0) return null
-    return (
-      <button onClick={onClick} style={{ display:'block', width:'100%', textAlign:'left', padding:'6px 18px 10px', fontSize:12, fontWeight:700, color:T.green, background:'none', border:'none', cursor:'pointer' }}>
-        +{extra} more {label} →
-      </button>
-    )
-  }
-
-  function commit(q) {
-    if (!q.trim()) return
-    onCommit(q.trim())
-    onClose()
-  }
-
-  return (
-    <div style={{ position:'fixed', inset:0, zIndex:400, display:'flex', flexDirection:'column' }}>
-      {/* Backdrop */}
-      <div onClick={onClose} style={{ position:'absolute', inset:0, background:'rgba(0,0,0,.45)', backdropFilter:'blur(4px)' }} />
-
-      {/* Panel */}
-      <div style={{ position:'relative', zIndex:1, background:'#fff', width:'100%', maxWidth:680, margin:'0 auto', borderRadius:'0 0 24px 24px', boxShadow:'0 12px 48px rgba(0,0,0,.22)', display:'flex', flexDirection:'column', maxHeight:'90vh' }}>
-
-        {/* Search input row */}
-        <div style={{ display:'flex', alignItems:'center', gap:10, padding:'14px 14px', borderBottom:`1px solid ${T.gray100}`, paddingTop:'calc(14px + env(safe-area-inset-top, 0px))' }}>
-          <span style={{ color:T.green, display:'flex', flexShrink:0 }}>{Icon.search(20)}</span>
-          <input
-            ref={inputRef}
-            value={liveQuery}
-            onChange={e => setLiveQuery(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') commit(liveQuery); if (e.key === 'Escape') onClose() }}
-            placeholder="Search listings, shops..."
-            enterKeyHint="search"
-            autoComplete="off"
-            style={{ flex:1, border:'none', outline:'none', fontSize:16, fontWeight:500, color:T.gray900, background:'transparent', minWidth:0 }}
-          />
-          {liveQuery && (
-            <button type="button" onClick={() => setLiveQuery('')} aria-label="Clear" style={{ background:T.gray200, border:'none', borderRadius:'50%', width:28, height:28, display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color:T.gray600, flexShrink:0 }}>{Icon.x(12)}</button>
-          )}
-          <button type="button" onClick={onClose} style={{ background:'none', border:'none', cursor:'pointer', color:T.gray700, fontSize:14, fontWeight:700, flexShrink:0, padding:'8px 6px', minHeight:40 }}>Cancel</button>
-        </div>
-
-        {/* Results scroll area */}
-        <div style={{ overflowY:'auto', flex:1 }}>
-          {!liveQuery.trim() && (
-            <div style={{ padding:'32px 20px', textAlign:'center', color:T.gray500, fontSize:14 }}>
-              Start typing to search across all of SokoMW...
-            </div>
-          )}
-
-          {liveQuery.trim() && liveLoading && (
-            <div style={{ padding:'28px 20px', display:'flex', flexDirection:'column', gap:10 }}>
-              {[1,2,3,4].map(i => (
-                <div key={i} style={{ display:'flex', alignItems:'center', gap:12 }}>
-                  <div className="skeleton" style={{ width:44, height:44, borderRadius:10, flexShrink:0 }} />
-                  <div style={{ flex:1, display:'flex', flexDirection:'column', gap:6 }}>
-                    <div className="skeleton" style={{ height:13, width:'55%' }} />
-                    <div className="skeleton" style={{ height:11, width:'35%' }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {liveQuery.trim() && !liveLoading && total === 0 && (
-            <div style={{ padding:'40px 20px', textAlign:'center' }}>
-              <div style={{ width:48, height:48, borderRadius:14, background:T.gray50, color:T.gray500, display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 12px' }}>{Icon.search(22)}</div>
-              <div style={{ fontSize:15, fontWeight:700, color:T.gray800, marginBottom:6 }}>No results for "{liveQuery}"</div>
-              <div style={{ fontSize:13, color:T.gray500 }}>Try different keywords or check the spelling</div>
-            </div>
-          )}
-
-          {liveQuery.trim() && !liveLoading && total > 0 && (
-            <div style={{ padding:'8px 0 16px' }}>
-
-              {/* Listings */}
-              {liveResults.listings.length > 0 && (
-                <Section label="Marketplace" iconNode={Icon.home(14)}>
-                  <div className="sp-live-grid" style={{ display:'grid', gridTemplateColumns:'repeat(2,1fr)', gap:10, padding:'0 14px' }}>
-                    {liveResults.listings.map(l => (
-                      <div key={l.id} onClick={() => { navigate('/listing/'+l.id); onClose() }}
-                        style={{ display:'flex', gap:10, alignItems:'center', cursor:'pointer', padding:'8px 10px', borderRadius:12, transition:'background .15s' }}
-                        onMouseEnter={e => e.currentTarget.style.background = T.gray50}
-                        onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-                      >
-                        <div style={{ width:48, height:48, borderRadius:10, overflow:'hidden', background:T.gray100, flexShrink:0, color:T.gray400, display:'flex', alignItems:'center', justifyContent:'center' }}>
-                          {l.images?.[0]
-                            ? <img src={l.images[0]} alt="" style={{ width:'100%', height:'100%', objectFit:'cover' }} />
-                            : Icon.package(20)
-                          }
-                        </div>
-                        <div style={{ minWidth:0 }}>
-                          <div style={{ fontSize:13, fontWeight:600, color:T.gray900, overflow:'hidden', whiteSpace:'nowrap', textOverflow:'ellipsis' }}>{l.title}</div>
-                          <div style={{ fontSize:12, color:T.green, fontWeight:700 }}>{formatPrice(l.price)}</div>
-                          <div style={{ fontSize:11, color:T.gray500 }}>{l.city || 'Malawi'}</div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                <MoreHint shown={liveResults.listings.length} total={liveResults.listingsTotal} label="listings" onClick={() => commit(liveQuery)} />
-                </Section>
-              )}
-
-              {/* Shops */}
-              {liveResults.shops.length > 0 && (
-                <Section label="Shops" iconNode={Icon.shop(14)}>
-                  {liveResults.shops.map(s => (
-                    <LiveRow key={s.id} onClick={() => { navigate('/shop/'+s.slug); onClose() }}
-                      avatar={s.logo_url ? <img src={s.logo_url} alt="" style={{ width:'100%', height:'100%', objectFit:'cover', borderRadius:'50%' }} /> : <span style={{ color:T.gray600, display:'flex' }}>{Icon.shop(18)}</span>}
-                      title={s.name} sub={[s.category, s.city].filter(Boolean).join(' - ')}
-                    />
-                  ))}
-                  <MoreHint shown={liveResults.shops.length} total={liveResults.shopsTotal} label="shops" onClick={() => { commit(liveQuery) }} />
-                </Section>
-              )}
-
-              {/* Services */}
-              {liveResults.services.length > 0 && (
-                <Section label="Services" iconNode={Icon.wrench(14)}>
-                  {liveResults.services.map(s => (
-                    <LiveRow key={s.id} onClick={() => { navigate('/services/' + s.id); onClose() }}
-                      avatar={<span style={{ color:T.violet, display:'flex' }}>{Icon.wrench(18)}</span>}
-                      title={s.name} sub={[s.category, s.city].filter(Boolean).join(' - ')}
-                    />
-                  ))}
-                  <MoreHint shown={liveResults.services.length} total={liveResults.servicesTotal} label="services" onClick={() => { navigate('/services'); onClose() }} />
-                </Section>
-              )}
-
-              {/* Buyer requests */}
-              {liveResults.requests.length > 0 && (
-                <Section label="People Looking For" iconNode={Icon.users(14)}>
-                  {liveResults.requests.map(r => (
-                    <LiveRow key={r.id} onClick={() => { navigate('/looking-for'); onClose() }}
-                      avatar={<span style={{ color:T.violet, display:'flex' }}>{Icon.users(18)}</span>}
-                      title={r.title} sub={r.budget ? `MK ${Number(r.budget).toLocaleString()}` : 'Negotiable'}
-                    />
-                  ))}
-                  <MoreHint shown={liveResults.requests.length} total={liveResults.requestsTotal} label="requests" onClick={() => { navigate('/looking-for'); onClose() }} />
-                </Section>
-              )}
-
-              {/* See all results */}
-              <div style={{ padding:'12px 14px 4px' }}>
-                <button onClick={() => commit(liveQuery)}
-                  style={{ width:'100%', background:T.greenL, color:T.green, border:`1.5px solid ${T.green}`, borderRadius:12, padding:'12px 0', fontSize:14, fontWeight:700, cursor:'pointer' }}>
-                  See all results for "{liveQuery}" →
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
 
 function Section({ label, icon, iconNode, children }) {
   return (
@@ -1720,7 +1542,7 @@ const locationParam = searchParams.get('location') || ''
       />
 
       {searchOpen && (
-        <LiveSearchOverlay
+        <LiveSearch
           liveQuery={liveQuery}
           setLiveQuery={(q) => {
             setLiveQuery(q)
