@@ -304,6 +304,11 @@ const css = `
   .soko-services .svc-card-actions { border-top: 0; padding-top: 4px; }
 
   /* simple-top */
+  .soko-services .svc-search input { width: 0; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
+  @media (max-width: 420px) {
+    .soko-services .svc-city-pill.is-all span, .soko-services .svc-city-pill.is-all svg:last-child { display: none; }
+    .soko-services .svc-top .svc-city-pill.is-all { width: 46px; padding: 0; justify-content: center; }
+  }
   .soko-services .svc-card-price { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .soko-services .svc-price { font-size: 15px; }
   .soko-services .svc-price-unit { font-size: 11.5px; }
@@ -1040,7 +1045,7 @@ export default function Services() {
             </div>
 
             <div className="svc-city-wrap">
-              <button type="button" className="svc-city-pill" onClick={() => setCityOpen(v => !v)} aria-label="Select city">
+              <button type="button" className={`svc-city-pill${activeCity === 'All' ? ' is-all' : ''}`} onClick={() => setCityOpen(v => !v)} aria-label="Select city">
                 <MapPin size={16} strokeWidth={2.2} />
                 <span>{activeCity === 'All' ? 'All cities' : activeCity}</span>
                 <ChevronDown size={16} strokeWidth={2.2} />
