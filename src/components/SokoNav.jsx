@@ -248,6 +248,12 @@ export default function SokoNav({
           background: #0F9D58; color: #fff; border: none; border-radius: 9px; cursor: pointer;
         }
         .soko-dsearch-go:hover { background: #0a7a44; }
+        .soko-home-link {
+          display: flex; align-items: center; gap: 6px; flex-shrink: 0; height: 38px; padding: 0 12px;
+          background: none; border: none; border-radius: 10px; cursor: pointer;
+          font-family: inherit; font-size: 13.5px; font-weight: 600; color: #374151;
+        }
+        .soko-home-link:hover { background: #f1f3f4; }
         .soko-inline-links { display: none; }
         .soko-inline-links button {
           background: none; border: none; height: 38px; padding: 0 12px; border-radius: 10px;
@@ -317,6 +323,15 @@ export default function SokoNav({
             Soko<span style={{ color: T.amber }}>Mw</span>
           </div>
         </div>
+
+        {window.location.pathname !== '/' && (
+          <button type="button" className="soko-home-link" onClick={() => navigate('/')}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M3 12l9-9 9 9" /><path d="M5 10v10h5v-6h4v6h5V10" />
+            </svg>
+            Home
+          </button>
+        )}
 
         {/* Section links (wide screens) */}
         {!hidePillars && (
