@@ -551,16 +551,17 @@ body:has(.sps-drawer.open) #bottom-nav, body:has(.sps-drawer.open) .sokobot-laun
   }
   /* shop-row */
   .sr { background: #fff; border: 1px solid #E5EAE7; border-radius: 16px; padding: 12px; cursor: pointer; min-width: 0; }
-  .sr-top { display: flex; align-items: center; gap: 10px; }
+  .sr-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .sr-logo { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 14px; overflow: hidden; background: #E6F4EC; color: #0D4A2C; display: flex; align-items: center; justify-content: center; font-weight: 800; }
   .sr-logo img, .sr-item img { width: 100%; height: 100%; object-fit: cover; }
   .sr-info { flex: 1; min-width: 0; }
   .sr-name { display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 800; color: #101814; }
-  .sr-name span, .sr-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sr-name span { min-width: 0; line-height: 1.25; overflow-wrap: break-word; }
+  .sr-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sr-name svg { flex-shrink: 0; width: 15px; height: 15px; }
   .sr-sub { font-size: 12px; color: #68756E; margin-top: 2px; }
   .sr-sub b { color: #8A5A00; }
-  .sr-btn { flex-shrink: 0; height: 32px; padding: 0 12px; border-radius: 999px; border: 0; background: #1A7A4A; color: #fff; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .sr-btn { flex: 0 0 100%; height: 34px; padding: 0 12px; border-radius: 999px; border: 0; background: #1A7A4A; color: #fff; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
   .sr-btn.on { background: #EDF1EE; color: #101814; }
   .sr-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
   .sr-item { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #EEF2EF; }
@@ -953,7 +954,7 @@ export default function ShopsPage() {
       <div className="sps-title-row">
         <div style={{ minWidth: 0 }}>
           <h1>Shops</h1>
-          <p><span className="sps-sub-wide">Discover trusted shops and verified businesses across Malawi.</span><span className="sps-sub-phone">{totalCount.toLocaleString()} {totalCount === 1 ? 'shop' : 'shops'} across Malawi</span></p>
+          <p><span className="sps-sub-wide">Discover trusted shops and verified businesses across Malawi.</span><span className="sps-sub-phone">Shops across Malawi</span></p>
         </div>
         <button type="button" className="sps-open-shop-btn" onClick={() => navigate('/shop-setup')}>
           <Icon.Plus />
@@ -997,23 +998,6 @@ export default function ShopsPage() {
             <span className="sps-filter-badge">{activeFilterCount}</span>
           )}
         </button>
-      </div>
-
-      {/* Mobile category chips */}
-      <div className="sps-chips">
-        <div className="sps-chips-scroll">
-          {categoriesWithShops.slice(0, 10).map(cat => (
-            <button
-              key={cat.id}
-              type="button"
-              className={`sps-chip${filterCat === cat.id ? ' active' : ''}`}
-              onClick={() => handleFilterCat(cat.id)}
-            >
-              <span style={{ display: 'flex' }}>{CAT_ICONS[cat.id]}</span>
-              {cat.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* BODY */}
@@ -1405,8 +1389,16 @@ export default function ShopsPage() {
             </div>
           )}
           {!hasMore && shops.length > 0 && (
-            <div style={{ textAlign: 'center', marginTop: 28, fontSize: 12.5, color: T.textLight }}>
-              You've reached the end — that's all {totalCount} shops.
+            <div style={{ marginTop: 24, textAlign: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: T.textMuted }}>
+                <span style={{ flex: 1, height: 1, background: T.border }} />
+                You're all caught up
+                <span style={{ flex: 1, height: 1, background: T.border }} />
+              </div>
+              <p style={{ margin: '14px 0 10px', fontSize: 13, color: T.textMuted }}>Have something to sell?</p>
+              <button type="button" onClick={() => navigate('/shop-setup')} style={{ height: 38, padding: '0 20px', borderRadius: 999, border: '1.5px solid #1A7A4A', background: '#fff', color: '#1A7A4A', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                Open your shop
+              </button>
             </div>
           )}
         </div>
