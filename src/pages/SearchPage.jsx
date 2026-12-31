@@ -587,54 +587,14 @@ function EmptyState({ query, onClearFilters, onNotify, label, user, latestProduc
   return (
     <div>
       {/* — Empty result card — */}
-      <div style={{ display:'flex', flexDirection:'column', padding:'40px 24px', textAlign:'center', background:'#fff', borderRadius:20, border:`1px solid ${T.gray100}`, boxShadow:T.shadow, marginBottom:16 }}>
-        <div style={{ width:64, height:64, borderRadius:16, background:T.gray50, border:`1px solid ${T.gray100}`, display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 16px', color:T.gray500 }}>
-          {Icon.search(26)}
+      <div style={{ background:'#fff', border:`1px solid ${T.gray200}`, borderRadius:12, padding:20, marginBottom:24, display:'flex', flexWrap:'wrap', alignItems:'center', justifyContent:'space-between', gap:16 }}>
+        <div style={{ flex:'1 1 240px', minWidth:0, overflowWrap:'anywhere' }}>
+          <div style={{ fontSize:17, fontWeight:700, color:T.gray900, marginBottom:4 }}>No results for &ldquo;{keyword}&rdquo;</div>
+          <div style={{ fontSize:14, color:T.gray700 }}>We can tell you when someone posts it.</div>
         </div>
-        <div style={{ fontFamily:T.fontDisplay, fontSize:17, fontWeight:800, color:T.gray900, marginBottom:6, letterSpacing:'-0.3px' }}>
-          No products found for &ldquo;{keyword}&rdquo;
-        </div>
-        <div style={{ fontSize:13, color:T.gray600, marginBottom:18, maxWidth:360, lineHeight:1.5, margin:'0 auto 18px' }}>
-          We couldn&rsquo;t find what you&rsquo;re looking for.
-        </div>
-
-        {/* — Notify Me quick action — */}
-        <button type="button" onClick={onNotify}
-          style={{
-            width:'100%', border:'none', background:'#0F9D58', borderRadius:12,
-            padding:'12px 18px', fontSize:14, fontWeight:800, color:'#fff',
-            cursor:'pointer', fontFamily:'inherit', marginBottom:14,
-            display:'flex', alignItems:'center', justifyContent:'center', gap:8,
-            boxShadow:'0 2px 8px rgba(15,157,88,0.25)',
-          }}>
-          <span style={{ fontSize:18 }}>🔔</span>
-          Notify me when &ldquo;{keyword}&rdquo; is available
-        </button>
-
-        <div style={{ fontSize:12, fontWeight:700, color:'#9CA3AF', marginBottom:8, textAlign:'center' }}>Or try:</div>
-
-        <ul style={{ margin:'0 auto 14px', padding:0, listStyle:'none', textAlign:'left', display:'inline-block' }}>
-          {SUGGESTIONS.map((s, i) => (
-            <li key={i} style={{ display:'flex', alignItems:'center', gap:8, fontSize:12.5, color:T.gray700, lineHeight:2.2 }}>
-              <span style={{ width:18, height:18, borderRadius:'50%', background:T.greenL, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, color:T.green, fontSize:11, fontWeight:800 }}>{i + 1}</span>
-              {s}
-            </li>
-          ))}
-        </ul>
-
-        <div style={{ display:'flex', flexWrap:'wrap', gap:8, justifyContent:'center', marginBottom:16 }}>
-          <button type="button" onClick={() => navigate('/search')}
-            style={{ border:'1px solid #D1D5DB', background:'#fff', borderRadius:10, padding:'9px 16px', fontSize:12, fontWeight:700, color:'#374151', cursor:'pointer', fontFamily:'inherit', display:'inline-flex', alignItems:'center', gap:6 }}>
-            {Icon.grid(13)} Explore Categories
-          </button>
-          <button type="button" onClick={() => navigate('/search?sort=newest')}
-            style={{ border:'1px solid #D1D5DB', background:'#fff', borderRadius:10, padding:'9px 16px', fontSize:12, fontWeight:700, color:'#374151', cursor:'pointer', fontFamily:'inherit', display:'inline-flex', alignItems:'center', gap:6 }}>
-            {Icon.clock(13)} Latest Products
-          </button>
-          <button type="button" onClick={onClearFilters}
-            style={{ border:'1px solid #D1D5DB', background:'#fff', borderRadius:10, padding:'9px 16px', fontSize:12, fontWeight:700, color:'#374151', cursor:'pointer', fontFamily:'inherit', display:'inline-flex', alignItems:'center', gap:6 }}>
-            {Icon.sliders(13)} Clear Filters
-          </button>
+        <div style={{ display:'flex', flexWrap:'wrap', gap:12, alignItems:'center' }}>
+          <button type="button" onClick={onNotify} style={{ height:44, padding:'0 24px', border:'none', borderRadius:8, background:T.green, color:'#fff', fontSize:14, fontWeight:700, fontFamily:'inherit', cursor:'pointer' }}>Notify me</button>
+          <button type="button" onClick={onClearFilters} style={{ height:44, border:'none', background:'none', color:T.greenD, fontSize:14, fontWeight:600, fontFamily:'inherit', cursor:'pointer' }}>Clear filters</button>
         </div>
       </div>
 
