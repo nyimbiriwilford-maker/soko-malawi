@@ -237,6 +237,17 @@ export default function SokoNav({
            box-shadow: none;
         }
         .soko-nav-mobile, .soko-search-row, .soko-chips { display: none; }
+        .soko-dsearch {
+          display: flex; align-items: center; width: 100%; max-width: 620px; height: 44px; padding: 0 5px 0 14px;
+          background: #fff; border: 1px solid #dadce0; border-radius: 12px; transition: border-color .15s, box-shadow .15s;
+        }
+        .soko-dsearch:hover { border-color: #bdc1c6; }
+        .soko-dsearch:focus-within { border-color: #0F9D58; box-shadow: 0 0 0 3px rgba(15,157,88,0.14); }
+        .soko-dsearch-go {
+          width: 34px; height: 34px; flex-shrink: 0; display: grid; place-items: center;
+          background: #0F9D58; color: #fff; border: none; border-radius: 9px; cursor: pointer;
+        }
+        .soko-dsearch-go:hover { background: #0a7a44; }
         .soko-inline-links { display: none; }
         .soko-inline-links button {
           background: none; border: none; height: 38px; padding: 0 12px; border-radius: 10px;
@@ -319,14 +330,14 @@ export default function SokoNav({
         )}
 
         {/* Desktop Search */}
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: focused ? '#fff' : T.gray100, border: `1.5px solid ${focused ? T.green : 'transparent'}`, borderRadius: 50, padding: '4px 4px 4px 14px', transition: 'border-color 0.2s, background 0.2s', boxShadow: focused ? '0 0 0 3px rgba(15,157,88,0.10)' : 'none', minHeight: 42 }}>
-          <span style={{ color: T.gray600, flexShrink: 0, display: 'flex', alignItems: 'center', marginRight: 8 }}>{Icon.search(15)}</span>
+        <div style={{ flex: 1, display: 'flex', justifyContent: 'center', minWidth: 0 }}>
+        <div className="soko-dsearch">
           <input ref={inputRef} value={search}
             onChange={e => { const val = e.target.value; setSearch?.(val); navigate(`/search?q=${encodeURIComponent(val)}&focus=1`) }}
             onFocus={() => { setFocused(true); navigate('/search?focus=1') }}
             onBlur={() => setFocused(false)}
             onKeyDown={handleKey}
-            placeholder="Search for anything (e.g. iPhone, Toyota, services...)"
+            placeholder="Search products, shops, services…"
             style={{ flex: 1, border: 'none', background: 'transparent', fontSize: 13.5, color: T.gray900, outline: 'none', padding: 0, minWidth: 0, cursor: 'text', fontFamily: 'inherit' }}
           />
           {search && (
@@ -335,11 +346,10 @@ export default function SokoNav({
               {Icon.x(9)}
             </button>
           )}
-          <button type="button" onClick={() => { if (search.trim()) navigate(`/search?q=${encodeURIComponent(search.trim())}`) }}
-            style={{ flexShrink: 0, background: T.green, color: '#fff', border: 'none', borderRadius: 50, height: 34, padding: '0 20px', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-            Search
+          <button type="button" className="soko-dsearch-go" aria-label="Search" onClick={() => { if (search.trim()) navigate(`/search?q=${encodeURIComponent(search.trim())}`) }}>
+            {Icon.search(16)}
           </button>
-          
+        </div>
         </div>
 
         {/* Desktop Action Icons */}
