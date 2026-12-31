@@ -65,6 +65,27 @@ export default function BottomNav() {
   }, [])
 
   const path = location.pathname
+  const [scrollHidden, setScrollHidden] = useState(false)
+
+  // Hide the bar on scroll down, show it on scroll up.
+  useEffect(() => {
+    setScrollHidden(false)
+    const lastY = new WeakMap()
+    const onScroll = (e) => {
+      const el = e.target === document ? document.scrollingElement : e.target
+      if (!el || el.closest?.('.sbn-post-menu')) return
+      const max = el.scrollHeight - el.clientHeight
+      const y = Math.min(Math.max(el.scrollTop, 0), max) // ignore iOS bounce
+      const prev = lastY.get(el) ?? 0
+      if (y < 60) setScrollHidden(false)
+      else if (Math.abs(y - prev) < 8) return // ignore tiny moves
+      else setScrollHidden(y > prev)
+      lastY.set(el, y)
+    }
+    // capture: also catches pages that scroll inside their own container
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    return () => document.removeEventListener('scroll', onScroll, { capture: true })
+  }, [path])
 
   const isHome = path === '/'
   const isExplore = path.startsWith('/explore')
@@ -151,7 +172,7 @@ export default function BottomNav() {
         </>
       )}
 
-      <nav className="sbn-bar" aria-label="Main navigation">
+      <nav className={`sbn-bar${scrollHidden && !showPostMenu ? ' is-scroll-hidden' : ''}`} aria-label="Main navigation">
         <div className="sbn-bar-inner">
           <NavItem
             active={isHome}
@@ -254,8 +275,11 @@ const premiumCss = `
     padding-bottom: env(safe-area-inset-bottom, 0px);
     border-top: 1px solid #e8eaed;
     pointer-events: none;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.25s ease, transform 0.25s ease;
   }
+
+  .sbn-bar.is-scroll-hidden { transform: translateY(100%); }
+  .sbn-bar.is-scroll-hidden .sbn-bar-inner { pointer-events: none; }
 
   .sbn-bar-inner {
     pointer-events: auto;
