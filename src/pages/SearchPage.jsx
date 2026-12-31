@@ -11,6 +11,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { isListingFeatured, isJobListing, rotateFeaturedFairly } from '../utils/homeUtils'
 import SokoNav from '../components/SokoNav'
+import SearchListingCard from '../components/SearchListingCard'
 import NotifyMeModal from '../components/NotifyMeModal'
 
 /* -----------------------------------------------------------------------------
@@ -129,13 +130,6 @@ function timeAgo(ts) {
   if (days < 30) return say(Math.floor(days / 7), 'week')
   if (days < 365) return say(Math.floor(days / 30), 'month')
   return say(Math.floor(days / 365), 'year')
-}
-
-function cardPlace(l) {
-  const area = (l.area || l.city || '').trim()
-  const district = (l.district || '').trim()
-  if (!area || !district) return area || district || 'Malawi'
-  return area.toLowerCase().includes(district.toLowerCase()) ? area : `${area}, ${district}`
 }
 
 /* -----------------------------------------------------------------------------
@@ -429,32 +423,6 @@ function GlobalStyles() {
       .sp-control { align-items:center; justify-content:center; gap:6px; height:40px; padding:0 16px; border-radius:10px; border:1px solid ${T.gray200}; background:#fff; font-size:13px; font-weight:600; cursor:pointer; }
       .sp-control b { background:${T.green}; color:#fff; border-radius:50px; font-size:11px; padding:1px 7px; }
       .sp-root select.sp-sort { margin-left:auto; height:40px; font-size:13px; }
-      .sp-pc { background:#fff; border:1px solid ${T.gray200}; border-radius:12px; overflow:hidden; cursor:pointer; min-width:0; transition:box-shadow .2s; }
-      .sp-pc:hover { box-shadow:${T.shadowMd}; }
-      .sp-pc-img { position:relative; aspect-ratio:1/1; background:${T.gray100}; color:${T.gray400}; display:flex; align-items:center; justify-content:center; }
-      .sp-pc-img img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-      .sp-pc-tag { position:absolute; top:8px; left:8px; background:#fff; color:${T.gray900}; border-radius:6px; padding:3px 8px; font-size:11px; font-weight:700; }
-      .sp-pc-tag.sale { background:${T.red}; color:#fff; }
-      .sp-pc-price.sale { color:${T.red}; white-space:normal; }
-      .sp-pc-price em { display:inline-block; margin-left:6px; font-size:12px; font-style:normal; font-weight:700; }
-      .sp-pc-price s { display:inline-block; margin-left:6px; font-size:11px; font-weight:500; color:${T.gray500}; }
-      .sp-pc-heart { position:absolute; top:8px; right:8px; width:34px; height:34px; border-radius:50%; border:none; background:rgba(255,255,255,.94); color:${T.gray700}; display:flex; align-items:center; justify-content:center; cursor:pointer; }
-      .sp-pc-meta svg { flex-shrink:0; }
-      @media (max-width:600px) {
-        .sp-pc-heart { width:28px; height:28px; top:6px; right:6px; }
-        .sp-pc-heart svg { width:14px; height:14px; }
-      }
-      .sp-pc-price.sale { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:6px; }
-      .sp-pc-was { display:inline-flex; align-items:baseline; gap:5px; white-space:nowrap; }
-      .sp-pc-was s, .sp-pc-was em { margin-left:0 !important; }
-      .sp-pc-heart.on { color:${T.red}; }
-      .sp-pc-time { position:absolute; left:8px; bottom:8px; background:rgba(0,0,0,.62); color:#fff; border-radius:6px; padding:3px 8px; font-size:11px; font-weight:600; }
-      .sp-pc-body { padding:10px 12px 12px; }
-      .sp-pc-price { font-size:clamp(13px, 3.8vw, 16px); font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .sp-pc-title { font-size:13.5px; color:${T.gray800}; margin:2px 0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .sp-pc-meta { display:flex; align-items:center; gap:4px; font-size:12px; color:${T.gray600}; }
-      .sp-pc-meta span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-transform:capitalize; }
-      .sp-pc-meta i { display:flex; flex-shrink:0; }
       @media (min-width:600px) and (max-width:900px) {
         .sp-results-grid.grid-modern { grid-template-columns:repeat(3, minmax(0,1fr)) !important; gap:12px !important; }
       }
@@ -969,53 +937,6 @@ function LiveRow({ onClick, avatar, title, sub }) {
         {sub && <div style={{ fontSize:12, color:T.gray500, marginTop:1 }}>{sub}</div>}
       </div>
       <span style={{ marginLeft:'auto', color:T.gray400, flexShrink:0 }}>{Icon.chevR(14)}</span>
-    </div>
-  )
-}
-
-/* -----------------------------------------------------------------------------
-FACEBOOK-STYLE LISTING CARD
------------------------------------------------------------------------------ */
-function FBListingCard({ listing, onClick, liked, onToggleSave }) {
-  const [imgErr, setImgErr] = useState(false)
-  const km = listing._distanceKm
-  const saleEnds = listing.flash_sale_expires_at || listing.flash_sale_ends_at
-  const sale = Number(listing.flash_sale_price) > 0 && (!saleEnds || new Date(saleEnds) > new Date())
-
-  // redraw the card the moment the flash sale ends
-  const [, setExpired] = useState(0)
-  useEffect(() => {
-    if (!sale || !saleEnds) return
-    const wait = Math.min(new Date(saleEnds) - Date.now() + 500, 2147483647)
-    const timer = setTimeout(() => setExpired(n => n + 1), wait)
-    return () => clearTimeout(timer)
-  })
-  const off = sale && listing.price > 0 ? Math.round((1 - listing.flash_sale_price / listing.price) * 100) : 0
-  const distance = km == null ? '' : km < 1 ? `${Math.round(km * 1000)}m · ` : `${km.toFixed(1)}km · `
-
-  return (
-    <div className="sp-pc" onClick={onClick}>
-      <div className="sp-pc-img">
-        {listing.images?.[0] && !imgErr
-          ? <img src={listing.images[0]} alt={listing.title} loading="lazy" onError={() => setImgErr(true)} />
-          : Icon.package(36)}
-        {isListingFeatured(listing) && <span className="sp-pc-tag">Featured</span>}
-        <button type="button" className={`sp-pc-heart${liked ? ' on' : ''}`} aria-label={liked ? 'Remove from saved' : 'Save listing'}
-          onClick={e => { e.stopPropagation(); onToggleSave() }}>
-          {Icon.heart(16, liked ? 'currentColor' : 'none')}
-        </button>
-        <span className="sp-pc-time">{timeAgo(listing.created_at)}</span>
-      </div>
-      <div className="sp-pc-body">
-        <div className={`sp-pc-price${sale ? ' sale' : ''}`}>
-          {formatPrice(sale ? listing.flash_sale_price : listing.price)}
-          {off > 0 && <span className="sp-pc-was"><s>{formatPrice(listing.price)}</s><em>-{off}%</em></span>}
-        </div>
-        <div className="sp-pc-title">{listing.title}</div>
-        <div className="sp-pc-meta">
-          {Icon.pin(12)}<span>{distance}{cardPlace(listing)}</span>
-        </div>
-      </div>
     </div>
   )
 }
@@ -1979,7 +1900,7 @@ const locationParam = searchParams.get('location') || ''
             ) : activeTab === 'listings' ? (
               <div className="sp-results-grid grid-modern">
                 {allResults.map((l) => (
-                  <FBListingCard key={l.id} listing={l} liked={savedIds.has(l.id)} onToggleSave={() => toggleSave(l.id)} onClick={() => navigate(resultHref('listings', l))} />
+                  <SearchListingCard key={l.id} listing={l} liked={savedIds.has(l.id)} onToggleSave={() => toggleSave(l.id)} onClick={() => navigate(resultHref('listings', l))} />
                 ))}
               </div>
             ) : activeTab === 'shops' ? (

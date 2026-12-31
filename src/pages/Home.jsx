@@ -32,6 +32,7 @@ import { useUserLocation }       from '../hooks/useUserLocation'
 import { useNetwork }            from '../context/NetworkContext'
 import VerificationAttentionBanner from '../components/VerificationAttentionBanner'
 import SokoNav from '../components/SokoNav'
+import SearchListingCard from '../components/SearchListingCard'
 import LookingForRequestCard, { LOOKING_FOR_CARD_CSS } from '../components/LookingFor/LookingForRequestCard'
 import RequestComposerModal from '../components/LookingFor/RequestComposerModal'
 import { useOfferedRequests } from '../components/LookingFor/useRequests'
@@ -1544,136 +1545,6 @@ function categoryChipLabel(cat) {
   return map[cat] || cat || 'Other'
 }
 
-function LatestListingCard({ listing, delay = 0, onClick, user, navigate, saved, onToggleSave }) {
-  const [hov, setHov]       = useState(false)
-  const [imgErr, setImgErr] = useState(false)
-  const [saveBusy, setSaveBusy] = useState(false)
-
-  const isVerif = listing.seller_verified || listing.shop_is_verified
-  const isFeat  = isListingFeatured(listing)
-  const isFlash = isFlashActive(listing)
-  const meta    = catIcon(listing.category)
-  const price   = isFlash ? (listing.flash_sale_price ?? listing.price) : listing.price
-  const trustCount = listing.view_count ?? listing.inquiry_count ?? null
-
-  async function handleSave(e) {
-    e.stopPropagation()
-    if (saveBusy) return
-    setSaveBusy(true)
-    try { await onToggleSave?.(listing.id) } finally { setSaveBusy(false) }
-  }
-
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-label={`${listing.title}, ${formatPrice(price)}, ${listing.city || 'Malawi'}`}
-      className={`soko-product-card soko-latest-card soko-card-bg${isFeat && isFlash ? ' soko-dual-badge-card' : ''}`}
-      onClick={onClick}
-      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.() } }}
-      onMouseEnter={() => setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      style={{
-        borderRadius: 16,
-        border: `1px solid ${hov ? '#cdeedc' : '#eef0f2'}`,
-        background: '#fff',
-        boxShadow: hov
-          ? '0 4px 12px rgba(16,24,40,0.08)'
-          : '0 1px 2px rgba(16,24,40,0.04), 0 4px 12px rgba(16,24,40,0.05)',
-        transform: hov ? 'translateY(-2px)' : 'translateY(0)',
-        transition: 'transform 0.28s cubic-bezier(0.22,1,0.36,1), box-shadow 0.28s ease, border-color 0.28s ease',
-        animation: `fadeUp 0.45s cubic-bezier(0.22,1,0.36,1) ${delay}s both`,
-        overflow: 'hidden',
-      }}
-    >
-      {/* Square media — aspect-ratio keeps every card equal regardless of image shape */}
-      <div className="soko-product-card-media soko-latest-photo">
-        {listing.images?.[0] && !imgErr ? (
-          <img
-            src={listing.images[0]}
-            alt={listing.title}
-            loading={imageUrlLoaded(listing.images[0]) ? 'eager' : 'lazy'}
-            decoding="async"
-            onLoad={() => markImageUrlLoaded(listing.images[0])}
-            onError={() => setImgErr(true)}
-            className={imageUrlLoaded(listing.images[0]) ? undefined : 'soko-img-reveal'}
-            style={{
-              transform: hov ? 'scale(1.05)' : 'scale(1)',
-              transition: 'transform 0.45s cubic-bezier(0.22,1,0.36,1)',
-            }}
-          />
-        ) : (
-          <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9AA69F' }}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5" /></svg>
-          </div>
-        )}
-
-        <div className="soko-latest-badge-stack" style={{ position: 'absolute', top: 8, left: 8, zIndex: 3, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {isFeat && isFlash ? (
-            <span className="soko-hotdeal-pulse" style={{
-              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              background: `linear-gradient(135deg,${T.red},#c62828)`, color: '#fff', borderRadius: '50%',
-              width: 24, height: 24, boxShadow: '0 3px 10px rgba(234,67,53,0.5)',
-            }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="#fff">
-                <path d="M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2Z"/>
-              </svg>
-            </span>
-          ) : (
-            <>
-              {isFlash && (
-                <span className="soko-hotdeal-pulse" style={{
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  background: `linear-gradient(135deg,${T.red},#c62828)`, color: '#fff', borderRadius: '50%',
-                  width: 24, height: 24, boxShadow: '0 3px 10px rgba(234,67,53,0.5)',
-                }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="#fff">
-                    <path d="M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2Z"/>
-                  </svg>
-                </span>
-              )}
-            </>
-          )}
-        </div>
-
-        <ProductCardSaveBtn saved={saved} busy={saveBusy} onToggle={handleSave} />
-      </div>
-
-      {/* Fixed body structure — same slots on every card so row heights match */}
-      <div className="soko-product-card-body soko-latest-body">
-        <div className="soko-product-card-title soko-latest-title" title={listing.title} style={{ fontSize: 15, fontWeight: 700, color: '#202124', lineHeight: 1.3, margin: 0, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, maxWidth: '100%' }}>
-          {listing.title}
-        </div>
-        <div className="soko-product-card-price soko-latest-price" style={{ fontSize: 17, fontWeight: 800, color: isFlash ? T.red : '#0F9D58', lineHeight: 1.2, letterSpacing: -0.2, marginTop: 4, marginBottom: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {formatPrice(price)}
-          {isFlash && listing.price > price && (
-            <span style={{ marginLeft: 5, fontSize: 11, fontWeight: 600, color: T.gray500, textDecoration: 'line-through' }}>
-              {formatPrice(listing.price)}
-            </span>
-          )}
-        </div>
-        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column' }}>
-          <div className="soko-latest-footer" style={{ paddingTop: 10, borderTop: '1px solid #f1f3f4', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, minWidth: 0, flex: 1, fontSize: 12, fontWeight: 500, color: '#80868b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {Icon.pin(13)} <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{[...new Set([listing.area, listing.city, (listing.district || '').replace(/\s*district$/i, '')].map(v => (v || '').trim()).filter(Boolean))].join(', ') || 'Malawi'}</span>
-            </span>
-            <span className="soko-latest-time" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', flexShrink: 0, fontSize: 12, fontWeight: 500, color: '#80868b' }}>
-              {Icon.clock(13)} {timeSincePosted(listing.created_at)}
-            </span>
-          </div>
-          {isVerif && (
-            <div className="soko-latest-verified" style={{ marginTop: 8 }}>
-              <span aria-label="Verified seller" style={{ display: 'inline-flex', alignSelf: 'flex-start', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 999, background: '#e8f0fe', color: '#1A73E8', fontSize: 12, fontWeight: 700, lineHeight: 1.2 }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1A73E8" d="M12 0a4 4 0 0 1 3.2 1.6 4 4 0 0 1 3.6 1 4 4 0 0 1 1 3.6A4 4 0 0 1 21.4 9.4a4 4 0 0 1 0 5.2A4 4 0 0 1 19.8 17.8a4 4 0 0 1-1 3.6 4 4 0 0 1-3.6 1A4 4 0 0 1 12 24a4 4 0 0 1-3.2-1.6 4 4 0 0 1-3.6-1 4 4 0 0 1-1-3.6A4 4 0 0 1 2.6 14.6a4 4 0 0 1 0-5.2A4 4 0 0 1 4.2 6.2a4 4 0 0 1 1-3.6 4 4 0 0 1 3.6-1A4 4 0 0 1 12 0Z"/><path d="m7.5 12.5 3 3 6-7" stroke="#fff" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                Verified seller
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
 
 function SkeletonLatestCard() {
   return (
@@ -1847,14 +1718,11 @@ function LatestListingsSection({ listings, navigate, loading, user, savedIds, on
               ))
             : latest.map((l, i) => (
                 <div key={l.id} className="soko-latest-card-wrap">
-                  <LatestListingCard
+                  <SearchListingCard
                     listing={l}
-                    delay={Math.min(i, 8) * 0.015}
+                    liked={!!savedIds?.has?.(l.id)}
+                    onToggleSave={() => onToggleSave?.(l.id)}
                     onClick={() => navigate('/listing/' + l.id)}
-                    user={user}
-                    navigate={navigate}
-                    saved={savedIds?.has?.(l.id)}
-                    onToggleSave={onToggleSave}
                   />
                 </div>
               ))
@@ -5000,7 +4868,7 @@ export default function Home() {
       // Phase 3.1 — featured discovery is a dedicated query only (featured_until > now).
       // Recent posts feed is separate and never used as the featured source.
       const LISTING_SELECT =
-        'id, title, price, price_type, images, area, district, city, category, condition, featured, is_featured, featured_until, flash_sale_price, flash_sale_expires_at, promo_badge, bulk_pricing, stock_qty, created_at, seller_id, shop_id, latitude, longitude, status, description, tags, contact_methods, call_number'
+        'id, title, price, price_type, images, area, district, city, category, condition, featured, is_featured, featured_until, flash_sale_price, flash_sale_expires_at, flash_sale_ends_at, promo_badge, bulk_pricing, stock_qty, created_at, seller_id, shop_id, latitude, longitude, status, description, tags, contact_methods, call_number'
       const nowIso = new Date().toISOString()
       // Live listings may be `published` or `active` depending on env/admin path
       const LIVE = ['published', 'active']
