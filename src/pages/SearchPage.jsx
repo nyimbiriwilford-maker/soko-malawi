@@ -280,60 +280,16 @@ function GlobalStyles() {
       .sp-scroll { -ms-overflow-style: none; scrollbar-width: none; }
 
       /* Thin visible scrollbar for the sticky filter sidebar */
-      .sp-sidebar-scroll {
-        scrollbar-width: thin;
-        scrollbar-color: ${T.gray300} transparent;
-      }
-      .sp-sidebar-scroll::-webkit-scrollbar { width: 6px; }
-      .sp-sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
-      .sp-sidebar-scroll::-webkit-scrollbar-thumb {
-        background: ${T.gray300}; border-radius: 10px;
-      }
-      .sp-sidebar-scroll::-webkit-scrollbar-thumb:hover { background: ${T.gray400}; }
 
       @keyframes fadeUp   { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
       @keyframes shimmer  { 0% { background-position:-600px 0; } 100% { background-position:600px 0; } }
       @keyframes badgePop { 0% { transform:scale(.7); opacity:0; } 70% { transform:scale(1.1); } 100% { transform:scale(1); opacity:1; } }
       @keyframes spin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
 
-      .sp-filter-section + .sp-filter-section { border-top: 1px solid #f1f3f4; margin-top: 18px; padding-top: 18px; }
-      .sp-filter-head { display:flex; align-items:center; gap:9px; margin-bottom:12px; }
-      .sp-filter-icon-badge { width:28px; height:28px; border-radius:9px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
-      .sp-filter-title { font-size:13px; font-weight:700; color:#202124; }
 
-      .sp-pill-toggle { display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border-radius:12px; background:#f8f9fa; border:1.5px solid transparent; transition:all .15s; cursor:pointer; }
-      .sp-pill-toggle:hover { background:#f1f3f4; }
-      .sp-pill-toggle.on { background:#e8f5ee; border-color:#bfe6cf; }
-      .sp-pill-label { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:#3c4043; }
 
-      .sp-chip { display:inline-flex; align-items:center; gap:5px; padding:7px 13px; border-radius:50px; font-size:12.5px; font-weight:600; border:1.5px solid #e8eaed; background:#fff; color:#5f6368; cursor:pointer; transition:all .15s; white-space:nowrap; }
-      .sp-chip:hover { border-color:#0F9D58; color:#0F9D58; }
-      .sp-chip.active { background:#0F9D58; border-color:#0F9D58; color:#fff; box-shadow:0 3px 10px rgba(15,157,88,.25); }
 
-      .sp-range-input { width:100%; border:1.5px solid #e8eaed; border-radius:10px; padding:9px 11px 9px 28px; font-size:13px; color:#202124; outline:none; box-sizing:border-box; transition:border-color .15s; }
-      .sp-range-input:focus { border-color:#0F9D58; }
-      .sp-range-wrap { position:relative; flex:1; }
-      .sp-range-prefix { position:absolute; left:11px; top:50%; transform:translateY(-50%); font-size:12.5px; color:#9aa0a6; font-weight:600; pointer-events:none; }
       @keyframes spin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
-
-      .sp-filter-section + .sp-filter-section { border-top: 1px solid #f1f3f4; margin-top: 18px; padding-top: 18px; }
-      .sp-filter-head { display:flex; align-items:center; gap:9px; margin-bottom:12px; }
-      .sp-filter-icon-badge { width:28px; height:28px; border-radius:9px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
-      .sp-filter-title { font-size:13px; font-weight:700; color:#202124; }
-
-      .sp-pill-toggle { display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border-radius:12px; background:#f8f9fa; border:1.5px solid transparent; transition:all .15s; cursor:pointer; }
-      .sp-pill-toggle:hover { background:#f1f3f4; }
-      .sp-pill-toggle.on { background:#e8f5ee; border-color:#bfe6cf; }
-      .sp-pill-label { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:#3c4043; }
-
-      .sp-chip { display:inline-flex; align-items:center; gap:5px; padding:7px 13px; border-radius:50px; font-size:12.5px; font-weight:600; border:1.5px solid #e8eaed; background:#fff; color:#5f6368; cursor:pointer; transition:all .15s; white-space:nowrap; }
-      .sp-chip:hover { border-color:#0F9D58; color:#0F9D58; }
-      .sp-chip.active { background:#0F9D58; border-color:#0F9D58; color:#fff; box-shadow:0 3px 10px rgba(15,157,88,.25); }
-
-      .sp-range-input { width:100%; border:1.5px solid #e8eaed; border-radius:10px; padding:9px 11px 9px 28px; font-size:13px; color:#202124; outline:none; box-sizing:border-box; transition:border-color .15s; }
-      .sp-range-input:focus { border-color:#0F9D58; }
-      .sp-range-wrap { position:relative; flex:1; }
-      .sp-range-prefix { position:absolute; left:11px; top:50%; transform:translateY(-50%); font-size:12.5px; color:#9aa0a6; font-weight:600; pointer-events:none; }
 
       .skeleton {
         background: linear-gradient(90deg,#f0f0f0 25%,#e8e8e8 50%,#f0f0f0 75%);
@@ -351,7 +307,6 @@ function GlobalStyles() {
       .sp-nav-desktop { display: flex; }
       .sp-nav-mobile  { display: none; }
       .sp-nav-pillars { display: block; }
-        .sp-search-tabs-mobile { display: flex; }
       .sp-search-field {
         flex:1; display:flex; align-items:center;
         background:${T.gray100}; border:1.5px solid transparent; border-radius:50px;
@@ -384,45 +339,6 @@ function GlobalStyles() {
         }
       }
 
-      /* Modern pill tabs */
-      .sp-tabs-row {
-        display:flex; gap:8px; overflow-x:auto; padding:4px 2px 2px;
-        scrollbar-width:none; -ms-overflow-style:none;
-      }
-      .sp-tabs-row::-webkit-scrollbar { display:none; }
-      .sp-search-tab {
-        display:inline-flex; align-items:center; gap:8px;
-        padding:10px 16px; border-radius:999px;
-        background:#fff; border:1.5px solid ${T.gray200};
-        cursor:pointer; font-size:13px; font-weight:600; color:${T.gray700};
-        white-space:nowrap; flex-shrink:0;
-        transition: background .15s, border-color .15s, color .15s, box-shadow .15s, transform .12s;
-        box-shadow: 0 1px 2px rgba(0,0,0,.04);
-      }
-      .sp-search-tab .sp-tab-ico {
-        display:flex; align-items:center; justify-content:center;
-        width:28px; height:28px; border-radius:9px;
-        background:${T.gray50}; color:${T.gray600}; flex-shrink:0;
-        transition: background .15s, color .15s;
-      }
-      .sp-search-tab:hover:not(.active) {
-        border-color:${T.gray300}; color:${T.gray900}; transform:translateY(-1px);
-      }
-      .sp-search-tab.active {
-        background:${T.gray900}; border-color:${T.gray900}; color:#fff;
-        box-shadow: 0 4px 14px rgba(0,0,0,.16);
-      }
-      .sp-search-tab.active .sp-tab-ico {
-        background:rgba(255,255,255,.14); color:#fff;
-      }
-      .sp-tab-count {
-        background:${T.gray100}; color:${T.gray700}; border-radius:50px;
-        padding:2px 8px; font-size:11px; font-weight:700; min-width:22px; text-align:center;
-      }
-      .sp-search-tab.active .sp-tab-count {
-        background:rgba(255,255,255,.18); color:#fff;
-      }
-
       /* Results grid - marketplace product cards */
       .sp-results-grid.grid-modern {
         display:grid;
@@ -436,135 +352,12 @@ function GlobalStyles() {
         .sp-results-grid.grid-modern { grid-template-columns: repeat(2, minmax(0, 1fr)); gap:12px; }
       }
 
-      .sp-summary-card {
-        background:#fff; border:1px solid ${T.gray100}; border-radius:16px;
-        padding:16px 18px; box-shadow:${T.shadow};
-        display:flex; align-items:center; justify-content:space-between;
-        flex-wrap:wrap; gap:12px;
-      }
-      .sp-toolbar {
-        display:flex; align-items:center; justify-content:space-between;
-        margin-bottom:16px; flex-wrap:wrap; gap:10px;
-        background:#fff; border:1px solid ${T.gray100}; border-radius:14px;
-        padding:10px 12px; box-shadow:0 1px 2px rgba(0,0,0,.03);
-      }
-
       /* filter sidebar */
       .sp-sidebar { width: 250px; flex-shrink: 0; }
-      .sp-sidebar-panel { width: 100%; box-sizing: border-box; }
 
-      @keyframes sidebarSettle {
-        0%   { opacity:0; transform:translateX(-48px) scale(.94); }
-        60%  { opacity:1; transform:translateX(6px) scale(1.01); }
-        100% { opacity:1; transform:translateX(0) scale(1); }
-      }
-      @keyframes sidebarGlow {
-        0%, 100% { box-shadow: 0 8px 28px rgba(15,157,88,0.08), ${T.shadow}; }
-        50%      { box-shadow: 0 14px 40px rgba(15,157,88,0.16), ${T.shadow}; }
-      }
-      .sp-sidebar-panel {
-        animation:
-          sidebarSettle .7s cubic-bezier(.16,1,.3,1) both,
-          sidebarGlow 5s ease-in-out 1.2s infinite;
-        transition: box-shadow .5s cubic-bezier(.16,1,.3,1), transform .5s cubic-bezier(.16,1,.3,1), border-color .5s ease;
-      }
-      .sp-sidebar-panel.stuck {
-        box-shadow: ${T.shadowLg}, 0 0 0 1px rgba(15,157,88,0.12);
-        transform: translateY(6px) scale(1.015);
-        border-color: ${T.greenL} !important;
-      }
-      .sp-sidebar-panel .sp-check-row,
-      .sp-sidebar-panel .sp-toggle-track,
-      .sp-sidebar-panel select,
-      .sp-sidebar-panel input {
-        transition: all .3s cubic-bezier(.16,1,.3,1);
-      }
-      .sp-sidebar-panel .sp-check-row:hover { transform: translateX(3px); }
-      .sp-sidebar-panel .sp-check-box {
-        transition: border-color .3s cubic-bezier(.16,1,.3,1), background .3s cubic-bezier(.16,1,.3,1), transform .3s cubic-bezier(.16,1,.3,1);
-      }
-      .sp-sidebar-panel .sp-check-row:active .sp-check-box { transform: scale(.82); }
-      .sp-sidebar-panel .sp-check-box.checked { animation: sidebarCheckPop .4s cubic-bezier(.34,1.6,.64,1); }
-      @keyframes sidebarCheckPop {
-        0%   { transform:scale(.6) rotate(-8deg); }
-        55%  { transform:scale(1.25) rotate(4deg); }
-        100% { transform:scale(1) rotate(0); }
-      }
-      .sp-subcat-wrap {
-        animation: sidebarSubReveal .45s cubic-bezier(.16,1,.3,1) both;
-        overflow: hidden;
-        transform-origin: top;
-      }
-      @keyframes sidebarSubReveal {
-        0%   { opacity:0; transform:translateY(-10px) scaleY(.85); max-height:0; }
-        100% { opacity:1; transform:translateY(0) scaleY(1); max-height:600px; }
-      }
-      .sp-check-row { display:flex; align-items:center; gap:8px; cursor:pointer; padding:4px 0; }
-      .sp-check-row:hover .sp-check-box { border-color: ${T.green}; }
-      .sp-check-box {
-        width:16px; height:16px; border-radius:4px; border:1.5px solid ${T.gray300};
-        display:flex; align-items:center; justify-content:center;
-        background:#fff; flex-shrink:0; transition: border-color .15s, background .15s;
-      }
-      .sp-check-box.checked { background:${T.green}; border-color:${T.green}; }
-      .sp-toggle-track {
-        width:42px; height:24px; border-radius:50px; background:${T.gray200};
-        position:relative; cursor:pointer; transition:background .2s; flex-shrink:0;
-      }
-      .sp-toggle-track.on { background:${T.green}; }
-      .sp-toggle-thumb {
-        position:absolute; top:3px; left:3px; width:18px; height:18px;
-        border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.2);
-        transition:left .2s cubic-bezier(.34,1.2,.64,1);
-      }
-      .sp-toggle-track.on .sp-toggle-thumb { left:21px; }
-
-      /* result cards */
-      .sp-card {
-        background:#fff; border-radius:16px; overflow:hidden;
-        border:1px solid ${T.gray100};
-        box-shadow:${T.shadow};
-        cursor:pointer; display:flex; flex-direction:column;
-        transition: transform .22s cubic-bezier(.34,1.2,.64,1), box-shadow .22s ease, border-color .22s ease;
-        animation: fadeUp .4s ease both;
-        height:100%;
-      }
-      .sp-card:hover {
-        transform:translateY(-4px);
-        box-shadow:${T.shadowMd};
-        border-color:${T.gray200};
-      }
-      .sp-card:hover .sp-card-img { transform:scale(1.05); }
-      .sp-card-img { transition:transform .45s cubic-bezier(.22,1,.36,1); width:100%; height:100%; object-fit:cover; display:block; }
-      .sp-fb-actions {
-        display:flex; align-items:center; gap:6px;
-        border-top:1px solid ${T.gray100}; padding-top:10px; margin-top:2px;
-      }
-      .sp-fb-act {
-        flex:1; min-width:0; height:32px;
-        display:inline-flex; align-items:center; justify-content:center; gap:5px;
-        border:none; border-radius:10px; background:${T.gray100}; color:${T.gray800};
-        font-size:11.5px; font-weight:700; font-family:inherit; cursor:pointer;
-        transition: background .15s, color .15s, transform .1s;
-      }
-      .sp-fb-act:hover { background:${T.blueL}; color:${T.blueD}; }
-      .sp-fb-act:active { transform:scale(.98); }
-      .sp-fb-act-call {
-        flex:0 0 32px; width:32px; padding:0;
-        border:1px solid ${T.gray200}; background:#fff; color:${T.gray800};
-      }
-      .sp-fb-act-call:hover { border-color:${T.gray400}; background:${T.gray50}; color:${T.gray900}; }
-
-      /* list-mode card */
-      .sp-card-list {
-        background:#fff; border-radius:14px; overflow:hidden;
-        border:1px solid ${T.gray100}; box-shadow:${T.shadow};
-        cursor:pointer; display:flex; flex-direction:row; align-items:stretch;
-        transition: transform .22s, box-shadow .22s, border-color .22s;
-        animation: fadeUp .4s ease both;
-      }
-      .sp-card-list:hover { transform:translateY(-3px); box-shadow:${T.shadowMd}; border-color:${T.gray200}; }
-      .sp-card-list:hover .sp-card-img { transform:scale(1.05); }
+      .sp-chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+      .sp-chips button { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:50px; border:1px solid ${T.gray200}; background:#fff; font-size:12.5px; font-weight:600; color:${T.gray800}; cursor:pointer; }
+      .sp-chips button.clear { border:none; background:none; color:${T.red}; }
 
       /* generic row card (jobs / services / shops / requests) */
       .sp-row-card {
@@ -597,76 +390,21 @@ function GlobalStyles() {
       }
       .sp-sort-select:hover { border-color:${T.green}; }
 
-      .sp-view-btn {
-        width:36px; height:36px; border-radius:8px; border:1.5px solid ${T.gray200};
-        background:#fff; display:flex; align-items:center; justify-content:center;
-        color:${T.gray600}; cursor:pointer; transition:all .15s;
-      }
-      .sp-view-btn.active { background:${T.green}; border-color:${T.green}; color:#fff; }
-      .sp-view-btn:hover:not(.active) { border-color:${T.green}; color:${T.green}; }
-
       /* mobile filter drawer */
-      .sp-filter-drawer {
-        position:fixed; inset:0; z-index:200; display:flex;
-      }
-      .sp-filter-drawer-overlay {
-        position:absolute; inset:0; background:rgba(0,0,0,.45); backdrop-filter:blur(2px);
-      }
-      .sp-filter-drawer-panel {
-        position:relative; z-index:1; width:300px; height:100%;
-        background:#fff; overflow-y:auto; padding:20px 18px 80px;
-        box-shadow:4px 0 32px rgba(0,0,0,.18);
-        animation: slideInLeft .25s cubic-bezier(.22,1,.36,1);
-        -webkit-overflow-scrolling: touch;
-      }
       @keyframes slideInLeft { from { transform:translateX(-100%); } to { transform:translateX(0); } }
       @keyframes slideInUp { from { transform:translateY(100%); } to { transform:translateY(0); } }
       @media (max-width:900px) {
-        .sp-filter-drawer-panel {
-          animation: slideInUp .28s cubic-bezier(.22,1,.36,1) !important;
-          box-shadow: 0 -8px 32px rgba(0,0,0,.18) !important;
-        }
       }
 
       @media(max-width:900px) {
         .sp-sidebar { display:none !important; }
         .sp-mobile-filter-btn { display:inline-flex !important; }
         .sp-results-grid.grid-4 { grid-template-columns:repeat(2,1fr) !important; }
-        .sp-summary-card {
-          padding:12px 14px !important; border-radius:14px !important;
-          flex-direction: column !important; align-items: stretch !important; gap:12px !important;
-        }
-        .sp-summary-actions { width: 100%; }
-        .sp-summary-actions button { width: 100%; justify-content: center; min-height: 44px; }
-        .sp-toolbar {
-          padding:8px 10px !important; gap:8px !important;
-          flex-wrap: wrap !important;
-        }
         .sp-page { padding: 0 14px !important; }
         .sp-nav-desktop { display: none !important; }
         .sp-nav-mobile  { display: flex !important; }
         .sp-main-cols { gap: 0 !important; padding-top: 12px !important; padding-bottom: 24px !important; }
-        .sp-filter-drawer-panel {
-          width: min(100%, 100vw) !important;
-          max-width: 100% !important;
-          border-radius: 18px 18px 0 0 !important;
-          margin-top: auto;
-          height: min(88dvh, 100%) !important;
-          padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
-        }
-        .sp-filter-drawer {
-          flex-direction: column !important;
-          justify-content: flex-end !important;
-        }
-        .sp-card-list {
-          flex-direction: column !important;
-        }
-        .sp-card-list > div:first-child {
-          width: 100% !important;
-          height: 160px !important;
-        }
         .sp-live-grid { grid-template-columns: 1fr !important; }
-        .sp-fb-act { font-size: 11px !important; height: 34px !important; }
       }
       @media(max-width:540px) {
         .sp-results-grid.grid-4,
@@ -675,28 +413,9 @@ function GlobalStyles() {
           gap: 8px !important;
         }
         .sp-results-grid.list-mode { grid-template-columns:1fr !important; }
-        .sp-tabs-row {
-          margin-left: -14px; margin-right: -14px;
-          padding-left: 14px !important; padding-right: 14px !important;
-          gap: 6px !important;
-        }
-        .sp-search-tab {
-          padding: 8px 11px !important; font-size: 12px !important; gap: 6px !important;
-          min-height: 40px;
-        }
-        .sp-search-tab .sp-tab-ico { width:22px !important; height:22px !important; border-radius:7px !important; }
-        .sp-tab-count { padding: 1px 6px !important; font-size: 10px !important; }
-        .sp-summary-title { font-size: 15px !important; white-space: normal !important; }
-        .sp-summary-meta { padding-left: 0 !important; font-size: 12.5px !important; }
-        .sp-summary-ico { display: none !important; }
         .sp-page-btn { width: 40px; height: 40px; }
         .sp-row-card { padding: 12px !important; gap: 10px !important; }
         /* Compact product card body on phones */
-        .sp-fb-body { padding: 10px 10px 10px !important; }
-        .sp-fb-price { font-size: 15px !important; }
-        .sp-fb-title { font-size: 12.5px !important; min-height: 2.5em !important; }
-        .sp-fb-seller { display: none !important; }
-        .sp-fb-rating, .sp-fb-views { display: none !important; }
       }
       .sp-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 0 8px; }
       .sp-head h1 { font-size:20px; font-weight:700; letter-spacing:-.3px; min-width:0; overflow-wrap:anywhere; }
@@ -739,190 +458,46 @@ function GlobalStyles() {
       @media (min-width:600px) and (max-width:900px) {
         .sp-results-grid.grid-modern { grid-template-columns:repeat(3, minmax(0,1fr)) !important; gap:12px !important; }
       }
+      .fs-wrap { position:fixed; inset:0; z-index:10000; display:flex; align-items:flex-end; justify-content:center; }
+      .fs-shade { position:absolute; inset:0; background:rgba(0,0,0,.45); }
+      .fs-sheet { position:relative; display:flex; flex-direction:column; width:100%; max-width:560px; max-height:88vh; max-height:88dvh; background:#fff; border-radius:20px 20px 0 0; animation:slideInUp .25s ease; }
+      .fs-top { display:flex; align-items:center; justify-content:space-between; padding:8px 8px; border-bottom:1px solid ${T.gray200}; }
+      .fs-top h2 { font-size:16px; font-weight:700; }
+      .fs-top button { min-width:56px; height:44px; background:none; border:none; display:flex; align-items:center; justify-content:center; color:${T.gray800}; cursor:pointer; }
+      .fs-top .fs-reset { font-size:13.5px; font-weight:700; color:${T.greenD}; }
+      .fs-body { overflow-y:auto; overscroll-behavior:contain; padding:0 16px; }
+      .fs-body section { padding:16px 0; }
+      .fs-body section + section { border-top:1px solid ${T.gray100}; }
+      .fs-body h3 { font-size:14px; font-weight:700; margin-bottom:10px; }
+      .fs-body h4 { font-size:12px; font-weight:600; color:${T.gray600}; margin:14px 0 8px; }
+      .fs-row { display:flex; gap:8px; }
+      .fs-row + .fs-chips { margin-top:10px; }
+      .fs-row select, .fs-row input { flex:1; min-width:0; width:100%; height:44px; padding:0 12px; border:1px solid ${T.gray200}; border-radius:10px; background:#fff; color:${T.gray900}; }
+      .fs-chips { display:flex; flex-wrap:wrap; gap:8px; }
+      .fs-chip { min-height:44px; padding:0 14px; border-radius:50px; border:1px solid ${T.gray200}; background:#fff; color:${T.gray800}; font-size:13px; font-weight:600; white-space:nowrap; cursor:pointer; }
+      .fs-chip.on { background:${T.greenL}; border-color:${T.green}; color:${T.greenD}; }
+      .fs-more { min-height:44px; padding:0 8px; background:none; border:none; color:${T.greenD}; font-size:13px; font-weight:700; cursor:pointer; }
+      .fs-foot { padding:12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top:1px solid ${T.gray200}; }
+      .fs-foot button { width:100%; height:48px; border:none; border-radius:12px; background:${T.green}; color:#fff; font-size:15px; font-weight:700; cursor:pointer; }
+      .fs-side { width:264px; align-self:flex-start; position:sticky; top:90px; max-height:calc(100vh - 110px); display:flex; flex-direction:column; background:#fff; border:1px solid ${T.gray200}; border-radius:14px; overflow:hidden; }
+      .fs-side-top { display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-bottom:1px solid ${T.gray200}; }
+      .fs-side-top h2 { font-size:15px; font-weight:700; }
+      .fs-side-top button { background:none; border:none; color:${T.greenD}; font-size:13px; font-weight:700; cursor:pointer; }
+      .fs-side .fs-row { flex-wrap:wrap; }
+      .fs-side .fs-row select { flex:1 1 100%; }
+      .fs-side .fs-row input { flex:1 1 0; }
+      .fs-side .fs-row select, .fs-side .fs-row input { height:38px; font-size:13px; }
+      .fs-side .fs-chip { min-height:32px; padding:0 11px; font-size:12.5px; }
+      .fs-side .fs-row .fs-chip { width:100%; }
+      .fs-side .fs-cats { flex-direction:column; gap:2px; }
+      .fs-side .fs-cats > .fs-chip { border:none; border-radius:8px; text-align:left; min-height:34px; }
+      .fs-side .fs-cats > .fs-chip:hover { background:${T.gray50}; }
+      .fs-side .fs-cats > .fs-chip.on { background:${T.greenL}; }
+      .fs-side .fs-subs { padding:4px 0 8px 12px; }
     `}</style>
   )
 }
 
-function Checkbox({ checked, onChange, label, indent = 0 }) {
-  return (
-    <label className="sp-check-row" style={{ paddingLeft: indent * 16 }} onClick={onChange}>
-      <div className={`sp-check-box${checked ? ' checked' : ''}`}>
-        {checked && <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>}
-      </div>
-      <span style={{ fontSize:13, color:T.gray800, fontWeight:checked ? 600 : 400, userSelect:'none' }}>{label}</span>
-    </label>
-  )
-}
-
-/* -----------------------------------------------------------------------------
-   CATEGORY CHECKBOX TREE - recursive
------------------------------------------------------------------------------ */
-function CategoryTree({ node, checked, onToggle, depth = 0, forceOpen, defaultOpenKey }) {
-  const [expanded, setExpanded] = useState(node.key === defaultOpenKey)
-  const hasChildren = node.children?.length > 0
-
-  useEffect(() => {
-    if (forceOpen && forceOpen.key === node.key && hasChildren) setExpanded(true)
-  }, [forceOpen])
-
-  function handleLabelClick() {
-    onToggle(node.key)
-    if (hasChildren) setExpanded(true)
-  }
-
-  return (
-    <div>
-      <div style={{ display:'flex', alignItems:'center', gap:0, paddingLeft: depth * 14 }}>
-        {hasChildren && (
-          <button onClick={() => setExpanded(e => !e)} style={{ background:'none', border:'none', cursor:'pointer', padding:'2px 4px 2px 0', color:T.gray500, display:'flex', flexShrink:0 }}>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-              {expanded ? <polyline points="6 9 12 15 18 9"/> : <polyline points="9 18 15 12 9 6"/>}
-            </svg>
-          </button>
-        )}
-        {!hasChildren && <span style={{ width:15, flexShrink:0 }} />}
-        <Checkbox checked={checked.has(node.key)} onChange={handleLabelClick} label={node.label} />
-      </div>
-      {hasChildren && expanded && (
-        <div className="sp-subcat-wrap">
-          {node.children.map(child => (
-            <CategoryTree key={child.key} node={child} checked={checked} onToggle={onToggle} depth={depth + 1} forceOpen={forceOpen} defaultOpenKey={defaultOpenKey} />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* -----------------------------------------------------------------------------
-   FILTER SIDEBAR CONTENT
------------------------------------------------------------------------------ */
-function FilterPanel({
-  checkedCats, onToggleCat, onClearAll,
-  priceMin, setPriceMin, priceMax, setPriceMax,
-  district, setDistrict,
-  conditions, onToggleCondition,
-  availability, onToggleAvailability,
-  delivery, onToggleDelivery,
-  verifiedOnly, setVerifiedOnly,
-  nearMe, setNearMe, locating,
-}) {
-  const [lastClicked, setLastClicked] = useState(null)
-
-  const [initialOpenKey] = useState(() => {
-    for (const node of CATEGORY_TREE) {
-      if (checkedCats.has(node.key)) return node.key
-    }
-    return null
-  })
-
-  return (
-    <div>
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:16 }}>
-        <div style={{ display:'flex', alignItems:'center', gap:8, fontSize:14, fontWeight:800, color:T.gray900 }}>
-          <span style={{ display:'flex', width:28, height:28, borderRadius:9, background:T.gray100, color:T.gray700, alignItems:'center', justifyContent:'center' }}>{Icon.sliders(14)}</span>
-          Filters
-        </div>
-        <button type="button" onClick={onClearAll} style={{ background:'none', border:'none', color:T.red, fontSize:12.5, fontWeight:700, cursor:'pointer' }}>Clear all</button>
-      </div>
-
-      {/* NEAR ME */}
-      <div className="sp-filter-section" style={{ marginTop:0, paddingTop:0, borderTop:'none' }}>
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
-          <div className="sp-filter-head" style={{ marginBottom:0 }}>
-            <span className="sp-filter-icon-badge" style={{ background:T.blueL, color:T.blue }}>{locating ? Icon.spinner(14) : Icon.crosshair(14)}</span>
-            <span className="sp-filter-title">Near me</span>
-          </div>
-          <div className={`sp-toggle-track${nearMe ? ' on' : ''}`} onClick={() => !locating && setNearMe()} role="switch" aria-checked={nearMe}>
-            <div className="sp-toggle-thumb" />
-          </div>
-        </div>
-        {locating && <div style={{ fontSize:11.5, color:T.gray500, marginTop:8, paddingLeft:37 }}>Finding your location...</div>}
-      </div>
-
-      {/* CATEGORIES */}
-      <div className="sp-filter-section">
-        <div className="sp-filter-head">
-          <span className="sp-filter-icon-badge" style={{ background:'#f1ebfd', color:'#7c3aed' }}>{Icon.layers(14)}</span>
-          <span className="sp-filter-title">Categories</span>
-        </div>
-        <Checkbox checked={checkedCats.size === 0} onChange={onClearAll} label="All Categories" />
-        <div style={{ marginTop:6, display:'flex', flexDirection:'column', gap:2 }}>
-          {CATEGORY_TREE.map(node => (
-            <CategoryTree
-              key={node.key} node={node} checked={checkedCats}
-              onToggle={(key) => { setLastClicked(prev => ({ key, n: (prev?.n || 0) + 1 })); onToggleCat(key) }}
-              depth={0} forceOpen={lastClicked}
-              defaultOpenKey={initialOpenKey}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* PRICE RANGE */}
-      <div className="sp-filter-section">
-        <div className="sp-filter-head">
-          <span className="sp-filter-icon-badge" style={{ background:T.greenL, color:T.greenD }}>{Icon.cash(14)}</span>
-          <span className="sp-filter-title">Price range</span>
-        </div>
-        <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-          <div className="sp-range-wrap">
-            <span className="sp-range-prefix">MK</span>
-            <input className="sp-range-input" type="number" placeholder="Min" value={priceMin} onChange={e => setPriceMin(e.target.value)} />
-          </div>
-          <span style={{ color:T.gray400, fontSize:12, fontWeight:600 }}>-</span>
-          <div className="sp-range-wrap">
-            <span className="sp-range-prefix">MK</span>
-            <input className="sp-range-input" type="number" placeholder="Max" value={priceMax} onChange={e => setPriceMax(e.target.value)} />
-          </div>
-        </div>
-      </div>
-
-      {/* LOCATION */}
-      <div className="sp-filter-section">
-        <div className="sp-filter-head">
-          <span className="sp-filter-icon-badge" style={{ background:'#fff7ed', color:'#ea580c' }}>{Icon.pin(14)}</span>
-          <span className="sp-filter-title">Location</span>
-        </div>
-        <div style={{ position:'relative' }}>
-          <select value={district} onChange={e => setDistrict(e.target.value)} className="sp-sort-select" style={{ width:'100%', paddingRight:32 }}>
-            {ALL_DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
-          </select>
-        </div>
-      </div>
-
-      {/* CONDITION */}
-      <div className="sp-filter-section">
-        <div className="sp-filter-head">
-          <span className="sp-filter-icon-badge" style={{ background:T.amberL, color:T.amberD }}>{Icon.tag(14)}</span>
-          <span className="sp-filter-title">Condition</span>
-        </div>
-        {CONDITIONS.map(c => (
-          <Checkbox key={c.key} checked={conditions.has(c.key)} onChange={() => onToggleCondition(c.key)} label={c.label} />
-        ))}
-      </div>
-
-      {/* DELIVERY */}
-      <div className="sp-filter-section">
-        <div className="sp-filter-head">
-          <span className="sp-filter-icon-badge" style={{ background:T.blueL, color:T.blue }}>{Icon.truck(14)}</span>
-          <span className="sp-filter-title">Delivery</span>
-        </div>
-        <div style={{ display:'flex', flexWrap:'wrap', gap:7 }}>
-          {['Delivery Available','Pickup Only'].map(d => (
-            <button key={d} type="button" className={`sp-chip${delivery.has(d) ? ' active' : ''}`} onClick={() => onToggleDelivery(d)}>
-              {delivery.has(d) && Icon.check(11)} {d}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/* -----------------------------------------------------------------------------
-   RESULT CARD - GRID mode (Marketplace / listings tab)
------------------------------------------------------------------------------ */
 function ShopResultCard({ shop, delay, onClick }) {
   return (
     <div className="sp-row-card" style={{ animationDelay:`${delay}s` }} onClick={onClick}>
@@ -1401,26 +976,6 @@ function LiveRow({ onClick, avatar, title, sub }) {
 /* -----------------------------------------------------------------------------
 FACEBOOK-STYLE LISTING CARD
 ----------------------------------------------------------------------------- */
-const CAT_STYLE = {
-  Electronics:      { color:'#16a34a', bg:null },
-  Furniture:        { color:'#be185d', bg:'#fce7f3' },
-  Fashion:          { color:'#be185d', bg:'#fce7f3' },
-  Clothing:         { color:'#be185d', bg:'#fce7f3' },
-  Vehicles:         { color:'#1d4ed8', bg:'#dbeafe' },
-  Property:         { color:'#1d4ed8', bg:'#dbeafe' },
-  'Home Appliances':{ color:'#1d4ed8', bg:null },
-  Agriculture:      { color:'#15803d', bg:null },
-  Food:             { color:'#c2410c', bg:'#ffedd5' },
-  Services:         { color:'#0a7a44', bg:null },
-}
-function catStyle(cat) { return CAT_STYLE[cat] || { color:T.gray600, bg:null } }
-
-function conditionLabel(listing) {
-  const c = listing.condition
-  if (!c) return null
-  return c === 'new' ? 'Brand New' : (c === 'like_new' ? 'Like New' : 'Used')
-}
-
 function FBListingCard({ listing, onClick, liked, onToggleSave }) {
   const [imgErr, setImgErr] = useState(false)
   const km = listing._distanceKm
@@ -1451,6 +1006,134 @@ function FBListingCard({ listing, onClick, liked, onToggleSave }) {
         <div className="sp-pc-meta">
           {Icon.pin(12)}<span>{distance}{cardPlace(listing)}</span>
         </div>
+      </div>
+    </div>
+  )
+}
+
+const PRICE_PRESETS = [
+  ['Under 50K', '', '50000'],
+  ['50K–500K', '50000', '500000'],
+  ['500K–5M', '500000', '5000000'],
+  ['Over 5M', '5000000', ''],
+]
+
+function FilterBody({
+  list = false, checkedCats, setCats, priceMin, priceMax, setPrice, district, setDistrict,
+  conditions, onToggleCondition, nearMe, setNearMe, locating,
+}) {
+  const [min, setMin] = useState(priceMin)
+  const [max, setMax] = useState(priceMax)
+  const [allCats, setAllCats] = useState(false)
+  useEffect(() => { setMin(priceMin); setMax(priceMax) }, [priceMin, priceMax])
+
+  const commit = () => { if (min !== priceMin || max !== priceMax) setPrice(min, max) }
+  const onEnter = e => { if (e.key === 'Enter') e.currentTarget.blur() }
+  const keysOf = node => [node.key, ...(node.children || []).map(c => c.key)]
+  const isOn = node => keysOf(node).some(k => checkedCats.has(k))
+  const without = keys => new Set([...checkedCats].filter(k => !keys.includes(k)))
+
+  function toggleMain(node) {
+    const next = without(keysOf(node))
+    if (!isOn(node)) next.add(node.key)
+    setCats(next)
+  }
+  function toggleSub(node, key) {
+    const next = new Set(checkedCats)
+    next.delete(node.key)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    if (!node.children.some(c => next.has(c.key))) next.add(node.key)
+    setCats(next)
+  }
+  const chip = (label, on, onClick, key = label) => (
+    <button key={key} type="button" className={`fs-chip${on ? ' on' : ''}`} aria-pressed={on} onClick={onClick}>{label}</button>
+  )
+  const subs = node => node.children?.length > 0 && isOn(node) && (
+    <div key={node.key + '-subs'} className="fs-subs">
+      {!list && <h4>{node.label}</h4>}
+      <div className="fs-chips">
+        {chip('All', checkedCats.has(node.key), () => setCats(without(keysOf(node)).add(node.key)))}
+        {node.children.map(c => chip(c.label, checkedCats.has(c.key), () => toggleSub(node, c.key), c.key))}
+      </div>
+    </div>
+  )
+  const shown = list || allCats ? CATEGORY_TREE : CATEGORY_TREE.filter((n, i) => i < 5 || isOn(n))
+
+  return (
+    <>
+      <section>
+        <h3>Location</h3>
+        <div className="fs-row">
+          <select value={district} onChange={e => setDistrict(e.target.value)} aria-label="District">
+            {ALL_DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
+          </select>
+          {chip(locating ? 'Finding...' : 'Near me', nearMe, () => !locating && setNearMe(), 'near')}
+        </div>
+      </section>
+
+      <section>
+        <h3>Category</h3>
+        <div className="fs-chips fs-cats">
+          {shown.map(n => (
+            <React.Fragment key={n.key}>
+              {chip(n.label, isOn(n), () => toggleMain(n))}
+              {list && subs(n)}
+            </React.Fragment>
+          ))}
+          {!list && <button type="button" className="fs-more" onClick={() => setAllCats(v => !v)}>{allCats ? 'Less' : 'More'}</button>}
+        </div>
+        {!list && CATEGORY_TREE.map(subs)}
+      </section>
+
+      <section>
+        <h3>Price (MK)</h3>
+        <div className="fs-row">
+          <input type="number" inputMode="numeric" placeholder="Min" aria-label="Minimum price" value={min} onChange={e => setMin(e.target.value)} onBlur={commit} onKeyDown={onEnter} />
+          <input type="number" inputMode="numeric" placeholder="Max" aria-label="Maximum price" value={max} onChange={e => setMax(e.target.value)} onBlur={commit} onKeyDown={onEnter} />
+        </div>
+        <div className="fs-chips">
+          {PRICE_PRESETS.map(([label, lo, hi]) => {
+            const on = priceMin === lo && priceMax === hi
+            return chip(label, on, () => (on ? setPrice('', '') : setPrice(lo, hi)))
+          })}
+        </div>
+      </section>
+
+      <section>
+        <h3>Condition</h3>
+        <div className="fs-chips">
+          {CONDITIONS.filter(c => c.key !== 'for_parts').map(c => chip(c.label, conditions.has(c.key), () => onToggleCondition(c.key)))}
+        </div>
+      </section>
+    </>
+  )
+}
+
+function FilterSheet({ onClearAll, onClose, total, loading, ...filters }) {
+  useEffect(() => {
+    const before = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = before }
+  }, [])
+
+  return (
+    <div className="fs-wrap" role="dialog" aria-modal="true" aria-label="Filters">
+      <div className="fs-shade" onClick={onClose} />
+      <div className="fs-sheet">
+        <header className="fs-top">
+          <button type="button" onClick={onClose} aria-label="Close filters">{Icon.x(20)}</button>
+          <h2>Filters</h2>
+          <button type="button" className="fs-reset" onClick={onClearAll}>Reset</button>
+        </header>
+        <div className="fs-body">
+          <FilterBody {...filters} />
+        </div>
+        <footer className="fs-foot">
+          <button type="button" onClick={onClose}>
+            {loading ? 'Searching...' : `Show ${total.toLocaleString()} result${total === 1 ? '' : 's'}`}
+          </button>
+        </footer>
       </div>
     </div>
   )
@@ -1545,19 +1228,15 @@ const locationParam = searchParams.get('location') || ''
 
   /* Sync URL → category & location filters. */
   const urlFiltersSynced = useRef(false)
+  const lastLocation = useRef(locationParam)
   useEffect(() => {
     if (!urlFiltersSynced.current) { urlFiltersSynced.current = true; return }
     const newCats = new Set(categoryParamList)
     setCheckedCats(newCats)
-    setDistrict(locationParam || 'All Districts')
-    const next = {
-      cats: newCats,
-      priceMin: '', priceMax: '',
-      district: locationParam || 'All Districts',
-      conditions: new Set(), delivery: new Set(),
-      verifiedOnly: false, featuredOnly: false, nearMe: false, userCoords: null,
-    }
-    setApplied(next)
+    const moved = lastLocation.current !== locationParam
+    lastLocation.current = locationParam
+    if (moved) setDistrict(locationParam || 'All Districts')
+    setApplied(prev => ({ ...prev, cats: newCats, ...(moved && { district: locationParam || 'All Districts' }) }))
     setPage(1)
     setSearchTick(t => t + 1)
   }, [categoryParam, locationParam])
@@ -1751,7 +1430,7 @@ const locationParam = searchParams.get('location') || ''
     if (filters.priceMin)      query = query.gte('price', Number(filters.priceMin))
     if (filters.priceMax)      query = query.lte('price', Number(filters.priceMax))
     if (filters.district && filters.district !== 'All Districts')
-      query = query.ilike('city', `%${filters.district}%`)
+      query = query.or(`district.ilike.%${filters.district}%,city.ilike.%${filters.district}%`)
     if (filters.conditions.size > 0) query = query.in('condition', [...filters.conditions])
     // Phase 2.2: featured_until > now() is the source of truth
     if (filters.featuredOnly)  query = query.gt('featured_until', new Date().toISOString())
@@ -1929,6 +1608,23 @@ const locationParam = searchParams.get('location') || ''
       return params
     }, { replace: true })
     applyFiltersInstant({ cats: next })
+  }
+
+  function setCats(next) {
+    setCheckedCats(next)
+    setSearchParams(prev => {
+      const params = new URLSearchParams(prev)
+      if (next.size > 0) params.set('category', [...next].join(','))
+      else params.delete('category')
+      return params
+    }, { replace: true })
+    applyFiltersInstant({ cats: next })
+  }
+
+  function setPrice(min, max) {
+    setPriceMin(min)
+    setPriceMax(max)
+    applyFiltersInstant({ priceMin: min, priceMax: max })
   }
 
   function toggleCondition(key) {
@@ -2205,18 +1901,15 @@ const locationParam = searchParams.get('location') || ''
 
           {/* -- LEFT SIDEBAR - desktop only, Marketplace tab -- */}
           {showFilterSidebar && (
-            <div className="sp-sidebar" style={{ alignSelf:'flex-start', position:'sticky', top:90, width:250 }}>
-              <div
-                className="sp-sidebar-panel sp-sidebar-scroll"
-                style={{
-                  background:'#fff', borderRadius:16, border:`1px solid ${T.gray100}`,
-                  boxShadow:T.shadow, padding:'16px 14px',
-                  maxHeight:'calc(100vh - 110px)', overflowY:'auto',
-                }}
-              >
-                <FilterPanel {...filterProps} />
+            <aside className="sp-sidebar fs-side">
+              <div className="fs-side-top">
+                <h2>Filters</h2>
+                {filterCount > 0 && <button type="button" onClick={clearAll}>Reset</button>}
               </div>
-            </div>
+              <div className="fs-body">
+                <FilterBody {...filterProps} setCats={setCats} setPrice={setPrice} list />
+              </div>
+            </aside>
           )}
 
           {/* -- RIGHT COLUMN -- */}
@@ -2238,6 +1931,28 @@ const locationParam = searchParams.get('location') || ''
                 {activeTab === 'lookingfor' && <option value="price_desc">Budget: High to Low</option>}
               </select>
             </div>
+
+            {showFilterSidebar && filterCount > 0 && (
+              <div className="sp-chips">
+                {[
+                  ...[...applied.cats].map(c => [c, () => toggleCat(c)]),
+                  ...[...applied.conditions].map(c => [CONDITIONS.find(x => x.key === c)?.label || c, () => toggleCondition(c)]),
+                  ...[...applied.delivery].map(d => [d, () => toggleDelivery(d)]),
+                  ...(applied.priceMin || applied.priceMax ? [[
+                    applied.priceMin && applied.priceMax ? `MK ${Number(applied.priceMin).toLocaleString()} to ${Number(applied.priceMax).toLocaleString()}`
+                      : applied.priceMin ? `From MK ${Number(applied.priceMin).toLocaleString()}` : `Up to MK ${Number(applied.priceMax).toLocaleString()}`,
+                    () => { setPriceMin(''); setPriceMax(''); applyFiltersInstant({ priceMin: '', priceMax: '' }) },
+                  ]] : []),
+                  ...(applied.district !== 'All Districts' ? [[applied.district, () => handleDistrictChange('All Districts')]] : []),
+                  ...(applied.nearMe ? [['Near me', toggleNearMeInstant]] : []),
+                ].map(([label, remove]) => (
+                  <button key={label} type="button" onClick={remove} aria-label={`Remove filter ${label}`}>
+                    {label} {Icon.x(12)}
+                  </button>
+                ))}
+                <button type="button" className="clear" onClick={clearAll}>Clear all</button>
+              </div>
+            )}
 
             {/* -- Results -- */}
             {loading ? (
@@ -2295,23 +2010,11 @@ const locationParam = searchParams.get('location') || ''
         <NotifyMeModal query={queryParam} user={user} onClose={() => setNotifyOpen(false)} />
       )}
 
-      {/* -- Mobile filter drawer - Marketplace tab only -- */}
       {mobileFilterOpen && showFilterSidebar && (
-        <div className="sp-filter-drawer">
-          <div className="sp-filter-drawer-overlay" onClick={() => setMobileFilterOpen(false)} />
-          <div className="sp-filter-drawer-panel">
-            <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:18 }}>
-              <div style={{ fontSize:16, fontWeight:800, color:T.gray900 }}>Filters</div>
-              <button onClick={() => setMobileFilterOpen(false)} style={{ background:'none', border:'none', cursor:'pointer', color:T.gray700, display:'flex' }}>{Icon.x(20)}</button>
-            </div>
-            <FilterPanel {...filterProps} />
-            <button type="button" onClick={() => setMobileFilterOpen(false)}
-              style={{ position:'sticky', bottom:0, width:'100%', marginTop:18, minHeight:48, border:'none', borderRadius:12, background:T.green, color:'#fff', fontSize:15, fontWeight:700, cursor:'pointer' }}>
-              {loading ? 'Searching...' : `Show ${totalCount.toLocaleString()} results`}
-            </button>
-          </div>
-        </div>
+        <FilterSheet {...filterProps} setCats={setCats} setPrice={setPrice}
+          onClose={() => setMobileFilterOpen(false)} total={totalCount} loading={loading} />
       )}
+
     </div>
   )
 }
