@@ -981,6 +981,15 @@ function FBListingCard({ listing, onClick, liked, onToggleSave }) {
   const km = listing._distanceKm
   const saleEnds = listing.flash_sale_expires_at || listing.flash_sale_ends_at
   const sale = Number(listing.flash_sale_price) > 0 && (!saleEnds || new Date(saleEnds) > new Date())
+
+  // redraw the card the moment the flash sale ends
+  const [, setExpired] = useState(0)
+  useEffect(() => {
+    if (!sale || !saleEnds) return
+    const wait = Math.min(new Date(saleEnds) - Date.now() + 500, 2147483647)
+    const timer = setTimeout(() => setExpired(n => n + 1), wait)
+    return () => clearTimeout(timer)
+  })
   const off = sale && listing.price > 0 ? Math.round((1 - listing.flash_sale_price / listing.price) * 100) : 0
   const distance = km == null ? '' : km < 1 ? `${Math.round(km * 1000)}m · ` : `${km.toFixed(1)}km · `
 
