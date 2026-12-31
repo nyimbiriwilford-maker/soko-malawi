@@ -137,6 +137,15 @@ const css = `
   .svc-tile.active .svc-tile-label { color: #0F9D58; }
   .svc-tile-count { font-size: 11px; color: #80868b; }
   .svc-tiles-fade { position: absolute; top: 0; right: 0; bottom: 0; width: 40px; pointer-events: none; background: linear-gradient(to right, transparent, #f4f6f5); }
+  /* category-pills */
+  .svc-tiles { gap: 8px; }
+  .svc-tile { flex-direction: row; align-items: center; height: 40px; padding: 0 16px 0 12px; background: #fff; border: 1px solid #E2E8E4; border-radius: 999px; }
+  .svc-tile-square, .svc-tile.active .svc-tile-square { width: auto; height: auto; background: none; border: 0; color: #0F9D58; }
+  .svc-tile-square svg { width: 17px; height: 17px; }
+  .svc-tile-label { max-width: none; font-size: 13px; }
+  .svc-tile.active { background: #0F9D58; border-color: #0F9D58; }
+  .svc-tile.active .svc-tile-square, .svc-tile.active .svc-tile-label { color: #fff; }
+  .svc-tile-count { display: none; }
 
   /* Chips (filter sheet) */
   .svc-chip {
@@ -288,6 +297,22 @@ const css = `
   .svc-card-rating strong { color: #202124; font-weight: 700; }
   .svc-card-rating-none { color: #80868b; }
   @media (max-width: 767px) { .svc-provider-name { display: none; } }
+  /* simple-cards */
+  .soko-services .svc-card-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .soko-services .svc-cat-pill, .soko-services .svc-card-desc, .soko-services .svc-card-rating-none { display: none; }
+  .soko-services .svc-card-body { gap: 6px; }
+  .soko-services .svc-card-actions { border-top: 0; padding-top: 4px; }
+
+  /* simple-top */
+  .soko-services .svc-card-price { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .soko-services .svc-price { font-size: 15px; }
+  .soko-services .svc-price-unit { font-size: 11.5px; }
+  .soko-services .svc-top { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+  .soko-services .svc-top .svc-search { flex: 1; min-width: 0; height: 46px; margin: 0; }
+  .soko-services .svc-top .svc-city-wrap { flex: 0 0 auto; margin: 0; }
+  .soko-services .svc-top .svc-city-pill { width: auto; height: 46px; margin: 0; gap: 4px; padding: 0 12px; white-space: nowrap; }
+  .soko-services .svc-tiles-wrap { margin: 10px 0 14px; }
+  @media (min-width: 1100px) { .soko-services .svc-top .svc-city-panel { left: auto; right: 0; min-width: 260px; } }
 
   /* Skeleton cards */
   .svc-skeleton-card {
@@ -537,7 +562,7 @@ function ServiceCard({ svc, delay, onClick, onBook, onChat, isMine, onEdit, show
   function handleManage(e) { e.stopPropagation(); if (onEdit) onEdit() }
 
   return (
-    <button type="button" className="svc-card" style={{ animationDelay: `${delay}s` }} onClick={onClick}>
+    <div role="button" tabIndex={0} className="svc-card" style={{ animationDelay: `${delay}s` }} onClick={onClick} onKeyDown={e => { if (e.target === e.currentTarget && e.key === 'Enter') onClick?.() }}>
       <div className={`svc-card-img${imgLoaded ? ' loaded' : ''}`}>
         {heroMedia && !imgErr ? (
           <>
@@ -615,7 +640,7 @@ function ServiceCard({ svc, delay, onClick, onBook, onChat, isMine, onEdit, show
           )}
         </div>
       </div>
-    </button>
+    </div>
   )
 }
 
@@ -903,37 +928,16 @@ export default function Services() {
   }
 
   function renderCta() {
-    const headline = myServices.length > 0 ? 'Grow your reach.' : 'Offer your skills. Get found across Malawi.'
-    const buttonLabel = myServices.length > 0 ? 'Post another service' : 'Post a Service'
-    const showStat = !isMobile && services.length >= 5
+    const mine = myServices.length > 0
     return (
-      <div className="svc-cta">
-        <div className="svc-cta-deco svc-cta-deco-tr" aria-hidden="true" />
-        <div className="svc-cta-deco svc-cta-deco-bl" aria-hidden="true" />
-        <div className="svc-cta-left">
-          <span className="svc-cta-pill"><BadgeCheck size={14} strokeWidth={2.5} color="#F9AB00" /> For service providers</span>
-          <h2 className="svc-cta-headline">{headline}</h2>
-          <p className="svc-cta-sub">List your service in minutes and reach customers in your city.</p>
-          <div className="svc-cta-benefits">
-            <span className="svc-cta-benefit"><Check size={16} strokeWidth={2.5} color="#fff" /> Free to list</span>
-            <span className="svc-cta-benefit"><Check size={16} strokeWidth={2.5} color="#fff" /> Chat directly with customers</span>
-            <span className="svc-cta-benefit"><Check size={16} strokeWidth={2.5} color="#fff" /> Get a verified badge</span>
-          </div>
-          <button
-            type="button"
-            className="svc-cta-btn"
-            onClick={() => openForUser(() => { setEditingService(null); setTab('post') })}
-            aria-label="Post a service"
-          >
-            <Plus size={16} strokeWidth={2.5} /> {buttonLabel}
-          </button>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '20px 0', padding: '16px 20px', borderRadius: 16, background: '#EAF5EF', border: '1px solid #D3E8DC' }}>
+        <div>
+          <div style={{ fontSize: 15, fontWeight: 800, color: '#0D4A2C' }}>{mine ? 'Offer something else?' : 'Have a skill to offer?'}</div>
+          <div style={{ fontSize: 12.5, color: '#46534C', marginTop: 2 }}>List your service free on SokoMW.</div>
         </div>
-        {showStat && (
-          <div className="svc-cta-stat">
-            <div className="svc-cta-stat-num">{services.length}</div>
-            <div className="svc-cta-stat-label">services listed on SokoMw</div>
-          </div>
-        )}
+        <button type="button" onClick={() => openForUser(() => { setEditingService(null); setTab('post') })} style={{ height: 38, padding: '0 20px', borderRadius: 999, border: 0, background: '#1A7A4A', color: '#fff', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+          {mine ? 'Post another service' : 'Post a service'}
+        </button>
       </div>
     )
   }
@@ -977,7 +981,7 @@ export default function Services() {
     if (bv !== av) return bv - av
     return new Date(b.created_at) - new Date(a.created_at)
   }).slice(0, 8)
-  const showRail = hasFeaturedCol && featuredRail.length >= 2 && noFiltersActive
+  const showRail = hasFeaturedCol && featuredRail.length >= 2 && services.length > 8 && noFiltersActive
 
   function openFilter() {
     setDraftVerified(verifiedOnly)
@@ -1013,20 +1017,16 @@ export default function Services() {
       />
 
       <div className="svc-page">
-        <div className="svc-hero">
-          <h1 className="svc-title">Find Trusted Services</h1>
-          <p className="svc-subtitle">Book skilled providers across Malawi</p>
-        </div>
-
         {tab === 'browse' && (
           <>
             {isOffline && services.length > 0 && (
               <div className="svc-offline-banner">You're offline. Showing saved results.</div>
             )}
+            <div className="svc-top">
             <div className="svc-search">
               <Search size={16} strokeWidth={2.2} style={{ color: '#9aa0a6', flexShrink: 0 }} />
               <input
-                placeholder="What do you need? e.g. plumber, tutor, photographer"
+                placeholder="Search services"
                 value={searchInput}
                 onChange={e => setSearchInput(e.target.value)}
                 autoComplete="off"
@@ -1083,17 +1083,7 @@ export default function Services() {
                 </>
               )}
             </div>
-
-            {(tab === 'browse' || tab === 'mine') && (
-              <div className="svc-segmented">
-                <button type="button" className={`svc-seg${tab === 'browse' ? ' active' : ''}`} onClick={() => setTab('browse')} aria-label="All Services">
-                  All Services
-                </button>
-                <button type="button" className={`svc-seg${tab === 'mine' ? ' active' : ''}`} onClick={() => openForUser(() => setTab('mine'))} aria-label="My Services">
-                  My Services ({myServices.length})
-                </button>
-              </div>
-            )}
+            </div>
 
             <div className="svc-tiles-wrap">
               <div className="svc-tiles">
@@ -1121,6 +1111,16 @@ export default function Services() {
                     </button>
                   )
                 })}
+                <button type="button" className={`svc-tile${verifiedOnly ? ' active' : ''}`} onClick={() => setVerifiedOnly(v => !v)}>
+                  <span className="svc-tile-square"><BadgeCheck size={17} strokeWidth={2} /></span>
+                  <span className="svc-tile-label">Verified</span>
+                </button>
+                {myServices.length > 0 && (
+                  <button type="button" className="svc-tile" onClick={() => openForUser(() => setTab('mine'))}>
+                    <span className="svc-tile-square"><Wrench size={17} strokeWidth={2} /></span>
+                    <span className="svc-tile-label">My services</span>
+                  </button>
+                )}
               </div>
               <div className="svc-tiles-fade" />
             </div>
@@ -1164,46 +1164,6 @@ export default function Services() {
               </div>
             )}
 
-            <div className="svc-toolbar2">
-              <div className="svc-toolbar-left">
-                <span className="svc-result-text">{resultText}</span>
-                {!isMobile && (
-                  <button
-                    type="button"
-                    className={`svc-verified-chip${verifiedOnly ? ' on' : ''}`}
-                    onClick={() => setVerifiedOnly(v => !v)}
-                  >
-                    Verified only
-                  </button>
-                )}
-              </div>
-              <div className="svc-toolbar-right">
-                {isMobile ? (
-                  <div className="svc-sheet-triggers">
-                    <button type="button" className="svc-tool-btn" onClick={openFilter}>
-                      <Filter size={16} strokeWidth={2.2} /> Filter
-                      {filterActive && <span className="svc-filter-dot" />}
-                    </button>
-                    <button type="button" className="svc-tool-btn" onClick={() => setSortOpen(true)}>
-                      <ArrowUpDown size={16} strokeWidth={2.2} /> Sort
-                    </button>
-                  </div>
-                ) : (
-                  <div className="svc-desktop-controls">
-                    <select
-                      className="svc-sort-inline"
-                      value={sortBy}
-                      onChange={e => setSortBy(e.target.value)}
-                    >
-                      <option value="recommended">Recommended</option>
-                      <option value="newest">Newest</option>
-                      <option value="verified">Verified first</option>
-                    </select>
-                  </div>
-                )}
-              </div>
-            </div>
-
             {loading && (
               <div className="svc-grid">
                 {[1, 2, 3, 4, 5, 6].map(i => (
@@ -1232,7 +1192,7 @@ export default function Services() {
                   <div className="svc-empty-icon"><Search size={40} strokeWidth={1.5} color="#80868b" /></div>
                   <p className="svc-empty-title">No services found</p>
                   <p className="svc-empty-sub">Try another category or city</p>
-                  <button type="button" className="svc-clear-btn" onClick={() => { setSearchInput(''); setSearch(''); setActiveCat(''); setActiveCity('All'); setVerifiedOnly(false); setSortBy('newest') }}>
+                  <button type="button" className="svc-clear-btn" onClick={() => { setSearchInput(''); setSearch(''); setActiveCat(''); setActiveCity('All'); setVerifiedOnly(false); setSortBy('recommended') }}>
                     Clear filters
                   </button>
                 </div>

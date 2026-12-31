@@ -51,6 +51,7 @@ const DISTRICTS = [
 ]
 
 const SORT_OPTIONS = [
+  { id: 'recommended', label: 'Recommended' },
   { id: 'followers', label: 'Most Followers' },
   { id: 'newest', label: 'Newest First' },
   { id: 'rating', label: 'Top Rated' },
@@ -64,6 +65,16 @@ const SHOP_TYPES = [
 ]
 
 const PAGE_SIZE = 12
+
+function shopScore(s) {
+  const ageDays = (Date.now() - new Date(s.created_at).getTime()) / 86400000
+  return (s.is_verified ? 30 : 0)
+    + Math.log2((s.listing_count || 0) + 1) * 12
+    + Math.log2((s.follower_count || 0) + 1) * 8
+    + (s.rating || 0) * Math.log2((s.review_count || 0) + 1) * 4
+    + (s.logo_url ? 5 : 0) + (s.cover_url ? 3 : 0)
+    + (ageDays < 14 ? 15 : 0)
+}
 
 const css = `
   @import url('https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap');
@@ -596,6 +607,19 @@ body:has(.sps-drawer.open) #bottom-nav, body:has(.sps-drawer.open) .sokobot-laun
 .sps-root.sps-root .sps-card-body > .sps-follow-btn { position: absolute; top: 8px; right: 10px; width: auto; min-height: 0; height: 34px; padding: 0 16px; font-size: 12.5px; border-radius: 999px; }
 .sps-root.sps-root .sps-card-body > .sps-follow-btn:not(.following) { border-color: #1A7A4A !important; color: #1A7A4A !important; background: #fff !important; }
   }
+  /* desktop-phase-1 */
+  @media (min-width: 901px) {
+    .sps-root .sps-title-row { display: none; }
+    .sps-root .sps-filter-bar { position: relative; max-width: 1304px; width: calc(100% - 96px); margin: 20px auto; padding: 10px; flex-wrap: nowrap; background: #fff; border: 1px solid #E5EAE7; border-radius: 16px; box-shadow: 0 10px 30px rgba(16,24,20,.08); }
+    .sps-root .sps-filter-search-wrap { max-width: none; }
+    .sps-root .sps-filter-search-wrap input, .sps-root .sps-filter-select { border-color: transparent; background-color: #F3F6F4; box-shadow: none; }
+    .sps-root .sps-filter-search-wrap input:focus, .sps-root .sps-filter-select:focus { border-color: #1A7A4A; background-color: #fff; }
+    .sps-root .sps-desktop-selects { flex-wrap: nowrap; }
+    .sps-root .sps-body.no-side { grid-template-columns: minmax(0, 1fr); }
+    .sps-root .sps-body.no-side .sps-sidebar { display: none; }
+    .sps-root .sps-results-row { display: none; }
+    .sps-root .sps-view-btn.active { background: #1A7A4A; border-color: #1A7A4A; }
+  }
 `
 
 const Icon = {
@@ -651,7 +675,7 @@ function ShopRow({ shop, isOwner, following, onFollow, onOpen }) {
             {followers} {followers === 1 ? 'follower' : 'followers'}
           </div>
         </div>
-        <button type="button" className={`sr-btn${following ? ' on' : ''}`} onClick={isOwner ? undefined : onFollow}>
+        <button type="button" className={`sr-btn${following && !isOwner ? ' on' : ''}`} onClick={isOwner ? undefined : onFollow}>
           {isOwner ? 'Manage' : following ? 'Following' : 'Follow'}
         </button>
       </div>
@@ -704,14 +728,14 @@ export default function ShopsPage() {
   const [searchQ, setSearchQ] = useState('')
   const [filterCat, setFilterCat] = useState('all')
   const [filterDistrict, setFilterDistrict] = useState('All Districts')
-  const [sortBy, setSortBy] = useState('followers')
+  const [sortBy, setSortBy] = useState('recommended')
   const [shopType, setShopType] = useState('all')
 
   const activeFilterCount = [
     filterCat !== 'all',
     filterDistrict !== 'All Districts',
     shopType !== 'all',
-    sortBy !== 'followers',
+    sortBy !== 'recommended',
   ].filter(Boolean).length
 
   // Lock body scroll + Escape to close mobile filter drawer
@@ -781,7 +805,7 @@ export default function ShopsPage() {
         setCurrentUserId(authUser.id)
         const [{ data: profile }, { data: shop }] = await Promise.all([
           supabase.from('profiles').select('full_name, avatar_url, account_type').eq('id', authUser.id).maybeSingle(),
-          supabase.from('shops').select('slug').eq('owner_id', authUser.id).maybeSingle(),
+          supabase.from('shops').select('slug').eq('owner_id', authUser.id).limit(1).maybeSingle(),
         ])
         setUser({
           ...authUser,
@@ -871,10 +895,13 @@ export default function ShopsPage() {
       else if (sortBy === 'rating') query = query.order('rating', { ascending: false })
       else if (sortBy === 'listings') query = query.order('listing_count', { ascending: false })
 
-      query = query.range((pageToLoad - 1) * PAGE_SIZE, pageToLoad * PAGE_SIZE - 1)
+      const from = (pageToLoad - 1) * PAGE_SIZE
+      // Recommended is scored here, so load the matches first and then cut the page
+      query = sortBy === 'recommended' ? query.order('created_at', { ascending: false }).limit(500) : query.range(from, from + PAGE_SIZE - 1)
 
-      const { data, count, error } = await query
+      let { data, count, error } = await query
       if (error) throw error
+      if (sortBy === 'recommended') data = (data || []).sort((a, b) => shopScore(b) - shopScore(a)).slice(from, from + PAGE_SIZE)
 
       const blocked = new Set(
         JSON.parse(localStorage.getItem('soko_blocked_shops') || '[]').map(String)
@@ -946,7 +973,7 @@ export default function ShopsPage() {
           setPage(1)
         }}
         activePillar="shops"
-        ctaLabel="Open Shop"
+        ctaLabel={user?.shop_slug ? 'Open another shop' : 'Open Shop'}
         onCta={() => navigate('/shop-setup')}
       />
 
@@ -958,8 +985,8 @@ export default function ShopsPage() {
         </div>
         <button type="button" className="sps-open-shop-btn" onClick={() => navigate('/shop-setup')}>
           <Icon.Plus />
-          <span className="sps-open-shop-label">Open Your Shop</span>
-          <span className="sps-open-shop-short">Open</span>
+          <span className="sps-open-shop-label">{user?.shop_slug ? 'Open Another Shop' : 'Open Your Shop'}</span>
+          <span className="sps-open-shop-short">{user?.shop_slug ? 'Open another' : 'Open'}</span>
         </button>
       </div>
 
@@ -982,6 +1009,9 @@ export default function ShopsPage() {
           <select className="sps-filter-select" value={filterDistrict} onChange={e => { setFilterDistrict(e.target.value); setPage(1) }}>
             {DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
           </select>
+          <select className="sps-filter-select" value={shopType} onChange={e => handleShopType(e.target.value)}>
+            {SHOP_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
           <select className="sps-filter-select" value={sortBy} onChange={e => { setSortBy(e.target.value); setPage(1) }}>
             {SORT_OPTIONS.map(s => <option key={s.id} value={s.id}>Sort by: {s.label}</option>)}
           </select>
@@ -1001,7 +1031,7 @@ export default function ShopsPage() {
       </div>
 
       {/* BODY */}
-      <div className="sps-body">
+      <div className={`sps-body${blockedShops.length ? '' : ' no-side'}`}>
 
         {/* SIDEBAR */}
         <div className="sps-sidebar" ref={sidebarRef} style={{ position: 'relative' }}>
@@ -1173,9 +1203,9 @@ export default function ShopsPage() {
                 <path d="m2 7 4-4h12l4 4"/><path d="M3 7v13a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V7"/><path d="M16 11a4 4 0 0 1-8 0"/>
               </svg>
             </div>
-            <h4>Open your own shop</h4>
+            <h4>{user?.shop_slug ? 'Open another shop' : 'Open your own shop'}</h4>
             <p>Get a public shop page, reach more buyers, and grow on SokoMW.</p>
-            <button type="button" className="sps-promo-btn" onClick={() => navigate('/shop-setup')}>Open shop now</button>
+            <button type="button" className="sps-promo-btn" onClick={() => navigate('/shop-setup')}>{user?.shop_slug ? 'Open another shop' : 'Open shop now'}</button>
           </div>
 
           {/* Scroll hint at bottom */}
@@ -1309,7 +1339,7 @@ export default function ShopsPage() {
             </div>
           ) : (
             <div className="sps-grid">
-              {shops.map(shop => window.matchMedia('(max-width: 900px)').matches ? (
+              {shops.map(shop => true ? (
                 <ShopRow key={shop.id} shop={shop} isOwner={shop.owner_id === currentUserId} following={!!followingMap[shop.id]}
                   onFollow={e => handleFollow(e, shop)} onOpen={() => navigate(`/shop/${shop.slug}`)} />
               ) : (
@@ -1389,15 +1419,13 @@ export default function ShopsPage() {
             </div>
           )}
           {!hasMore && shops.length > 0 && (
-            <div style={{ marginTop: 24, textAlign: 'center' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: T.textMuted }}>
-                <span style={{ flex: 1, height: 1, background: T.border }} />
-                You're all caught up
-                <span style={{ flex: 1, height: 1, background: T.border }} />
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 20, padding: '16px 20px', borderRadius: 16, background: '#EAF5EF', border: '1px solid #D3E8DC' }}>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: '#0D4A2C' }}>Have something to sell?</div>
+                <div style={{ fontSize: 12.5, color: '#46534C', marginTop: 2 }}>Open your own shop on SokoMW.</div>
               </div>
-              <p style={{ margin: '14px 0 10px', fontSize: 13, color: T.textMuted }}>Have something to sell?</p>
-              <button type="button" onClick={() => navigate('/shop-setup')} style={{ height: 38, padding: '0 20px', borderRadius: 999, border: '1.5px solid #1A7A4A', background: '#fff', color: '#1A7A4A', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-                Open your shop
+              <button type="button" onClick={() => navigate('/shop-setup')} style={{ height: 38, padding: '0 20px', borderRadius: 999, border: 0, background: '#1A7A4A', color: '#fff', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                {user?.shop_slug ? 'Open another shop' : 'Open your shop'}
               </button>
             </div>
           )}
