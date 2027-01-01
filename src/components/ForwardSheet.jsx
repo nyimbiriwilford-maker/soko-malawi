@@ -131,9 +131,9 @@ export default function ForwardSheet({
         ids.length
           ? supabase.from('profiles').select('id,full_name,avatar_url,is_verified').in('id', ids)
           : Promise.resolve({ data: [] }),
-        maybe(listingIds, supabase.from('listings').select('id,title').in('id', listingIds)),
+        maybe(listingIds, supabase.from('listings').select('id,title,shop_id').in('id', listingIds)),
         maybe(serviceIds, supabase.from('services').select('id,name').in('id', serviceIds)),
-        maybe(shopIds, supabase.from('shops').select('id,name').in('id', shopIds)),
+        maybe(shopIds, supabase.from('shops').select('id,name,logo_url,owner_id').in('id', shopIds)),
         maybe(requestIds, supabase.from('buyer_requests').select('id,title').in('id', requestIds)),
       ])
 
@@ -147,7 +147,22 @@ export default function ForwardSheet({
         request: Object.fromEntries((requests.data || []).map(r => [r.id, r.title])),
       }
 
+      const listingRows = listings.data || []
+      const extraIds = listingRows.map(l => l.shop_id).filter(Boolean)
+      const extra = extraIds.length
+        ? await supabase.from('shops').select('id,name,logo_url,owner_id').in('id', extraIds)
+        : { data: [] }
+      if (cancelled) return
+      const shopById = Object.fromEntries([...(shops.data || []), ...(extra.data || [])].map(s => [s.id, s]))
+      const shopFor = c => {
+        const shopId = c.source === 'shop' ? c.contextId
+          : c.source === 'listing' ? listingRows.find(l => l.id === c.contextId)?.shop_id : null
+        const shop = shopById[shopId]
+        return shop?.owner_id === c.otherId ? shop : null
+      }
+
       setChats(list.map(c => {
+        const sellerShop = shopFor(c)
         const profile = profileMap[c.otherId] || {}
         const meta = sourceMeta(c.source)
         // Unaccepted incoming DMs stay gated: you have to open the chat and
@@ -159,8 +174,8 @@ export default function ForwardSheet({
         return {
           ...c,
           needsAccept,
-          displayName: profile.full_name || 'User',
-          avatarUrl: profile.avatar_url || null,
+          displayName: sellerShop?.name || profile.full_name || 'User',
+          avatarUrl: sellerShop ? sellerShop.logo_url || null : profile.avatar_url || null,
           isVerified: !!profile.is_verified,
           sourceLabel: meta.label,
           sourceColor: meta.color,

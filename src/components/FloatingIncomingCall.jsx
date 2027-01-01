@@ -1,3 +1,4 @@
+import { shopPicture } from '../utils/shopIdentity'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useCall } from '../context/CallContext'
@@ -14,14 +15,17 @@ export default function FloatingIncomingCall() {
     setConnecting(false)
   }, [incomingCall?.callId])
 
+  const incomingName = incomingCall?.fromName || incomingCall?.callerName
   useEffect(() => {
     if (!fromUser) { setRemoteAvatar(null); return }
     let cancelled = false
-    supabase.from('profiles').select('avatar_url').eq('id', fromUser).maybeSingle()
-      .then(({ data }) => { if (!cancelled) setRemoteAvatar(data?.avatar_url || null) })
-      .catch(() => {})
+    shopPicture(fromUser, incomingName).then(async shop => {
+      const url = shop ? shop.logo_url
+        : (await supabase.from('profiles').select('avatar_url').eq('id', fromUser).maybeSingle()).data?.avatar_url
+      if (!cancelled) setRemoteAvatar(url || null)
+    }).catch(() => {})
     return () => { cancelled = true }
-  }, [fromUser])
+  }, [fromUser, incomingName])
 
   if (!incomingCall || callUiMode !== 'hidden') return null
 

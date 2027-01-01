@@ -15,10 +15,23 @@ import ListingPreview from './ListingPreview'
 
 const digits = (v) => v.replace(/\D/g, '')
 
-export function CategoryStep({ form, errors, onCategory, onSubcategory, onOtherText }) {
+export function CategoryStep({ form, errors, onCategory, onSubcategory, onOtherText, shops, shopId, onShop, profileName, locked }) {
   const isOther = form.subcategory.startsWith('Other')
   return (
     <>
+      {shops.length > 0 && (
+        <>
+          <h3 className="pl-sub">Who is this post for?</h3>
+          <div className="pl-chips">
+            {!locked && <button type="button" className="pl-chip" aria-pressed={shopId === 'personal'} onClick={() => onShop('personal')}>{profileName || 'Personal'} (personal)</button>}
+            {shops.map((s) => (
+              <button type="button" key={s.id} className="pl-chip" aria-pressed={shopId === s.id} onClick={() => onShop(s.id)}>{s.name}</button>
+            ))}
+          </div>
+          {errors.shop && <p className="pl-error">{errors.shop}</p>}
+          <h3 className="pl-sub">What are you posting?</h3>
+        </>
+      )}
       <div className="pl-cats">
         {CATEGORIES.filter((c) => c.key !== 'Services').map((c, i) => /* services are posted in the Services section */ {
           const [Icon, color] = CATEGORY_LOOK[c.key] || [Tag, '#1a7a4a']
@@ -207,7 +220,7 @@ export function PriceStep({ type, form, errors, set }) {
   )
 }
 
-export function ContactStep({ form, errors, set, location, setLocation, onDetect, shops, shopId, onShop, profileName, locked }) {
+export function ContactStep({ form, errors, set, location, setLocation, onDetect }) {
   const methods = form.contactMethods
   const toggle = (k) => set('contactMethods', methods.includes(k) ? methods.filter((m) => m !== k) : [...methods, k])
   return (
@@ -216,14 +229,6 @@ export function ContactStep({ form, errors, set, location, setLocation, onDetect
       <LocationPicker location={location} onChange={setLocation} onDetect={onDetect} error={errors.location} />
 
       <h3 className="pl-sub">How do buyers reach you?</h3>
-      {shops.length > 0 && (
-        <div className="pl-chips">
-          {shops.map((s) => (
-            <button type="button" key={s.id} className="pl-chip" aria-pressed={shopId === s.id} onClick={() => onShop(s.id)}>🏪 {s.name}</button>
-          ))}
-          {!locked && <button type="button" className="pl-chip" aria-pressed={shopId === 'personal'} onClick={() => onShop('personal')}>👤 {profileName || 'Personal'}</button>}
-        </div>
-      )}
       <Field label="Name shown to buyers" required error={errors.fullName} wide>
         <input className="pl-input" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} />
       </Field>

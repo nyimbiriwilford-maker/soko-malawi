@@ -42,7 +42,7 @@ export function getListingId(n) {
 
 function actorName(n, profile) {
   const d = n.data || {}
-  return profile?.full_name || d.sender_name || d.caller_name || d.actor_name ||
+  return d.shop_name || profile?.full_name || d.sender_name || d.caller_name || d.actor_name ||
     d.buyer_name || d.seller_name || 'Someone'
 }
 

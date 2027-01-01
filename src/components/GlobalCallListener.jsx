@@ -1,3 +1,4 @@
+import { shopPicture } from '../utils/shopIdentity'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -1325,14 +1326,18 @@ async function handleSwitchCamera() {
 
   // Caller's photo for the incoming and in-call screens
   const peerId = incoming?.fromUser || callerIdRef.current
+  const peerShopName = incoming?.callerName || callerNameRef.current
   const [peerPhoto, setPeerPhoto] = useState({ id: null, url: null })
   useEffect(() => {
     if (!peerId) return
     let cancelled = false
-    supabase.from('profiles').select('avatar_url').eq('id', peerId).maybeSingle()
-      .then(({ data }) => { if (!cancelled) setPeerPhoto({ id: peerId, url: data?.avatar_url || null }) })
+    shopPicture(peerId, peerShopName).then(async shop => {
+      const url = shop ? shop.logo_url
+        : (await supabase.from('profiles').select('avatar_url').eq('id', peerId).maybeSingle()).data?.avatar_url
+      if (!cancelled) setPeerPhoto({ id: peerId, url: url || null })
+    })
     return () => { cancelled = true }
-  }, [peerId])
+  }, [peerId, peerShopName])
   const peerAvatar = peerPhoto.id === peerId ? peerPhoto.url : null
 
   incomingActionsRef.current = { answer: handleAnswer, decline: handleDecline }

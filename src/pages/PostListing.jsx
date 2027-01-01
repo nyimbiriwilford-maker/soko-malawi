@@ -183,7 +183,7 @@ export default function PostListing() {
         setShops(list)
         if (editId) return
         const fromNav = list.find((s) => s.id === route.state?.shopId)
-        setShopId((current) => current || fromNav?.id || list[0]?.id || 'personal')
+        setShopId((current) => current || fromNav?.id || (list.length ? null : 'personal'))
       })
     supabase.from('listing_promotions').select('id', { count: 'exact', head: true })
       .eq('seller_id', user.id).eq('promotion_type', 'featured').eq('price_mwk', 0)
@@ -217,6 +217,7 @@ export default function PostListing() {
 
   const chooseShop = (id) => {
     setShopId(id)
+    setErrors({})
     const shop = shops.find((s) => s.id === id)
     setForm((f) => ({
       ...f,
@@ -235,7 +236,7 @@ export default function PostListing() {
   const chooseSubcategory = (subcategory) => {
     setForm((f) => ({ ...f, subcategory }))
     setErrors({})
-    if (!subcategory.startsWith('Other')) goTo(1)
+    if (shopId && !subcategory.startsWith('Other')) goTo(1)
   }
 
   /* ── media ── */
@@ -354,6 +355,7 @@ export default function PostListing() {
   const stepErrors = (n) => {
     const e = {}
     if (n === 0) {
+      if (user && !shopId) e.shop = 'Choose who this post is for.'
       if (!form.category) e.subcategory = 'Choose a category.'
       else if (!form.subcategory) e.subcategory = 'Choose what kind it is.'
     }
@@ -512,12 +514,14 @@ export default function PostListing() {
             if (chip && step === 2 && chip.parentElement.querySelectorAll('.pl-chip').length <= 3) reveal(() => chip.closest('.pl-field')?.nextElementSibling)
           }}>
             {step === 0 && (
-              <CategoryStep form={form} errors={errors} onCategory={(c) => {
+              <CategoryStep form={form} errors={errors}
+                shops={lockedShop ? shops.filter((s) => s.id === lockedShop) : shops} locked={!!lockedShop} shopId={shopId} onShop={chooseShop} profileName={profileName}
+                onCategory={(c) => {
                   chooseCategory(c)
                   reveal(() => document.querySelector('.pl-card .pl-field')) // jump to subcategories
                 }} onSubcategory={(v) => {
                   chooseSubcategory(v)
-                  if (!isLive && !v.startsWith('Other')) setTimeout(() => goTo(1), 250) // one tap moves on
+                  if (shopId && !isLive && !v.startsWith('Other')) setTimeout(() => goTo(1), 250) // one tap moves on
                 }}
                 onOtherText={(t) => set('subcategory', t ? `${form.subcategory.split(':')[0]}: ${t}` : form.subcategory.split(':')[0])} />
             )}
@@ -525,8 +529,7 @@ export default function PostListing() {
             {step === 2 && <DetailsStep {...shared} />}
             {step === 3 && <PriceStep {...shared} />}
             {step === 4 && (
-              <ContactStep {...shared} location={location} setLocation={setLocation} onDetect={detectLocation}
-                shops={lockedShop ? shops.filter((s) => s.id === lockedShop) : shops} locked={!!lockedShop} shopId={shopId} onShop={chooseShop} profileName={profileName} />
+              <ContactStep {...shared} location={location} setLocation={setLocation} onDetect={detectLocation} />
             )}
             {step === 5 && <ReviewStep row={row} cover={cover} isLive={isLive} feature={feature} setFeature={setFeature} freeLeft={freeLeft} />}
           </section>

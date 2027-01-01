@@ -722,7 +722,7 @@ const [defaultDisappear, setDefaultDisappear] = useState(null) // ms offset or n
     : groupedMessages.length - 1
   const dealCard = messages.some(m => m.media_type === 'deal_request' && m.body === openDeal?.id) ? null : (
     <ChatDealCard chatDeal={chatDeal} listing={listing} me={currentUser}
-      otherProfile={otherProfile} messageCount={dealMessageCount} />
+      otherProfile={sellerShop ? { ...otherProfile, full_name: sellerShop.name, avatar_url: sellerShop.logo_url } : otherProfile} messageCount={dealMessageCount} />
   )
 
   // Deals can be handled in this chat or in Notifications. After enough listing
@@ -3353,7 +3353,7 @@ async function uploadAndSend(file, type, caption = '') {
         <div style={S.topInfo}>
           <div style={{ position: 'relative', flexShrink: 0 }}>
             <ChatAvatar url={otherAvatar} initial={otherInitial} size={40} />
-            {otherOnline && <div style={{ ...S.onlineDot, background: '#22c55e', boxShadow: '0 0 0 2px #fff' }} />}
+            {otherOnline && !sellerShop && <div style={{ ...S.onlineDot, background: '#22c55e', boxShadow: '0 0 0 2px #fff' }} />}
           </div>
           <button
             type="button"
@@ -3381,6 +3381,8 @@ async function uploadAndSend(file, type, caption = '') {
                     ))}
                   </span>
                 </span>
+              ) : sellerShop ? (
+                <span style={{ color: '#9ca3af' }}>Shop</span>
               ) : otherOnline ? (
                 <span style={{ color: '#16a34a', fontWeight: 500 }}>Online</span>
               ) : otherLastSeen ? (

@@ -407,7 +407,7 @@ export default function NotificationToast() {
       >
         <div style={{ padding: '14px 16px', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
           <div style={{ flexShrink: 0, position: 'relative' }}>
-            <Avatar src={senderProfile?.avatar_url} name={displayName} size={40} />
+            <Avatar src={visible?.data?.shop_name ? visible.data.shop_logo : senderProfile?.avatar_url} name={displayName} size={40} />
             <div style={{
               position: 'absolute', bottom: -2, right: -2, width: 18, height: 18, borderRadius: '50%',
               background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center',

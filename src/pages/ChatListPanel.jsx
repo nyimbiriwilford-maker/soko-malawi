@@ -498,6 +498,7 @@ export default function ChatListPanel() {
         ...c,
         displayName,
         avatarUrl,
+        shopSeller: !!sellerShop,
         requestTitle,
         item,
         service,
@@ -741,7 +742,7 @@ export default function ChatListPanel() {
     const chatPath = buildChatPath(chat.otherId, { source: src, contextId: chat.contextId })
     const chatState = { source: src }
     const activityAt = chat.lastActivityAt || chat.lastMsg?.created_at
-    const isOnline = !!onlineByUser[chat.otherId]
+    const isOnline = !!onlineByUser[chat.otherId] && !chat.shopSeller
     const isSelected = selectedChatKeys.has(chat.key)
 
     return (

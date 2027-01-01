@@ -11,7 +11,9 @@ export default function NotificationRow({ group, profiles, image, actions, onOpe
 
   const n = group.latest
   const unread = !n.read
-  const profile = profiles[group.actorIds[0]]
+  const profile = n.data?.shop_name
+    ? { full_name: n.data.shop_name, avatar_url: n.data.shop_logo }
+    : profiles[group.actorIds[0]]
   const { name, text, preview } = describe(group, profiles)
   const [Icon, color] = getStyle(n.type)
 

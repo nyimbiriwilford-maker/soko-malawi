@@ -1,3 +1,4 @@
+import { shopIdentity } from '../utils/shopIdentity'
 import { useEffect, useRef, useState } from 'react'
 import { useCall } from '../context/CallContext'
 import { ensureIceServers, limitVideo, setOutgoingVideo, VIDEO_CONSTRAINTS } from '../lib/webrtc'
@@ -364,7 +365,9 @@ export function useWebRTC({
 
     const { data: myProf } = await supabase
       .from('profiles').select('full_name').eq('id', cu.id).maybeSingle()
+    const myShop = await shopIdentity(cu.id, listingId)
     const fromName =
+      myShop?.name ||
       myProf?.full_name ||
       cu.user_metadata?.name ||
       cu.user_metadata?.full_name ||
@@ -444,7 +447,7 @@ export function useWebRTC({
           body: {
             targetUserId: target,
             callerName: fromName,
-            callerAvatar: cu.user_metadata?.avatar_url || null,
+            callerAvatar: myShop ? myShop.logo_url || null : cu.user_metadata?.avatar_url || null,
             callType: type,
             callId,
             chatId,
