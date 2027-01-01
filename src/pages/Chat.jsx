@@ -271,12 +271,24 @@ export default function Chat() {
   const [listing, setListing]             = useState(null)
   const [service, setService]             = useState(null)
   const [shop, setShop]                   = useState(null)
+  const [sellerShop, setSellerShop]       = useState(null)
   const [request, setRequest]             = useState(null)
   const [chatSource, setChatSource]       = useState(() =>
     resolveChatSource({ searchParams, locationState: location.state, contextId }) || 'direct'
   )
   const [isServiceChat, setIsServiceChat] = useState(false)
   const chatSourceRef = useRef(chatSource)
+
+  useEffect(() => {
+    let alive = true
+    const ownShop = chatSource === 'shop' && shop?.owner_id === userId ? shop : null
+    setSellerShop(ownShop)
+    if (chatSource === 'listing' && listing?.shop_id && listing.seller_id === userId) {
+      supabase.from('shops').select('id, name, slug, logo_url, owner_id').eq('id', listing.shop_id).maybeSingle()
+        .then(({ data }) => { if (alive) setSellerShop(data || null) })
+    }
+    return () => { alive = false }
+  }, [chatSource, shop, listing, userId])
   const [loading, setLoading]             = useState(true)
   const [uploading, setUploading]         = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
@@ -2700,8 +2712,8 @@ async function uploadAndSend(file, type, caption = '') {
   }, [messages])
 
   // ── Avatar helpers ───────────────────────────────────────────────────────
-  const otherName    = otherProfile?.full_name || otherUser?.name || otherUser?.email || 'User'
-  const otherAvatar  = otherProfile?.avatar_url || null
+  const otherName    = sellerShop?.name || otherProfile?.full_name || otherUser?.name || otherUser?.email || 'User'
+  const otherAvatar  = sellerShop ? sellerShop.logo_url || null : otherProfile?.avatar_url || null
   const otherInitial = otherName[0].toUpperCase()
   const myName       = myProfile?.full_name || currentUser?.email || 'Me'
   const myAvatar     = myProfile?.avatar_url || null
@@ -3346,7 +3358,7 @@ async function uploadAndSend(file, type, caption = '') {
           <button
             type="button"
             style={{ flex: 1, minWidth: 0, background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}
-            onClick={() => navigate(`/profile/${userId}`)}
+            onClick={() => navigate(sellerShop?.slug ? `/shop/${sellerShop.slug}` : `/profile/${userId}`)}
             title="View profile"
           >
             <div className="chat-top-name">{otherName}</div>
@@ -3414,7 +3426,7 @@ async function uploadAndSend(file, type, caption = '') {
           mode={menuMode}
           setMode={setMenuMode}
           onClose={() => { if (!dmBusy) { setShowChatMenu(false); setMenuMode('main') } }}
-          onViewProfile={() => { setShowChatMenu(false); navigate(`/profile/${userId}`) }}
+          onViewProfile={() => { setShowChatMenu(false); navigate(sellerShop?.slug ? `/shop/${sellerShop.slug}` : `/profile/${userId}`) }}
           onSearch={() => { setShowChatMenu(false); setChatSearch('') }}
           onStartReport={() => { setMenuMode('report'); setReportReason('spam'); setReportDetails('') }}
           reportReason={reportReason}

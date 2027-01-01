@@ -477,10 +477,7 @@ function ListingView({ id }) {
       const { data: byId } = await supabase.from('shops').select(SHOP_FIELDS).eq('id', data.shop_id).maybeSingle()
       if (byId && byId.is_active !== false) return byId
     }
-    const { data: byOwner } = await supabase.from('shops').select(SHOP_FIELDS)
-      .eq('owner_id', data.seller_id).eq('is_active', true)
-      .order('created_at', { ascending: false }).limit(1).maybeSingle()
-    return byOwner || null
+    return null
   }
 
   async function handleFeature() {

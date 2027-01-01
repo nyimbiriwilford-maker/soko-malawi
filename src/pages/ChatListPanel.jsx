@@ -415,7 +415,7 @@ export default function ChatListPanel() {
         ? supabase.from('services').select('id,name,category,rate,city,media_urls,provider_id').in('id', serviceIds)
         : Promise.resolve({ data: [] }),
       listingIds.length > 0
-        ? supabase.from('listings').select('id,title,images,price,seller_id').in('id', listingIds)
+        ? supabase.from('listings').select('id,title,images,price,seller_id,shop_id').in('id', listingIds)
         : Promise.resolve({ data: [] }),
       shopIds.length > 0
         ? supabase.from('shops').select('id,name,slug,logo_url,category,city,district,owner_id').in('id', shopIds)
@@ -430,6 +430,12 @@ export default function ChatListPanel() {
     const listingsMap = Object.fromEntries((listings || []).map(l => [l.id, l]))
     const shopsMap = Object.fromEntries((shopsRes?.data || []).map(s => [s.id, s]))
     const requestsMap = Object.fromEntries((requestsRes?.data || []).map(r => [r.id, r]))
+
+    const listingShopIds = [...new Set((listings || []).map(l => l.shop_id).filter(Boolean))]
+    const { data: listingShops } = listingShopIds.length
+      ? await supabase.from('shops').select('id,name,logo_url').in('id', listingShopIds)
+      : { data: [] }
+    const listingShopsMap = Object.fromEntries((listingShops || []).map(s => [s.id, s]))
 
     // One pass over unread rows, grouped exactly like the chat rows
     const unreadByKey = new Map()
@@ -451,8 +457,8 @@ export default function ChatListPanel() {
 
     const enriched = conversations.map(c => {
       const profile = profilesMap[c.otherId] || {}
-      const displayName = profile.full_name || 'User'
-      const avatarUrl = profile.avatar_url || null
+      let displayName = profile.full_name || 'User'
+      let avatarUrl = profile.avatar_url || null
 
       // Call rows have no text, so titles are read from the last written message
       const decoded = decodeReply(c.lastTextMsg?.body || '')
@@ -465,6 +471,12 @@ export default function ChatListPanel() {
       const service = c.source === 'service' ? servicesMap[c.contextId] : null
       const listing = c.source === 'listing' ? listingsMap[c.contextId] : null
       const shop = c.source === 'shop' ? shopsMap[c.contextId] : null
+      const sellerShop = listing?.seller_id === c.otherId ? listingShopsMap[listing.shop_id]
+        : shop?.owner_id === c.otherId ? shop : null
+      if (sellerShop) {
+        displayName = sellerShop.name || displayName
+        avatarUrl = sellerShop.logo_url || null
+      }
       let item = null
       if (listing) item = { source: 'listing', title: listing.title || 'Listing', image: firstChatImage(listing.images) }
       else if (service) item = { source: 'service', title: service.name || 'Service', image: firstChatImage(service.media_urls) }

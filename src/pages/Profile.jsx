@@ -1200,7 +1200,9 @@ export default function Profile() {
       .select('*')
       .eq('seller_id', uid)
       .order('created_at', { ascending: false })
-    setListings((data || []).filter(l => !isJobListing(l)))
+    const { data: myShops } = await supabase.from('shops').select('id, name, logo_url, cover_url').eq('owner_id', uid)
+    const shopById = Object.fromEntries((myShops || []).map(s => [s.id, s]))
+    setListings((data || []).filter(l => !isJobListing(l)).map(l => ({ ...l, shop_name: shopById[l.shop_id]?.name || null, shop_logo: shopById[l.shop_id]?.logo_url || shopById[l.shop_id]?.cover_url || null })))
   }
 
   async function loadNetworkCounts(uid) {
@@ -1340,6 +1342,17 @@ export default function Profile() {
   }
   setListings(ls => ls.map(l => l.id === listing.id ? { ...l, status: newStatus } : l))
 }
+
+  async function moveToShop(listing) {
+    if (!shop?.id) return
+    if (!window.confirm(`Move "${listing.title}" to ${shop.name}? This cannot be undone.`)) return
+    const { data, error } = await supabase.from('listings')
+      .update({ shop_id: shop.id })
+      .eq('id', listing.id).eq('seller_id', user.id).is('shop_id', null)
+      .select('id')
+    if (error || !data?.length) { window.alert(error?.message || 'Could not move this product'); return }
+    setListings(ls => ls.map(l => l.id === listing.id ? { ...l, shop_id: shop.id, shop_name: shop.name, shop_logo: shop.logo_url || shop.cover_url } : l))
+  }
 
   async function deleteListing(id) {
     await supabase.from('listings').delete().eq('id', id)
@@ -2867,6 +2880,8 @@ export default function Profile() {
           }}
           onToggleSold={toggleSold}
           onDelete={setDeleteConfirm}
+          onMove={shop?.id ? moveToShop : null}
+          me={{ name: profile?.full_name, avatar: profile?.avatar_url }}
         />
       )}
 
@@ -4122,6 +4137,9 @@ export default function Profile() {
                               </svg>
                             )}
                           </button></div>
+                          {shop?.id && !isSold && !listing.shop_id && (
+                            <button type="button" className="mp-inv-icon-btn" title={`Move to ${shop.name}`} aria-label="Move to shop" onClick={() => moveToShop(listing)}>🏪</button>
+                          )}
                           <button
                             type="button"
                             className="mp-inv-icon-btn is-danger"

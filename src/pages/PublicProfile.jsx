@@ -117,11 +117,11 @@ export default function PublicProfile() {
 
     const [listingsRes, soldListRes, soldRpcRes, statsRes, folRes, allOwnRes] = await Promise.all([
       supabase.from('listings').select('*')
-        .eq('seller_id', id)
+        .eq('seller_id', id).is('shop_id', null)
         .in('status', ['active', 'published'])
         .order('created_at', { ascending: false }),
       supabase.from('listings').select('*')
-        .eq('seller_id', id).eq('status', 'sold')
+        .eq('seller_id', id).is('shop_id', null).eq('status', 'sold')
         .order('updated_at', { ascending: false }).limit(24),
       supabase.rpc('get_public_seller_sold_listings', { p_seller_id: id, p_limit: 24 }),
       supabase.rpc('get_seller_dashboard_stats', { p_user_id: id }),
@@ -130,10 +130,12 @@ export default function PublicProfile() {
       // Same approach as private Profile.jsx loadListings (owner can always read own sold)
       isSelf
         ? supabase.from('listings').select('*')
-            .eq('seller_id', id)
+            .eq('seller_id', id).is('shop_id', null)
             .order('created_at', { ascending: false })
         : Promise.resolve({ data: null, error: null }),
     ])
+
+    if (soldRpcRes.data) soldRpcRes.data = soldRpcRes.data.filter(l => !l.shop_id)
 
     // Shop fetch — same owner_id as ShopDashboard / ShopSetup.
     // Prefer array + [0] over maybeSingle() (maybeSingle errors if 2+ shops exist).

@@ -63,6 +63,7 @@ export default function PostListing() {
   const [profileName, setProfileName] = useState('')
   const [shops, setShops] = useState([])
   const [shopId, setShopId] = useState(null)
+  const [lockedShop, setLockedShop] = useState(null)
 
   const [form, setForm] = useState(EMPTY_FORM)
   const [location, setLocation] = useState(EMPTY_LOCATION)
@@ -127,6 +128,7 @@ export default function PostListing() {
     setVideos(media(d.videos))
     setLocation({ city: d.city || '', district: d.district || '', area: d.area || '', lat: d.latitude, lng: d.longitude, detecting: false })
     setShopId(d.shop_id || 'personal')
+    setLockedShop(d.status !== 'draft' ? d.shop_id || null : null)
     if (d.promotion_type === 'featured') setFeature(true)
     setStep(d.category && d.subcategory ? 2 : 0)
   }, [])
@@ -524,7 +526,7 @@ export default function PostListing() {
             {step === 3 && <PriceStep {...shared} />}
             {step === 4 && (
               <ContactStep {...shared} location={location} setLocation={setLocation} onDetect={detectLocation}
-                shops={shops} shopId={shopId} onShop={chooseShop} profileName={profileName} />
+                shops={lockedShop ? shops.filter((s) => s.id === lockedShop) : shops} locked={!!lockedShop} shopId={shopId} onShop={chooseShop} profileName={profileName} />
             )}
             {step === 5 && <ReviewStep row={row} cover={cover} isLive={isLive} feature={feature} setFeature={setFeature} freeLeft={freeLeft} />}
           </section>

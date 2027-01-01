@@ -646,14 +646,13 @@ function ShopRow({ shop, isOwner, following, onFollow, onOpen }) {
   const [items, setItems] = useState(null)
   useEffect(() => {
     let alive = true
-    const match = shop.owner_id ? `shop_id.eq.${shop.id},seller_id.eq.${shop.owner_id}` : `shop_id.eq.${shop.id}`
     supabase.from('listings')
       .select('id, title, price, price_type, images, flash_sale_price, flash_sale_expires_at')
-      .or(match).in('status', ['published', 'active'])
+      .eq('shop_id', shop.id).in('status', ['published', 'active'])
       .order('created_at', { ascending: false }).limit(3)
       .then(({ data }) => { if (alive) setItems(data || []) })
     return () => { alive = false }
-  }, [shop.id, shop.owner_id])
+  }, [shop.id])
 
   const price = i => {
     if (i.price_type === 'free' || i.price === 0) return 'Free'

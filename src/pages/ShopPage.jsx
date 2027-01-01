@@ -1692,17 +1692,7 @@ export default function ShopPage() {
             'id, title, price, price_type, images, area, city, district, promo_badge, flash_sale_price, flash_sale_expires_at, category, condition, featured, is_featured, featured_until, created_at, seller_id, shop_id, description, availability_status'
           let listingData = []
           let listErr = null
-          if (shopData.owner_id) {
-            const res = await supabase
-              .from('listings')
-              .select(LISTING_SELECT)
-              .or(`shop_id.eq.${shopData.id},seller_id.eq.${shopData.owner_id}`)
-              .in('status', LIVE)
-              .order('created_at', { ascending: false })
-              .limit(120)
-            listingData = res.data || []
-            listErr = res.error
-          } else {
+          {
             const res = await supabase
               .from('listings')
               .select(LISTING_SELECT)

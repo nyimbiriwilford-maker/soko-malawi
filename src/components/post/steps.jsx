@@ -207,7 +207,7 @@ export function PriceStep({ type, form, errors, set }) {
   )
 }
 
-export function ContactStep({ form, errors, set, location, setLocation, onDetect, shops, shopId, onShop, profileName }) {
+export function ContactStep({ form, errors, set, location, setLocation, onDetect, shops, shopId, onShop, profileName, locked }) {
   const methods = form.contactMethods
   const toggle = (k) => set('contactMethods', methods.includes(k) ? methods.filter((m) => m !== k) : [...methods, k])
   return (
@@ -221,7 +221,7 @@ export function ContactStep({ form, errors, set, location, setLocation, onDetect
           {shops.map((s) => (
             <button type="button" key={s.id} className="pl-chip" aria-pressed={shopId === s.id} onClick={() => onShop(s.id)}>🏪 {s.name}</button>
           ))}
-          <button type="button" className="pl-chip" aria-pressed={shopId === 'personal'} onClick={() => onShop('personal')}>👤 {profileName || 'Personal'}</button>
+          {!locked && <button type="button" className="pl-chip" aria-pressed={shopId === 'personal'} onClick={() => onShop('personal')}>👤 {profileName || 'Personal'}</button>}
         </div>
       )}
       <Field label="Name shown to buyers" required error={errors.fullName} wide>
