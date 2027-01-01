@@ -66,7 +66,19 @@
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <meta property="og:image" content="https://soko-malawi.vercel.app/brand/og-image.png">
   <meta name="twitter:image" content="https://soko-malawi.vercel.app/brand/og-image.png">
-</head>
+<!-- dark loading screen: runs before the app loads -->
+    <script>
+      try {
+        var c = localStorage.getItem('sokomw-theme');
+        if (c === 'dark' || (c === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark';
+      } catch (e) {}
+    </script>
+    <style>
+      html[data-theme="dark"], html[data-theme="dark"] body,
+      html[data-theme="dark"] #boot-loader, html[data-theme="dark"] .app-loader { background: #101612 !important; }
+      html[data-theme="dark"] .app-loader .sk-text { color: #a7b6ad !important; }
+    </style>
+  </head>
   <div id="boot-loader" style="position:fixed;inset:0;z-index:99999;background:radial-gradient(60% 40% at 50% 46%,#eaf6ef 0%,#f6f8f7 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box;">
     <style>
       #boot-loader img { width:88px; height:88px; animation:bootPulse 1.8s ease-in-out infinite; }
