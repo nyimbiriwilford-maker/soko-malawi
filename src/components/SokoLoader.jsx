@@ -1,35 +1,25 @@
+const css = `
+.sk-logo { width: 88px; height: 88px; animation: skPulse 1.8s ease-in-out infinite; }
+.sk-name { font-family: system-ui,-apple-system,sans-serif; font-size: 28px; font-weight: 800; letter-spacing: -0.5px; line-height: 1; color: #1a7a4a; }
+.sk-name span { color: #f59e0b; }
+.sk-bar { width: 140px; height: 4px; overflow: hidden; border-radius: 99px; background: rgba(26,122,74,.12); }
+.sk-bar i { display: block; width: 45%; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #1a7a4a, #f59e0b); animation: skSlide 1.2s ease-in-out infinite; }
+.sk-text { margin: 0; font-size: 13px; font-weight: 500; color: #637068; }
+@keyframes skPulse { 50% { transform: scale(1.07); } }
+@keyframes skSlide { from { transform: translateX(-100%); } to { transform: translateX(225%); } }
+@media (prefers-reduced-motion: reduce) { .sk-logo, .sk-bar i { animation: none; } }
+`
+
 export default function SokoLoader({ label = 'Loading' }) {
-  const baseLabel = (label || '').replace(/[.…]+$/g, '').trim() || 'Loading'
+  const text = (label || '').replace(/[.…]+$/g, '').trim()
 
   return (
-    <div className="app-loader soko-stage" role="status" aria-live="polite" style={{ gap: 18 }}>
-      <div style={{ fontFamily: 'system-ui, -apple-system, sans-serif', fontSize: 30, fontWeight: 800, letterSpacing: '-0.5px', lineHeight: 1, marginBottom: 6, color: '#0F9D58' }}>
-        <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
-      </div>
-      <div style={{ position: 'relative', width: 72, height: 72 }}>
-        <div className="soko-glow" aria-hidden="true" style={{ position: 'absolute', inset: '-74px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(15,157,88,0.14) 0%, rgba(15,157,88,0) 68%)', animation: 'skGlow 2.4s ease-in-out infinite', pointerEvents: 'none' }} />
-        <svg className="soko-mark" width="72" height="72" viewBox="0 0 72 72" aria-hidden="true">
-          <circle className="sk-track" cx="36" cy="36" r="31" fill="none" stroke="#0F9D58" strokeOpacity={0.10} strokeWidth="5" strokeLinecap="round" />
-          <g className="sk-inner">
-            <circle className="sk-inner-arc" cx="36" cy="36" r="25" fill="none" stroke="#0F9D58" strokeOpacity={0.28} strokeWidth="1.5" strokeLinecap="round" />
-          </g>
-          <g className="sk-outer">
-            <circle className="sk-seg sk1" cx="36" cy="36" r="31" fill="none" stroke="#0F9D58" strokeWidth="5" strokeLinecap="round" />
-            <circle className="sk-seg sk2" cx="36" cy="36" r="31" fill="none" stroke="#34c77a" strokeWidth="5" strokeLinecap="round" />
-            <circle className="sk-seg sk3" cx="36" cy="36" r="31" fill="none" stroke="#F9AB00" strokeWidth="5" strokeLinecap="round" />
-          </g>
-          <g className="sk-core">
-            <circle cx="36" cy="36" r="15" fill="#ffffff" />
-            <text x="36" y="42.2" textAnchor="middle" fontFamily="system-ui, -apple-system, sans-serif" fontSize="18" fontWeight="800" fill="#0F9D58">S</text>
-          </g>
-        </svg>
-      </div>
-      {label && (
-        <div className="soko-loader-label">
-          {baseLabel}
-          <span className="soko-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>
-        </div>
-      )}
+    <div className="app-loader soko-stage" role="status" aria-live="polite" aria-label={text || 'Loading'} style={{ gap: 18 }}>
+      <style>{css}</style>
+      <img className="sk-logo" src="/brand/mark.png" alt="" />
+      <div className="sk-name">Soko<span>Mw</span></div>
+      <div className="sk-bar" aria-hidden="true"><i /></div>
+      {text && text !== 'Loading' && <p className="sk-text">{text}…</p>}
     </div>
   )
 }

@@ -4413,7 +4413,7 @@ function SokoFooter({ navigate }) {
         <div className="soko-footer-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr', gap: 36, marginBottom: 40 }}>
           <div>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 24, fontWeight: 800, color: T.green, marginBottom: 10, letterSpacing: '-0.5px' }}>
-              <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
+              <img src="/brand/logo-dark.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
             </div>
             <p style={{ fontSize: 13.5, lineHeight: 1.7, color: 'rgba(255,255,255,0.5)', maxWidth: 240 }}>
               Connecting buyers and sellers across Malawi — no payments processed on the platform, you deal directly.

@@ -67,27 +67,18 @@
   <meta property="og:image" content="https://soko-malawi.vercel.app/brand/og-image.png">
   <meta name="twitter:image" content="https://soko-malawi.vercel.app/brand/og-image.png">
 </head>
-  <div id="boot-loader" style="position:fixed;inset:0;z-index:99999;background:#f6f8f7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box;">
-    <div style="font-family:system-ui,-apple-system,sans-serif;font-size:30px;font-weight:800;letter-spacing:-0.5px;line-height:1;margin-bottom:6px;color:#0F9D58;">
-      Soko<span style="color:#F9AB00">Mw</span>
-    </div>
-    <div style="position:relative;width:72px;height:72px;">
-      <div class="soko-glow" aria-hidden="true" style="position:absolute;inset:-74px;border-radius:50%;background:radial-gradient(circle,rgba(15,157,88,0.14)0%,rgba(15,157,88,0)68%);animation:skGlow 2.4s ease-in-out infinite;pointer-events:none;"></div>
-      <svg class="soko-mark" width="72" height="72" viewBox="0 0 72 72" aria-hidden="true">
-        <circle class="sk-track" cx="36" cy="36" r="31" fill="none" stroke="#0F9D58" stroke-opacity="0.10" stroke-width="5" stroke-linecap="round" />
-        <g class="sk-inner"><circle class="sk-inner-arc" cx="36" cy="36" r="25" fill="none" stroke="#0F9D58" stroke-opacity="0.28" stroke-width="1.5" stroke-linecap="round" /></g>
-        <g class="sk-outer">
-          <circle class="sk-seg sk1" cx="36" cy="36" r="31" fill="none" stroke="#0F9D58" stroke-width="5" stroke-linecap="round" />
-          <circle class="sk-seg sk2" cx="36" cy="36" r="31" fill="none" stroke="#34c77a" stroke-width="5" stroke-linecap="round" />
-          <circle class="sk-seg sk3" cx="36" cy="36" r="31" fill="none" stroke="#F9AB00" stroke-width="5" stroke-linecap="round" />
-        </g>
-        <g class="sk-core">
-          <circle cx="36" cy="36" r="15" fill="#ffffff" />
-          <text x="36" y="42.2" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="18" font-weight="800" fill="#0F9D58">S</text>
-        </g>
-      </svg>
-    </div>
-    <div class="soko-loader-label" style="font-family:system-ui,-apple-system,sans-serif;">Loading<span class="soko-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></div>
+  <div id="boot-loader" style="position:fixed;inset:0;z-index:99999;background:radial-gradient(60% 40% at 50% 46%,#eaf6ef 0%,#f6f8f7 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box;">
+    <style>
+      #boot-loader img { width:88px; height:88px; animation:bootPulse 1.8s ease-in-out infinite; }
+      #boot-loader .boot-bar { width:140px; height:4px; overflow:hidden; border-radius:99px; background:rgba(26,122,74,.12); }
+      #boot-loader .boot-bar i { display:block; width:45%; height:100%; border-radius:99px; background:linear-gradient(90deg,#1a7a4a,#f59e0b); animation:bootSlide 1.2s ease-in-out infinite; }
+      @keyframes bootPulse { 50% { transform:scale(1.07); } }
+      @keyframes bootSlide { from { transform:translateX(-100%); } to { transform:translateX(225%); } }
+      @media (prefers-reduced-motion:reduce) { #boot-loader img, #boot-loader .boot-bar i { animation:none; } }
+    </style>
+    <img src="/brand/mark.png" alt="" width="88" height="88">
+    <div style="font-family:system-ui,-apple-system,sans-serif;font-size:28px;font-weight:800;letter-spacing:-0.5px;line-height:1;color:#1a7a4a;">Soko<span style="color:#f59e0b">Mw</span></div>
+    <div class="boot-bar" aria-hidden="true"><i></i></div>
   </div>
   <div id="root"></div>
   <script>
