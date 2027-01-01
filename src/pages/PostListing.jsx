@@ -215,6 +215,8 @@ export default function PostListing() {
     }))
   }, [shopId, shops, profileName, editId])
 
+  const ownerName = shops.find((s) => s.id === shopId)?.name || profileName
+
   const chooseShop = (id) => {
     setShopId(id)
     setErrors({})
@@ -293,7 +295,7 @@ export default function PostListing() {
       flash_sale_price: deal ? Number(form.flashPrice) : null,
       promo_badge: deal ? 'sale' : null,
       availability_status: form.availability,
-      seller_name: form.fullName.trim() || null,
+      seller_name: ownerName || form.fullName.trim() || null,
       phone: call,
       seller_whatsapp: whatsapp,
       seller_email: has('email') ? form.email.trim() || null : null,
@@ -374,7 +376,7 @@ export default function PostListing() {
     }
     if (n === 4) {
       if (!location.district || !location.area.trim()) e.location = 'Choose your district and area.'
-      if (!form.fullName.trim()) e.fullName = 'Add a name.'
+      if (!ownerName && !form.fullName.trim()) e.fullName = 'Add a name.'
       if (form.contactMethods.includes('call') && !form.callNumber.trim()) e.callNumber = 'Add a number.'
       if (form.contactMethods.includes('whatsapp') && !form.whatsappNumber.trim()) e.whatsappNumber = 'Add a number.'
       if (form.contactMethods.includes('email') && !/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = 'Add a valid email.'

@@ -229,9 +229,11 @@ export function ContactStep({ form, errors, set, location, setLocation, onDetect
       <LocationPicker location={location} onChange={setLocation} onDetect={onDetect} error={errors.location} />
 
       <h3 className="pl-sub">How do buyers reach you?</h3>
-      <Field label="Name shown to buyers" required error={errors.fullName} wide>
-        <input className="pl-input" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} />
-      </Field>
+      {!(shops.find((s) => s.id === shopId)?.name || profileName) && (
+        <Field label="Name shown to buyers" required error={errors.fullName} wide>
+          <input className="pl-input" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} />
+        </Field>
+      )}
       <p className="pl-hint">SokoMW chat is always on. Add other ways if you like.</p>
       <div className="pl-chips">
         {[['call', 'Calls', Phone], ['whatsapp', 'WhatsApp', MessageCircle], ['email', 'Email', Mail]].map(([k, label, Icon]) => (
