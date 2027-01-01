@@ -63,7 +63,7 @@ export default function HomeHeader({
           <div style={S.logoWrap} onClick={() => navigate('/')}>
             <div style={S.brand}>
               <span style={{ animation: 'brandReveal 0.4s ease 0.15s both' }}>
-                <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
+                Soko<span style={{ color: '#f59e0b' }}>Mw</span>
               </span>
             </div>
           </div>

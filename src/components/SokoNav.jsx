@@ -414,7 +414,7 @@ export default function SokoNav({
         {/* Brand */}
         <div onClick={() => navigate('/')} style={{ cursor: 'pointer', flexShrink: 0, userSelect: 'none' }}>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 22, fontWeight: 800, color: T.green, letterSpacing: '-0.5px', lineHeight: 1.1 }}>
-            <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
+            Soko<span style={{ color: T.amber }}>Mw</span>
           </div>
         </div>
 
@@ -560,7 +560,7 @@ export default function SokoNav({
           {/* Logo */}
           <div onClick={() => navigate('/')} style={{ cursor: 'pointer', userSelect: 'none', display: 'flex', alignItems: 'center', height: 40 }}>
             <span style={{ fontFamily: T.fontDisplay, fontSize: 23, fontWeight: 800, color: T.green, letterSpacing: '-0.55px', lineHeight: 1, whiteSpace: 'nowrap' }}>
-              <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
+              Soko<span style={{ color: T.amber }}>Mw</span>
             </span>
           </div>
 

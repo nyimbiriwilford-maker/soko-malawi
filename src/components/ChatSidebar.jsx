@@ -92,7 +92,7 @@ export default function ChatSidebar({ activeFilter, onFilterChange, counts, prof
     <div style={S.sidebar} className="soko-desktop-sidebar">
       <div style={S.top}>
         <div style={S.logo}>
-          <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
+          <span style={{ color: '#1a7a4a' }}>Soko</span><span style={{ color: '#f5a623' }}>Mw</span>
         </div>
         <div style={S.tagline}>Buy. Sell. Find. Anywhere in Malawi.</div>
         <button style={S.newChatBtn} onClick={onNewChat}>

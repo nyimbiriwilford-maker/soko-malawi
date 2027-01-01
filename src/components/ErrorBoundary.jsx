@@ -88,7 +88,7 @@ export default class ErrorBoundary extends Component {
               </svg>
             </div>
             <div style={{ fontFamily: "'Sora', 'Inter', system-ui, sans-serif", fontWeight: 800, fontSize: 20, color: '#0F9D58', letterSpacing: '-0.5px', lineHeight: 1, marginBottom: 12 }}>
-              <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
+              Soko<span style={{ color: '#F9AB00' }}>Mw</span>
             </div>
             <h2 style={{ margin: 0, fontWeight: 700, fontSize: 17, color: '#202124', letterSpacing: '-0.2px' }}>
               Something went wrong
