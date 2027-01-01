@@ -26,6 +26,7 @@ import PhoneBuying from '../components/profile/PhoneBuying'
 import PhoneNetwork from '../components/profile/PhoneNetwork'
 import PhoneTrust from '../components/profile/PhoneTrust'
 import PhonePosts from '../components/profile/PhonePosts'
+import MoveToShopSheet from '../components/profile/MoveToShopSheet'
 import useVerificationAttention from '../hooks/useVerificationAttention'
 import SellerVerificationBanner from '../components/SellerVerificationBanner'
 import PendingVerificationCard from '../components/PendingVerificationCard'
@@ -835,6 +836,8 @@ export default function Profile() {
   const [profile, setProfile] = useState({ full_name: '', city: '', avatar_url: '', phone: '', cover_url: '' })
   const [listings, setListings] = useState([])
   const [shop, setShop] = useState(null)
+  const [myShops, setMyShops] = useState([])
+  const [moveTarget, setMoveTarget] = useState(null)
   const [followerCount, setFollowerCount] = useState(0)
   const [followingCount, setFollowingCount] = useState(0)
   /** Recent follow rows (with created_at) for real activity timeline */
@@ -1201,6 +1204,7 @@ export default function Profile() {
       .eq('seller_id', uid)
       .order('created_at', { ascending: false })
     const { data: myShops } = await supabase.from('shops').select('id, name, logo_url, cover_url').eq('owner_id', uid)
+    setMyShops(myShops || [])
     const shopById = Object.fromEntries((myShops || []).map(s => [s.id, s]))
     setListings((data || []).filter(l => !isJobListing(l)).map(l => ({ ...l, shop_name: shopById[l.shop_id]?.name || null, shop_logo: shopById[l.shop_id]?.logo_url || shopById[l.shop_id]?.cover_url || null })))
   }
@@ -1343,15 +1347,23 @@ export default function Profile() {
   setListings(ls => ls.map(l => l.id === listing.id ? { ...l, status: newStatus } : l))
 }
 
-  async function moveToShop(listing) {
-    if (!shop?.id) return
-    if (!window.confirm(`Move "${listing.title}" to ${shop.name}? This cannot be undone.`)) return
+  function moveToShop(listing) {
+    setMoveTarget(listing)
+  }
+
+  async function confirmMove(target) {
+    const listing = moveTarget
     const { data, error } = await supabase.from('listings')
-      .update({ shop_id: shop.id })
+      .update({ shop_id: target.id })
       .eq('id', listing.id).eq('seller_id', user.id).is('shop_id', null)
       .select('id')
-    if (error || !data?.length) { window.alert(error?.message || 'Could not move this product'); return }
-    setListings(ls => ls.map(l => l.id === listing.id ? { ...l, shop_id: shop.id, shop_name: shop.name, shop_logo: shop.logo_url || shop.cover_url } : l))
+    if (error || !data?.length) return error?.message || 'Could not move this product'
+    setListings(ls => ls.map(l => l.id === listing.id
+      ? { ...l, shop_id: target.id, shop_name: target.name, shop_logo: target.logo_url || target.cover_url || null }
+      : l))
+    setInvSelected(sel => sel.filter(x => x !== listing.id))
+    setMoveTarget(null)
+    return null
   }
 
   async function deleteListing(id) {
@@ -4138,7 +4150,7 @@ export default function Profile() {
                             )}
                           </button></div>
                           {shop?.id && !isSold && !listing.shop_id && (
-                            <button type="button" className="mp-inv-icon-btn" title={`Move to ${shop.name}`} aria-label="Move to shop" onClick={() => moveToShop(listing)}>🏪</button>
+                            <button type="button" className="mp-inv-icon-btn" title="Move to a shop" aria-label="Move to shop" onClick={() => moveToShop(listing)}>🏪</button>
                           )}
                           <button
                             type="button"
@@ -6109,6 +6121,10 @@ export default function Profile() {
       )}
 
       {/* Delete confirm */}
+      {moveTarget && (
+        <MoveToShopSheet listing={moveTarget} shops={myShops} onMove={confirmMove} onClose={() => setMoveTarget(null)} />
+      )}
+
       {deleteConfirm && (
         <div className="mp-overlay" onClick={() => setDeleteConfirm(null)}>
           <div className="mp-modal" onClick={e => e.stopPropagation()}>
