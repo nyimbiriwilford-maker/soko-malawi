@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { getGoogleNonce } from '../../lib/authApi';
 
 /**
  * Google One Tap — silently detects the Google account(s) already signed in on
@@ -44,11 +45,14 @@ function GoogleOneTap({ clientId, onCredential, onError }) {
       });
 
     loadScript()
-      .then(() => {
+      .then(async () => {
         if (cancelled || !window.google?.accounts?.id) return;
         console.log('[OneTap] GIS loaded; initializing with client id:', clientId.slice(0, 8) + '…');
+        const hashedNonce = await getGoogleNonce();
+        if (cancelled) return;
         window.google.accounts.id.initialize({
           client_id: clientId,
+          nonce: hashedNonce,
           callback: (resp) => {
             if (resp?.credential) handlersRef.current.onCredential?.(resp.credential);
             else handlersRef.current.onError?.(new Error('Google sign-in was not completed.'));

@@ -234,6 +234,7 @@ export async function signInWithGoogleIdToken(idToken) {
   const { data, error } = await supabase.auth.signInWithIdToken({
     provider: 'google',
     token: idToken,
+    nonce: rawNonce,
   });
   if (error) throw new Error(sanitizeAuthError(error, 'Google sign-in failed. Please try again.'));
   return { redirectTo: '/' };
@@ -400,4 +401,12 @@ async function upsertProfileAndUser(userId, fullName) {
       'Account created, but we could not finish setting up your profile. Please sign in again to retry.'
     );
   }
+}
+
+// Google gets the hashed nonce, Supabase gets the original
+const rawNonce = crypto.randomUUID();
+
+export async function getGoogleNonce() {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawNonce));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 }
