@@ -376,7 +376,6 @@ export default function PostListing() {
     }
     if (n === 4) {
       if (!location.district || !location.area.trim()) e.location = 'Choose your district and area.'
-      if (!ownerName && !form.fullName.trim()) e.fullName = 'Add a name.'
       if (form.contactMethods.includes('call') && !form.callNumber.trim()) e.callNumber = 'Add a number.'
       if (form.contactMethods.includes('whatsapp') && !form.whatsappNumber.trim()) e.whatsappNumber = 'Add a number.'
       if (form.contactMethods.includes('email') && !/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = 'Add a valid email.'
