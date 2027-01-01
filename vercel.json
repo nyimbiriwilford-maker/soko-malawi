@@ -74,6 +74,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/privacy", "destination": "/privacy.html" },
     {
       "source": "/shop/:slug",
       "destination": "/api/shop-og/:slug"
