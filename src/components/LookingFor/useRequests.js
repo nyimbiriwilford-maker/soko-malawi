@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 
-const COLUMNS = 'id,title,category,budget,description,urgency,status,cities,city,detected_city,lat,lng,image_url,image_urls,offer_count,view_count,created_at,expires_at,duration_days,user_id,profiles:user_id(full_name,avatar_url,is_verified)'
+export const COLUMNS = 'id,title,category,budget,description,urgency,status,cities,city,detected_city,lat,lng,image_url,image_urls,offer_count,view_count,created_at,expires_at,duration_days,user_id,profiles:user_id(full_name,avatar_url,is_verified)'
 
 export function useOfferedRequests(userId) {
   const [offered, setOffered] = useState(() => new Set())

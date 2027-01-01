@@ -297,10 +297,10 @@ export function estimateDistanceToBuyer(req, sellerLoc) {
   if (km == null) return null
 
   const approx = !!(to.approx || from.approx || sellerLoc.approx)
-  let label
-  if (km < 1) label = approx ? 'Est. under 1 km' : `${Math.max(10, Math.round(km * 100) * 10)} m`
-  else if (km < 10) label = `${approx ? '≈ ' : ''}${km.toFixed(1)} km`
-  else label = `${approx ? '≈ ' : ''}${Math.round(km)} km`
+  // A rough GPS fix (network location) is marked ≈ so it is not read as exact
+  const rough = approx || Number(sellerLoc.accuracy) > 100
+  const value = km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(km < 10 ? 2 : 1)} km`
+  const label = `${rough ? '≈ ' : ''}${value}`
 
   return {
     km,

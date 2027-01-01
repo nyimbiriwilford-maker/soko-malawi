@@ -36,7 +36,7 @@ import SokoNav from '../components/SokoNav'
 import SearchListingCard from '../components/SearchListingCard'
 import LookingForRequestCard, { LOOKING_FOR_CARD_CSS } from '../components/LookingFor/LookingForRequestCard'
 import RequestComposerModal from '../components/LookingFor/RequestComposerModal'
-import { useOfferedRequests } from '../components/LookingFor/useRequests'
+import { useOfferedRequests, COLUMNS as REQUEST_COLUMNS } from '../components/LookingFor/useRequests'
 import { useSavedRequests } from '../components/LookingFor/useSavedRequests'
 import { makeOffer } from '../lib/makeOffer'
 import { rankServices, isServiceVerified } from '../lib/serviceRanking'
@@ -4991,37 +4991,15 @@ export default function Home() {
       })(),
       (async () => {
         try {
-          const CACHE_KEY = 'soko_lf_requests_v2'
-          const CACHE_TTL = 5 * 60 * 1000
-          const cached = (() => {
-            try {
-              const raw = sessionStorage.getItem(CACHE_KEY)
-              if (!raw) return null
-              const parsed = JSON.parse(raw)
-              if (Date.now() - parsed.ts < CACHE_TTL) return parsed.data
-            } catch {}
-            return null
-          })()
-          if (cached) {
-            if (requestId !== sectionsRequestRef.current) return
-            setRequests(cached)
-            return
-          }
-
-          const nowIso = new Date().toISOString()
-          const selectBase = 'id, title, description, category, city, cities, created_at, budget, offer_count, view_count, urgency, image_url, image_urls, expires_at, user_id, profiles:user_id(full_name,avatar_url,is_verified)'
-          const { data: resultData, error } = await supabase.from('buyer_requests')
-            .select(selectBase)
+          const { data, error } = await supabase.from('buyer_requests')
+            .select(REQUEST_COLUMNS)
             .neq('status', 'fulfilled')
-            .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+            .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
             .order('created_at', { ascending: false })
             .limit(16)
-          const result = { data: resultData, error }
-          if (result.data) {
-            try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ data: result.data, ts: Date.now() })) } catch {}
-          }
+          if (error) console.error('Home looking-for:', error.message)
           if (requestId !== sectionsRequestRef.current) return
-          setRequests(result.data || [])
+          setRequests(data || [])
         } catch {
           if (requestId !== sectionsRequestRef.current) return
           setRequests([])
@@ -5108,22 +5086,15 @@ export default function Home() {
   }
 
   async function refreshHomeRequests() {
-    try { sessionStorage.removeItem('soko_lf_requests_v2') } catch { /* ignore */ }
     try {
-      const nowIso = new Date().toISOString()
-      const selectBase = 'id, title, description, category, city, cities, created_at, budget, offer_count, view_count, urgency, image_url, image_urls, expires_at, user_id, profiles:user_id(full_name,avatar_url,is_verified)'
-      const { data } = await supabase.from('buyer_requests')
-        .select(selectBase)
+      const { data, error } = await supabase.from('buyer_requests')
+        .select(REQUEST_COLUMNS)
         .neq('status', 'fulfilled')
-        .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
         .order('created_at', { ascending: false })
         .limit(16)
-      if (data) {
-        setRequests(data)
-        try {
-          sessionStorage.setItem('soko_lf_requests_v2', JSON.stringify({ data, ts: Date.now() }))
-        } catch { /* ignore */ }
-      }
+      if (error) console.error('refreshHomeRequests:', error.message)
+      if (data) setRequests(data)
     } catch (e) {
       console.error('refreshHomeRequests:', e)
     }
