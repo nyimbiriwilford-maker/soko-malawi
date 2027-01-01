@@ -5256,9 +5256,6 @@ export default function Home() {
         <ShopsJobsServicesRow navigate={navigate} shops={shops} services={services} loading={sectionsLoading} currentUser={user} onServiceClick={(svc) => navigate('/services/' + svc.id)} userLat={userLat} userLng={userLng} activeDistrict={activeDistrict} />
       </div>
 
-      <div className="soko-settle soko-settle-d8">
-        <SellCtaBanner navigate={navigate} />
-      </div>
 
       <style>{HOME_SPACING_CSS}</style>
 
