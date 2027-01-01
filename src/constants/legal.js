@@ -11,7 +11,7 @@ export const LEGAL = {
   legalName: 'SokoMw Marketplace',
   contactEmail: 'support@sokomw.com',
   jurisdiction: 'the Republic of Malawi',
-  effectiveDate: '15 August 2026',
+  effectiveDate: '1 January 2027',
   featuredPriceMwk: 'MWK 2,500',
   featuredDurationDays: 7,
   minimumAge: 18,
@@ -141,76 +141,20 @@ export const TERMS_SECTIONS = [
 ]
 
 export const PRIVACY_SECTIONS = [
-  {
-    id: 'p-intro',
-    title: '1. Who We Are',
-    body:
-      `This Privacy Policy explains how SokoMw collects, uses, stores and protects your personal data when you use the Platform. It applies to all users in ${LEGAL.jurisdiction} and is intended to comply with the Malawi Data Protection Act, 2024, with the Malawi Communications Regulatory Authority (MACRA) as the data protection authority.`,
-  },
-  {
-    id: 'p-data',
-    title: '2. What We Collect',
-    body:
-      'When you create an account we collect your email address, password (stored only as a secure, encrypted hash), chosen username and full name. To improve the Platform and your experience we may also collect your avatar photo, phone / WhatsApp number, city and district, and, with your permission, location. We automatically collect limited technical data such as device type, browser, and how you use the Platform. We do not collect more data than is needed to run the Platform.',
-  },
-  {
-    id: 'p-use',
-    title: '3. How We Use Your Data',
-    body:
-      'We use your data to create and manage your account; allow you to post listings, shops, services and statuses; connect you with other users through search, chats, calls and notifications; confirm deals and calculate trust scores; prevent fraud and abuse; verify your email (via one-time codes) and secure the Platform (e.g. Cloudflare Turnstile); and to improve our services. We do not sell your personal data.',
-  },
-  {
-    id: 'p-share',
-    title: '4. Who We Share With',
-    body:
-      'Information you make public (listings, shop details, statuses, profile name and photo) is visible to other Platform users. We share your data with trusted service providers who help operate the Platform, such as our hosting provider (Supabase), email and security services, and payment providers — only to the extent needed, under written contracts that require them to protect your data. We may share data where required by law or to protect the rights and safety of users or the public.',
-  },
-  {
-    id: 'p-rights',
-    title: '5. Your Rights',
-    body:
-      `Under the Malawi Data Protection Act, 2024 you have the right to access your personal data, correct inaccuracies, request deletion, restrict or object to processing, and request a copy of your data in a portable format. You can update most details yourself in your profile. For other requests, email ${LEGAL.contactEmail}. If we are not able to resolve your concern, you may lodge a complaint with MACRA.`,
-  },
-  {
-    id: 'p-security',
-    title: '6. How We Protect Your Data',
-    body:
-      'We use appropriate technical and organisational measures to keep your data safe, including encryption in transit, access controls and restricted staff access. Passwords are stored as secure hashes only. No system is completely secure, but we work hard to protect your information.',
-  },
-  {
-    id: 'p-breaches',
-    title: '7. Data Breaches',
-    body:
-      'If a data breach is likely to put your rights at risk, we will notify you and the Malawi Communications Regulatory Authority (MACRA) within 72 hours of becoming aware of it, as required by law.',
-  },
-  {
-    id: 'p-retention',
-    title: '8. Retention',
-    body:
-      'We keep your data only as long as needed to operate your account and the Platform, or as required by law. When you close your account we delete or anonymise your personal data, except where we are legally required to keep records (for example, to prevent fraud or comply with tax and regulatory obligations).',
-  },
-  {
-    id: 'p-transfer',
-    title: '9. International Data Transfer',
-    body:
-      'Some of our service providers may be located outside Malawi. Where your personal data is transferred outside Malawi, we ensure appropriate safeguards are in place in line with the Malawi Data Protection Act, 2024.',
-  },
-  {
-    id: 'p-children',
-    title: '10. Children',
-    body:
-      `SokoMw is only for users aged ${LEGAL.minimumAge} and older. We do not knowingly collect data from children under ${LEGAL.minimumAge}. If you believe a child has provided us with personal data, contact ${LEGAL.contactEmail} and we will delete it.`,
-  },
-  {
-    id: 'p-changes',
-    title: '11. Changes to This Policy',
-    body:
-      'We may update this Privacy Policy from time to time. The latest version will always be available on the sign-up page. Significant changes will be notified to you, and continued use of the Platform means you accept the updated policy.',
-  },
-  {
-    id: 'p-contact',
-    title: '12. Contact Us',
-    body:
-      `For any privacy questions, to exercise your rights, or to reach our data protection contact, email ${LEGAL.contactEmail}.`,
-  },
+  { id: "p-intro", title: "1. Who we are", body: "SokoMw (sokomw.com) is an online marketplace for Malawi where people buy, sell, offer services, open shops, post requests, share statuses, chat and call. This policy explains what data we collect, how we use and share it, and your choices. It is intended to comply with the Malawi Data Protection Act, 2024." },
+  { id: "p-google", title: "2. Google Sign-In data", body: "If you choose to sign in with Google, we receive your Google account email address, name, profile picture and Google account identifier. We use them only to create your account, sign you in, show your profile and keep your account secure. We do not access your Gmail, Drive, contacts or calendar, and we do not receive your Google password. We do not sell Google user data, use it for advertising, or use it to train AI models. We share it only with the providers that run sign-in and our database, or when the law requires it. SokoMw's use of information received from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements. You can remove SokoMw's access at myaccount.google.com/permissions and ask us to delete the data." },
+  { id: "p-data", title: "3. Information you give us", body: "Account and profile: email, username, name, password (stored as a hash), photo, phone or WhatsApp number, city, district and area.\nContent: listings, shops, services, requests, statuses, photos, videos, comments, reviews, vouches and reports.\nActivity between users: messages, call setup records, offers, orders and deal confirmations.\nVerification (only if you apply): documents such as a national ID, passport, driver's licence, selfie, business registration, tax document or proof of address.\nPayments: transaction references, amount, status and related details for paid features." },
+  { id: "p-auto", title: "4. Information collected automatically", body: "Device and browser details, sessions, sign-in and security events, push notification subscriptions, public encryption keys, and activity such as searches, listing views, saves and follows." },
+  { id: "p-perms", title: "5. Device permissions", body: "Location: used, with your permission, to fill in your area and show places near you.\nCamera and microphone: used when you make calls or record and upload media.\nNotifications: used to alert you about calls, messages and activity.\nYou can turn these off in your browser or device settings." },
+  { id: "p-use", title: "6. How we use your data", body: "To run your account; publish and match listings, services and requests; deliver messages, calls, notifications and emails; process payments; verify users; calculate trust scores; prevent fraud and abuse; provide support; and improve the platform. We process data with your consent, to provide the service you asked for, to meet legal duties, and to keep users safe." },
+  { id: "p-chat", title: "7. Messages and calls", body: "Newer chat messages are end-to-end encrypted where both people's devices support it. Older messages, and messages where encryption is not available, are not end-to-end encrypted. We process call connection data to set up calls." },
+  { id: "p-share", title: "8. Who we share data with", body: "Other users see what you publish, such as your profile and listings.\nProviders that help run SokoMw: Supabase (database and sign-in), Vercel (hosting), Cloudflare (storage, security checks and call connection), Google (sign-in), Brevo (email), Africa's Talking (SMS codes), PayChangu (payments), BigDataCloud and OpenStreetMap (turning location coordinates into place names), and AI providers such as Groq and Hugging Face (text or images you submit to AI features).\nAuthorities, where the law requires it or to protect people from harm.\nWe do not sell your personal data." },
+  { id: "p-transfer", title: "9. International transfers", body: "Some providers process data outside Malawi. Where they do, we take steps to protect it as the Data Protection Act, 2024 requires." },
+  { id: "p-security", title: "10. Security", body: "We use encrypted connections (HTTPS), password hashing and access controls, and limit staff access. No system is completely secure." },
+  { id: "p-retention", title: "11. Retention and deletion", body: "We keep data while your account is open and as long as needed to provide the service. To delete your account and data, including Google data, email support@sokomw.com from your account email. We then delete or anonymise it, except records we must keep by law or to prevent fraud." },
+  { id: "p-rights", title: "12. Your rights", body: "You may ask to access, correct, delete, restrict or object to the use of your data, receive a copy, or withdraw consent. Email support@sokomw.com. You may also complain to the Malawi Communications Regulatory Authority (MACRA)." },
+  { id: "p-breaches", title: "13. Data breaches", body: "If a breach is likely to put your rights at risk, we will notify the authority and affected users as the law requires." },
+  { id: "p-children", title: "14. Children", body: "SokoMw is only for people aged 18 and older." },
+  { id: "p-changes", title: "15. Changes", body: "We will post updates on this page with a new effective date and tell you about significant changes." },
+  { id: "p-contact", title: "16. Contact us", body: "Privacy questions and requests: support@sokomw.com." },
 ]
