@@ -9,15 +9,15 @@ import { useEffect, useRef } from 'react';
  * Renders nothing — One Tap draws its own iframe UI.
  */
 function GoogleOneTap({ clientId, onCredential, onError }) {
-  const firedRef = useRef(false);
+  const handlersRef = useRef({});
+  handlersRef.current = { onCredential, onError };
 
   useEffect(() => {
     if (!clientId) {
       console.warn('[OneTap] VITE_GOOGLE_CLIENT_ID is not set — One Tap disabled.');
       return undefined;
     }
-    if (typeof window === 'undefined' || firedRef.current) return undefined;
-    firedRef.current = true;
+    if (typeof window === 'undefined') return undefined;
 
     let cancelled = false;
 
@@ -50,30 +50,31 @@ function GoogleOneTap({ clientId, onCredential, onError }) {
         window.google.accounts.id.initialize({
           client_id: clientId,
           callback: (resp) => {
-            if (resp?.credential) onCredential?.(resp.credential);
-            else onError?.(new Error('Google sign-in was not completed.'));
+            if (resp?.credential) handlersRef.current.onCredential?.(resp.credential);
+            else handlersRef.current.onError?.(new Error('Google sign-in was not completed.'));
           },
           auto_select: false,
-          cancel_on_tap_outside: true,
+          cancel_on_tap_outside: false,
         });
         window.google.accounts.id.prompt?.((notification) => {
           console.log('[OneTap] prompt notification:', notification);
           if (notification && notification.isNotDisplayed && !notification.isSkippedMoment) {
-            onError?.(new Error(notification.getNotDisplayedReason?.() || 'NO_SESSION'));
+            handlersRef.current.onError?.(new Error(notification.getNotDisplayedReason?.() || 'NO_SESSION'));
           }
         });
       })
       .catch((err) => {
         if (!cancelled) {
           console.error('[OneTap] failed to load/init:', err);
-          onError?.(err);
+          handlersRef.current.onError?.(err);
         }
       });
 
     return () => {
       cancelled = true;
+      window.google?.accounts?.id?.cancel();
     };
-  }, [clientId, onCredential, onError]);
+  }, [clientId]);
 
   return null;
 }

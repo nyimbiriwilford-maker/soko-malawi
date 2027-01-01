@@ -9,3 +9,4 @@ docs/response.dm
 *.log
 .kilo/
 .vercel
+.env*
