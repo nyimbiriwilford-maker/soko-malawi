@@ -4,13 +4,9 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Field } from './Fields'
 import { supabase } from '../../lib/supabase'
-import { coordsForPlace } from '../../utils/lookingFor'
-
-const DISTRICTS = [
-  'Balaka', 'Blantyre', 'Chikwawa', 'Chiradzulu', 'Chitipa', 'Dedza', 'Dowa', 'Karonga', 'Kasungu', 'Likoma',
-  'Lilongwe', 'Machinga', 'Mangochi', 'Mchinji', 'Mulanje', 'Mwanza', 'Mzimba', 'Neno', 'Nkhata Bay', 'Nkhotakota',
-  'Nsanje', 'Ntcheu', 'Ntchisi', 'Phalombe', 'Rumphi', 'Salima', 'Thyolo', 'Zomba',
-].map((d) => `${d} District`)
+import { coordsForPlace, findPlace } from '../../utils/lookingFor'
+import { MALAWI_DISTRICTS } from '../../constants/malawiDistricts'
+import { joinPlace, splitPlace } from '../../utils/place'
 
 function PinMap({ lat, lng, district, onMove }) {
   const box = useRef(null)
@@ -48,24 +44,34 @@ function PinMap({ lat, lng, district, onMove }) {
   return <div ref={box} className="pl-map" />
 }
 
-const nameOf = (district) => district.replace(/ District$/, '')
+const nameOf = (place) => splitPlace(place).city
 
 export default function LocationPicker({ location, onChange, onDetect, error }) {
   const set = (patch) => onChange((l) => ({ ...l, ...patch }))
   const found = !!(location.district && location.area)
   const [editing, setEditing] = useState(false)
+  const [search, setSearch] = useState('')
+  const { city, country } = splitPlace(location.district)
+  const setPlace = (c, n) => { setEditing(true); setSearch(''); set({ district: joinPlace(c, n), accuracy: null, lat: null, lng: null, pinned: false }) }
+  const find = async () => {
+    setSearch('Searching…')
+    const full = [location.area, city, country]
+    const hit = await findPlace(full.filter(Boolean).join(', ')) || await findPlace(full.slice(1).join(', '))
+    if (hit) set({ ...hit, accuracy: null, pinned: false })
+    setSearch(hit ? 'Check the pin and drag it to the exact spot.' : 'Not found. Tap the map to place the pin.')
+  }
   const [areas, setAreas] = useState([])
   const open = editing || (!found && !location.detecting)
 
   useEffect(() => {
     let live = true
-    const d = nameOf(location.district || '')
+    const d = location.district.replace(/ District$/, '')
     if (!d) { setAreas([]); return }
     Promise.all([
       fetch('/mw-areas.json').then((r) => r.json()).catch(() => ({})),
       supabase.from('user_areas').select('name').eq('district', d),
     ]).then(([all, added]) => {
-      if (live) setAreas([...new Set([...(all[d] || []), ...(added.data || []).map((a) => a.name)])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
+      if (live) setAreas([...new Set([...(all[d === 'Mzuzu' ? 'Mzimba' : d] || []), ...(added.data || []).map((a) => a.name)])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
     })
     return () => { live = false }
   }, [location.district])
@@ -85,19 +91,23 @@ export default function LocationPicker({ location, onChange, onDetect, error }) 
       {error && <span className="pl-error" role="alert">{error}</span>}
       {open && (
         <div className="pl-grid2">
-          <Field label="District" required>
-            <select className="pl-input" value={location.district}
-              onChange={(e) => { setEditing(true); set({ district: e.target.value, area: '', accuracy: null, lat: null, lng: null, pinned: false }) }}>
-              <option value="">Choose district…</option>
-              {DISTRICTS.map((d) => <option key={d}>{d}</option>)}
-            </select>
+          <Field label="City" required>
+            <input className="pl-input" list="pl-cities" maxLength={60} value={city} placeholder="e.g. Mzuzu, Lusaka"
+              onFocus={() => setEditing(true)} onChange={(e) => setPlace(e.target.value, country)} />
+            <datalist id="pl-cities">{MALAWI_DISTRICTS.map((d) => <option key={d} value={d} />)}</datalist>
           </Field>
           <Field label="Area" required>
-            <input className="pl-input" list="pl-areas" maxLength={60} value={location.area} disabled={!location.district}
+            <input className="pl-input" list="pl-areas" maxLength={60} value={location.area} disabled={!city}
               placeholder="Search or type a new area" onFocus={() => setEditing(true)}
               onChange={(e) => set({ area: e.target.value, accuracy: null, ...(location.pinned ? {} : { lat: null, lng: null }) })} />
             <datalist id="pl-areas">{areas.map((a) => <option key={a} value={a} />)}</datalist>
           </Field>
+          <Field label="Country" required>
+            <input className="pl-input" maxLength={60} value={country} onFocus={() => setEditing(true)}
+              onChange={(e) => setPlace(city, e.target.value)} />
+          </Field>
+          <button type="button" className="pl-link" onClick={find} disabled={!city}>Find on map</button>
+          {search && <span className="pl-hint pl-wide" role="status">{search}</span>}
         </div>
       )}
       <PinMap lat={location.lat} lng={location.lng} district={nameOf(location.district || '')}

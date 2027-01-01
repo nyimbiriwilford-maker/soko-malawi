@@ -17,6 +17,7 @@ import {
 import { MALAWI_DISTRICTS } from '../../constants/malawiDistricts'
 import { getDBCities, getGPSLocation } from '../../utils/lookingFor'
 import { Icon } from './Icons'
+import { joinPlace, splitPlace } from '../../utils/place'
 import StayPicker from '../post/LocationPicker'
 import '../post/post.css'
 
@@ -27,10 +28,9 @@ const STAY_VARS = { '--g': '#1a7a4a', '--gd': '#0d4a2c', '--gl': '#e6f7ee', '--i
 function stayFromRequest(r) {
   if (!r) return EMPTY_STAY
   const parts = String(r.city || '').split(',').map(s => s.trim()).filter(Boolean)
-  const last = (parts[parts.length - 1] || '').replace(/ District$/i, '')
-  const district = MALAWI_DISTRICTS.find(d => d.toLowerCase() === last.toLowerCase())
-  if (district) parts.pop()
-  return { ...EMPTY_STAY, district: district ? `${district} District` : '', area: parts.join(', '), lat: r.lat ?? null, lng: r.lng ?? null }
+  const country = parts.length > 2 ? parts.pop() : 'Malawi'
+  const city = (parts.pop() || '').replace(/ District$/i, '')
+  return { ...EMPTY_STAY, district: joinPlace(city, country), area: parts.join(', '), lat: r.lat ?? null, lng: r.lng ?? null }
 }
 
 const EMPTY_FORM = {
@@ -309,8 +309,8 @@ export default function RequestComposerModal({
   const [citySearch, setCitySearch] = useState('')
   const [stayLoc, setStayLoc] = useState(EMPTY_STAY)
   const [detectedLabel, setDetectedLabel] = useState(null)
-  const homeLocation = stayLoc.district && stayLoc.area.trim()
-    ? `${stayLoc.area.trim()}, ${stayLoc.district.replace(/ District$/, '')}`
+  const homeLocation = splitPlace(stayLoc.district).city.trim() && stayLoc.area.trim()
+    ? `${stayLoc.area.trim()}, ${stayLoc.district.replace(/, $/, '')}`
     : ''
   const [posting, setPosting] = useState(false)
   const [dbCities, setDbCities] = useState([])
@@ -430,7 +430,7 @@ export default function RequestComposerModal({
         if (cancelled || session !== openSessionRef.current) return
         if (gps) {
           applyGps(gps)
-          const first = gps.district || gps.area
+          const first = gps.city || gps.area
           if (first) setSelectedCities(prev => (prev.length ? prev : [first]))
         }
       } catch {
@@ -546,7 +546,7 @@ export default function RequestComposerModal({
     setDetectedLabel(gps.label)
     setStayLoc(l => ({
       ...l, lat: gps.lat, lng: gps.lng, accuracy: gps.accuracy, pinned: false,
-      district: gps.district ? `${gps.district} District` : '',
+      district: gps.district || '',
       area: gps.area || '',
     }))
     onLocationDetected?.(gps)
@@ -555,10 +555,10 @@ export default function RequestComposerModal({
   async function redetectHomeGps() {
     const session = openSessionRef.current
     setStayLoc(l => ({ ...l, detecting: true }))
-    const gps = await getGPSLocation()
+    const gps = await getGPSLocation(true)
     if (session !== openSessionRef.current) return
     if (gps) applyGps(gps)
-    else showToast('Could not detect your location. Choose district and area.', 'warning')
+    else showToast('Could not detect your location. Enter your city and area.', 'warning')
     setStayLoc(l => ({ ...l, detecting: false }))
   }
 
@@ -570,7 +570,7 @@ export default function RequestComposerModal({
     if (posting) return
     const next = {}
     if (!form.title?.trim()) next.title = 'Enter what you are looking for'
-    if (!(homeLocation || '').trim()) next.stay = 'Choose your district and area'
+    if (!(homeLocation || '').trim()) next.stay = 'Enter your city and area'
     if (!selectedCities.length) next.looking = 'Add at least one area where you are looking'
     setErrors(next)
     if (Object.keys(next).length > 0) {

@@ -9,6 +9,7 @@ import { getListingType, buildAttributes, fieldErrors } from '../config/listingF
 import { CategoryStep, PhotosStep, DetailsStep, PriceStep, ContactStep, ReviewStep } from '../components/post/steps'
 import ListingPreview from '../components/post/ListingPreview'
 import '../components/post/post.css'
+import { splitPlace } from '../utils/place'
 import { getGPSLocation } from '../utils/lookingFor'
 
 const STEPS = ['What are you listing?', 'Add photos', 'Details', 'Price', 'Location and contact', 'Review']
@@ -135,16 +136,16 @@ export default function PostListing() {
 
   const detectLocation = useCallback(async (quiet = false) => {
     setLocation((l) => ({ ...l, detecting: true }))
-    const g = await getGPSLocation()
+    const g = await getGPSLocation(quiet !== true)
     if (!g) {
       setLocation((l) => ({ ...l, detecting: false }))
-      if (quiet !== true) say('Could not get your location. Allow it, or choose your district.')
+      if (quiet !== true) say('Could not get your location. Allow it, or enter your city.')
       return
     }
     setLocation((l) => ({
       ...l, lat: g.lat, lng: g.lng, accuracy: g.accuracy, pinned: false, detecting: false,
       // Replace district and area together so they never mismatch
-      ...(g.district ? { district: `${g.district} District`, area: g.area || '', city: '' } : {}),
+      ...(g.district ? { district: g.district, area: g.area || '', city: '' } : {}),
     }))
   }, [])
 
@@ -286,7 +287,7 @@ export default function PostListing() {
       call_number: call,
       whatsapp_number: whatsapp,
       city: location.area.trim() || null, // older screens read city
-      district: location.district || null,
+      district: location.district.replace(/, $/, '') || null,
       area: location.area.trim() || null,
       latitude: location.lat || null,
       longitude: location.lng || null,
@@ -358,7 +359,7 @@ export default function PostListing() {
       }
     }
     if (n === 4) {
-      if (!location.district || !location.area.trim()) e.location = 'Choose your district and area.'
+      if (!splitPlace(location.district).city.trim() || !location.area.trim()) e.location = 'Enter your city and area.'
       if (form.contactMethods.includes('call') && !form.callNumber.trim()) e.callNumber = 'Add a number.'
       if (form.contactMethods.includes('whatsapp') && !form.whatsappNumber.trim()) e.whatsappNumber = 'Add a number.'
       if (form.contactMethods.includes('email') && !/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = 'Add a valid email.'

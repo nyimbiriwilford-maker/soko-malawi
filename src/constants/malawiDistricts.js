@@ -20,6 +20,7 @@ export const MALAWI_DISTRICTS = [
   'Mulanje',
   'Mwanza',
   'Mzimba',
+  'Mzuzu',
   'Neno',
   'Nkhata Bay',
   'Nkhotakota',

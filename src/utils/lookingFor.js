@@ -1,5 +1,6 @@
 import { T } from '../constants/tokens'
 import { MALAWI_DISTRICTS } from '../constants/malawiDistricts'
+import { joinPlace } from './place'
 
 // ── Geo helpers ──────────────────────────────────────────────
 
@@ -21,11 +22,14 @@ function matchMalawiDistrict(...candidates) {
   return null
 }
 
-/** Watch GPS briefly and keep the most accurate fix (stops early at 25 m). */
-export function getPreciseCoords(waitMs = 9000) {
+/**
+ * Fast first fix from Wi-Fi/mobile network, refined by GPS if it arrives soon.
+ * Resolves as soon as the fix is good enough, and never waits past 15 s.
+ */
+export function getPreciseCoords() {
   return new Promise((resolve) => {
     if (!navigator.geolocation) return resolve(null)
-    let best = null, done = false, id = null, soft = null, hard = null
+    let best = null, done = false, id = null, soft = null
     const finish = () => {
       if (done) return
       done = true
@@ -33,37 +37,77 @@ export function getPreciseCoords(waitMs = 9000) {
       navigator.geolocation.clearWatch(id)
       resolve(best)
     }
-    id = navigator.geolocation.watchPosition(
-      ({ coords }) => {
-        if (!best || coords.accuracy < best.accuracy) best = coords
-        if (best.accuracy <= 25) finish()
-        else if (!soft) soft = setTimeout(finish, waitMs)
-      },
-      (err) => { if (err.code === 1) finish() },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
-    )
-    hard = setTimeout(finish, 22000)
+    const take = ({ coords }) => {
+      if (done) return
+      if (!best || coords.accuracy < best.accuracy) best = coords
+      if (best.accuracy <= 50) return finish()
+      if (!soft) soft = setTimeout(finish, 4000)
+    }
+    // Long enough to cover the permission prompt
+    const hard = setTimeout(finish, 15000)
+    const fail = (err) => { if (err.code === 1) finish() }
+    navigator.geolocation.getCurrentPosition(take, fail, { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 })
+    id = navigator.geolocation.watchPosition(take, fail, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 })
   })
 }
 
-/** Precise fix plus Malawi-aware area + district. Keeps coords even if naming fails. */
-export async function getGPSLocation() {
+async function getJson(url) {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), 4000)
+  try {
+    const res = await fetch(url, { signal: ctl.signal })
+    if (!res.ok) throw new Error(String(res.status))
+    return await res.json()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Address parts from OpenStreetMap, with a backup service if it is slow or refuses. */
+async function reverseGeocode(lat, lng) {
+  try {
+    const d = await getJson(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1&zoom=18&accept-language=en`)
+    if (d.address) return d.address
+  } catch { /* use backup */ }
+  try {
+    const d = await getJson(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`)
+    return { city: d.city, suburb: d.locality, state: d.principalSubdivision, country: d.countryCode === 'MW' ? 'Malawi' : d.countryName }
+  } catch {
+    return {}
+  }
+}
+
+async function locate() {
   const c = await getPreciseCoords()
   if (!c) return null
-  let a = {}
-  try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${c.latitude}&lon=${c.longitude}&format=json&addressdetails=1&zoom=18&accept-language=en`)
-    a = (await res.json()).address || {}
-  } catch { /* user picks district and area */ }
-  const district = matchMalawiDistrict(a.state, a.county, a.state_district, a.city, a.town)
-  const area = String(a.neighbourhood || a.suburb || a.quarter || a.residential || a.village || a.hamlet || a.town || '')
+  const a = await reverseGeocode(c.latitude, c.longitude)
+  const city = a.city || a.town || matchMalawiDistrict(a.state, a.county, a.state_district)
+    || a.municipality || a.village || a.county || a.state || ''
+  const district = joinPlace(city, a.country || 'Malawi') || null
+  const area = String(a.neighbourhood || a.suburb || a.quarter || a.residential || a.village || a.hamlet || '')
     .replace(/^Area\s*(\d+)/i, 'Area $1')
-  const label = [area, district].filter(Boolean).join(', ') || null
+  const label = [area !== city && area, district].filter(Boolean).join(', ') || null
   return {
-    label, area: area || null, district, city: district || area || null,
+    label, area: area && area !== city ? area : null, district, city: city || area || null,
     country: a.country || null, lat: c.latitude, lng: c.longitude,
     accuracy: Math.round(c.accuracy),
   }
+}
+
+let pending = null
+let pendingAt = 0
+
+/** Shared lookup: callers within a minute reuse it. Pass fresh to detect again. */
+export function getGPSLocation(fresh = false) {
+  if (!fresh && pending && Date.now() - pendingAt < 60000) return pending
+  pendingAt = Date.now()
+  const run = locate().then((result) => {
+    // Do not keep a failed or unnamed result
+    if (!result?.district && pending === run) pending = null
+    return result
+  })
+  pending = run
+  return run
 }
 
 /** @returns {Promise<string|null>} city / area label for simple callers */
@@ -361,4 +405,14 @@ export function fmtMWK(n) {
   if (n >= 1_000_000) return `MK ${(n / 1_000_000).toFixed(1)}M`
   if (n >= 1_000)     return `MK ${(n / 1_000).toFixed(0)}K`
   return `MK ${n.toLocaleString()}`
+}
+/** Coordinates for a typed "area, city, country" anywhere in the world. */
+export async function findPlace(query) {
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`)
+    const [hit] = await res.json()
+    return hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null
+  } catch {
+    return null
+  }
 }
