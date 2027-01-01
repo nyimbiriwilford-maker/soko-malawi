@@ -21,7 +21,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   return {
     server: {
-      allowedHosts: 'all',
+      allowedHosts: true,
       proxy: {
         // Forward /api/* to the Vercel functions in dev. Set VITE_API_PROXY to
         // your Vercel deployment URL (e.g. https://soko-malawi.vercel.app), or

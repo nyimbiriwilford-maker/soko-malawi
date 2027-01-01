@@ -46,7 +46,7 @@ export function Actions({ req, isOwn, saved, onOffer, onSave, onFulfil }) {
           {req.user_has_offered ? 'Message again' : 'I have this'}
         </button>
       )}
-      <span className="rq-sub">{offers} {offers === 1 ? 'offer' : 'offers'}</span>
+      {isOwn && <span className="rq-sub">{offers} {offers === 1 ? 'offer' : 'offers'}</span>}
       <button type="button" className="lf-icon" aria-label={saved ? 'Remove from saved' : 'Save'} aria-pressed={saved} onClick={() => onSave(req.id)}>
         <Bookmark size={19} fill={saved ? 'currentColor' : 'none'} />
       </button>
