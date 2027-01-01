@@ -188,6 +188,7 @@ const SUGGESTIONS = [
 export default function SokoBot() {
   const location = useLocation()
   const [open, setOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
   const [compactLauncher, setCompactLauncher] = useState(false)
   const [launcherVisible, setLauncherVisible] = useState(true)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
@@ -227,12 +228,13 @@ export default function SokoBot() {
 
     function handleScroll() {
       const currentScrollY = window.scrollY
+      if (Math.abs(currentScrollY - lastScrollY) < 6) return
       if (currentScrollY > lastScrollY) setLauncherVisible(false)
       if (currentScrollY < lastScrollY) setLauncherVisible(true)
       lastScrollY = currentScrollY
 
       window.clearTimeout(scrollStopTimer)
-      scrollStopTimer = window.setTimeout(() => setLauncherVisible(true), 1000)
+      scrollStopTimer = window.setTimeout(() => setLauncherVisible(true), 700)
     }
 
     window.addEventListener('scroll', handleScroll, { passive: true })
@@ -519,22 +521,23 @@ export default function SokoBot() {
           font-weight: 700;
           cursor: pointer;
           overflow: hidden;
-          transition:
-            width 360ms cubic-bezier(.22,1,.36,1) 110ms,
-            min-width 360ms cubic-bezier(.22,1,.36,1) 110ms,
-            padding 360ms cubic-bezier(.22,1,.36,1) 110ms,
-            border-radius 140ms ease 390ms,
-            background-color 140ms ease 390ms,
-            border-color 140ms ease 390ms,
-            box-shadow 140ms ease 390ms;
+          transition: width .28s ease, min-width .28s ease, padding .28s ease, background-color .28s ease, border-color .28s ease, box-shadow .28s ease, opacity .2s ease, transform .2s ease;
+          animation: sokobot-fade .2s ease;
+          -webkit-tap-highlight-color: transparent;
         }
         .sokobot-launcher:hover { background: #fff; }
+        .sokobot-launcher.is-hidden { opacity: 0; transform: translateY(12px) scale(.9); visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
+        .sokobot-launcher:active, .sokobot-send:active:not(:disabled), .sokobot-close:active, .sokobot-suggestion:active:not(:disabled) { transform: scale(.94); }
+        .sokobot-send, .sokobot-close, .sokobot-suggestion { transition: transform .12s ease, background-color .15s ease; }
+        .sokobot-panel.is-closing { animation: sokobot-close .16s ease-in forwards; pointer-events: none; }
+        @keyframes sokobot-fade { from { opacity: 0; } }
+        @keyframes sokobot-close { to { opacity: 0; transform: translateY(8px) scale(.985); } }
         .sokobot-launcher-label { max-width: 100px; flex: 0 0 auto; overflow: hidden; opacity: 1; white-space: nowrap; transition: opacity 100ms ease, max-width 300ms ease 80ms; }
         .sokobot-launcher-icon { display: block; width: 22px; height: 22px; flex: 0 0 auto; overflow: hidden; opacity: 1; fill: #fff; stroke: var(--sokobot-green); filter: drop-shadow(0 1px 2px rgba(13,74,44,.18)); }
         .sokobot-launcher.is-compact { width: 44px; min-width: 44px; height: 44px; padding: 0; border-color: transparent; border-radius: 50%; background: transparent; box-shadow: none; }
         .sokobot-launcher.is-compact:hover { background: transparent; }
         .sokobot-launcher.is-compact .sokobot-launcher-label { max-width: 0; opacity: 0; }
-        .sokobot-launcher.is-compact .sokobot-launcher-icon { width: 34px; height: 34px; animation: sokobot-icon-bounce 110ms cubic-bezier(.34,1.56,.64,1) 530ms 1 both; }
+        .sokobot-launcher.is-compact .sokobot-launcher-icon { width: 34px; height: 34px; transition: width .28s ease, height .28s ease; }
         @keyframes sokobot-open { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
         @keyframes sokobot-dot { 0%, 60%, 100% { opacity: .4; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
         @keyframes sokobot-icon-bounce { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
@@ -559,7 +562,11 @@ export default function SokoBot() {
       `}</style>
       <div className="sokobot-shell">
       {open && (
-        <section className="sokobot-panel" aria-label="SokoBot chat">
+        <section
+          className={`sokobot-panel${closing ? ' is-closing' : ''}`}
+          aria-label="SokoBot chat"
+          onAnimationEnd={e => { if (closing && e.target === e.currentTarget) { setOpen(false); setClosing(false) } }}
+        >
           <header className="sokobot-header">
             <div className="sokobot-identity">
               <span className="sokobot-heading">
@@ -583,7 +590,7 @@ export default function SokoBot() {
                 type="button"
                 title="Close chat"
                 aria-label="Close SokoBot"
-                onClick={() => setOpen(false)}
+                onClick={() => setClosing(true)}
               >
                 <X size={22} strokeWidth={2} />
               </button>
@@ -663,10 +670,10 @@ export default function SokoBot() {
           </div>
         </section>
       )}
-      {!open && launcherVisible && <button
+      {!open && <button
         type="button"
-        onClick={() => setOpen(o => !o)}
-        className={`sokobot-launcher${compactLauncher ? ' is-compact' : ''}`}
+        onClick={() => { setClosing(false); setOpen(true) }}
+        className={`sokobot-launcher${compactLauncher ? ' is-compact' : ''}${launcherVisible ? '' : ' is-hidden'}`}
         aria-label="Ask SokoBot"
         title="Open SokoBot"
       >
