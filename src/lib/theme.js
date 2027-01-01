@@ -96,7 +96,7 @@ function add(el) {
 
 const observer = new MutationObserver(changes => changes.forEach(c => {
   if (c.type === 'attributes') add(c.target)
-  else c.addedNodes.forEach(n => n.nodeType === 1 && add(n))
+  else c.addedNodes.forEach(n => n.nodeType === 1 && add(/^(STYLE|LINK)$/.test(n.tagName) ? document.body : n))
 }))
 
 function apply(choice) {
@@ -126,4 +126,9 @@ export function setTheme(choice) {
 }
 
 apply(getTheme())
+let resizeTimer
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer)
+  resizeTimer = setTimeout(() => dark && add(document.body), 150)
+})
 media.addEventListener('change', () => apply(getTheme()))
