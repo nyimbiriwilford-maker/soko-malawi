@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowLeft, Send } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import './SupportChat.css'
@@ -38,8 +39,8 @@ export default function SupportChat({ userId, asAdmin = false, title = 'SokoMw S
 
   const day = d => new Date(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 
-  return (
-    <div className="sc">
+  const view = (
+    <div className={asAdmin ? 'sc' : 'sc sc-full'}>
       <div className="sc-head">
         <button type="button" className="sc-back" aria-label="Back" onClick={onBack}><ArrowLeft size={20} /></button>
         <span className="sc-av" aria-hidden="true">{asAdmin ? title.charAt(0).toUpperCase() : 'S'}</span>
@@ -69,4 +70,6 @@ export default function SupportChat({ userId, asAdmin = false, title = 'SokoMw S
       </div>
     </div>
   )
+
+  return asAdmin ? view : createPortal(view, document.body)
 }

@@ -36,3 +36,8 @@
   .sa.open .sa-main { display:block; }
 }
 @media (min-width:800px) { .sa .sc-back { display:none; } }
+
+.sc.sc-full { position:fixed; top:0; left:0; right:0; height:100dvh; z-index:10000; }
+.sc-full .sc-head { padding-top:calc(10px + env(safe-area-inset-top, 0px)); }
+.sc-full .sc-bar { padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width:800px) { .sc-full .sc-body, .sc-full .sc-bar { padding-left:calc(50% - 360px); padding-right:calc(50% - 360px); } }
