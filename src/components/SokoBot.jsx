@@ -3,7 +3,6 @@ import { Link, useLocation } from 'react-router-dom'
 import {
   ArrowUp,
   MessageCircle,
-  Sparkles,
   Package,
   Search,
   Store,
@@ -569,8 +568,7 @@ export default function SokoBot() {
         .sokobot-shell .sokobot-launcher { width: 168px; min-width: 168px; padding: 0 0 0 13px; justify-content: flex-start; gap: 9px; }
         .sokobot-shell .sokobot-launcher.is-compact { width: 52px; min-width: 52px; gap: 0; }
         .sokobot-shell .sokobot-launcher-icon, .sokobot-shell .sokobot-launcher.is-compact .sokobot-launcher-icon { position: relative; display: grid; place-items: center; width: 26px; height: 26px; overflow: visible; fill: none; stroke: currentColor; filter: none; }
-        .sokobot-spark { position: absolute; top: -5px; right: -6px; color: #ffb020; fill: #ffb020; }
-        .sokobot-avatar { width: 42px; height: 42px; margin-right: 11px; padding: 5px; border: 1px solid #dce8df; border-radius: 50%; background: #f4f8f5; object-fit: contain; }
+        .sokobot-avatar { width: 42px; height: 42px; margin-right: 11px; display: grid; place-items: center; border-radius: 50%; background: #1a7a4a; color: #fff; }
         .sokobot-shell .sokobot-send { min-width: 44px; width: 44px; flex: 0 0 44px; padding: 0; }
         .sokobot-shell .sokobot-suggestions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
         .sokobot-shell .sokobot-suggestion { width: auto; min-height: 40px; padding: 8px 14px; border: 1px solid #d4e6da; border-radius: 999px; background: #f7fbf8; font-size: 14px; }
@@ -585,7 +583,7 @@ export default function SokoBot() {
         >
           <header className="sokobot-header">
             <div className="sokobot-identity">
-              <img className="sokobot-avatar" src="/brand/mark.png" alt="" />
+              <span className="sokobot-avatar" aria-hidden="true"><MessageCircle size={22} strokeWidth={2} /></span>
               <span className="sokobot-heading">
                 <strong>SokoBot</strong>
                 <span>English or Chichewa</span>
@@ -697,7 +695,6 @@ export default function SokoBot() {
         <span className="sokobot-launcher-label">Ask SokoBot</span>
         <span className="sokobot-launcher-icon" aria-hidden="true">
           <MessageCircle size={26} strokeWidth={2} />
-          <Sparkles className="sokobot-spark" size={12} strokeWidth={2.4} />
         </span>
       </button>}
       </div>
