@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { registerPushNotifications } from '../../lib/pushNotifications'
 import ChatSettingsPanel from '../ChatSettingsPanel'
 import BlockedUsersPanel from '../BlockedUsersPanel'
+import SupportChat from '../SupportChat'
 import { setShowOnlineForUser } from '../../hooks/usePresence'
 
 const css = `
@@ -91,6 +92,7 @@ export default function PhoneAccount({ userId, email, since, type, onSafety, onS
       </button>
       {row('Downloaded files', 'Chat storage on this device', () => setScreen('chat'))}
       {row('Blocked users', 'See and unblock people', () => setScreen('blocked'))}
+      {row('SokoMw Support', 'Chat with our team', () => setScreen('support'))}
       <h3>Notifications</h3>
       {row('Calls and messages', notice, turnOnNotifications)}
       <h3>Appearance</h3>
@@ -106,7 +108,9 @@ export default function PhoneAccount({ userId, email, since, type, onSafety, onS
       <button type="button" className="pa-out" onClick={onSignOut}>Log out</button>
       {screen && (
         <div className="pa-full">
-          {screen === 'chat'
+          {screen === 'support'
+            ? <SupportChat userId={userId} onBack={() => setScreen('')} />
+            : screen === 'chat'
             ? <ChatSettingsPanel currentUser={{ id: userId }} onBack={() => setScreen('')} onOnlineChanged={setShowOnlineForUser} />
             : <BlockedUsersPanel currentUser={{ id: userId }} onBack={() => setScreen('')} onUnblocked={async () => {}} />}
         </div>

@@ -23,12 +23,13 @@ import AdminVerificationHub from '../components/AdminVerificationHub'
 import AdminVerificationAnomalies from '../components/AdminVerificationAnomalies'
 import { uploadToR2, getR2Url, deleteFromR2, r2PathFromUrl } from '../lib/r2'
 import MessageReports from '../components/admin/MessageReports'
+import AdminSupport from '../components/admin/AdminSupport'
 import { HeroBanner, mapBanner } from './Home'
 
 // Module-level throttle for the lazy anomaly scan (≥5 min between runs, no pg_cron)
 let _lastAnomalyScanAt = 0
 
-const TABS = ['Dashboard', 'Featured', 'Listings', 'Users', 'Verifications', 'Verify Settings', 'Shop Reports', 'Safety', 'Broadcast', 'Banners', 'Anomalies']
+const TABS = ['Dashboard', 'Featured', 'Listings', 'Users', 'Verifications', 'Verify Settings', 'Shop Reports', 'Safety', 'Broadcast', 'Banners', 'Anomalies', 'Support']
 
 export default function Admin() {
   const navigate = useNavigate()
@@ -1885,6 +1886,7 @@ async function loadUsers() {
   />
 )}
 
+{tab === 'Support' && <AdminSupport />}
 {tab === 'Safety' && (
   <div style={S.content}>
     <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
