@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
+  ArrowUp,
   MessageCircle,
+  Sparkles,
   Package,
   Search,
   Store,
@@ -559,6 +561,20 @@ export default function SokoBot() {
           .sokobot-shell .sokobot-launcher-label { display: none; }
           .sokobot-shell .sokobot-launcher-icon { width: 34px; height: 34px; opacity: 1; animation: none !important; transition: none !important; }
         }
+        .sokobot-shell .sokobot-launcher, .sokobot-shell .sokobot-launcher.is-compact {
+          height: 52px; border: 0; border-radius: 999px; color: #fff;
+          background: linear-gradient(135deg, #22925a, #0f5c36);
+          box-shadow: 0 8px 22px rgba(13,74,44,.28), inset 0 0 0 1px rgba(255,255,255,.16);
+        }
+        .sokobot-shell .sokobot-launcher { width: 168px; min-width: 168px; padding: 0 0 0 13px; justify-content: flex-start; gap: 9px; }
+        .sokobot-shell .sokobot-launcher.is-compact { width: 52px; min-width: 52px; gap: 0; }
+        .sokobot-shell .sokobot-launcher-icon, .sokobot-shell .sokobot-launcher.is-compact .sokobot-launcher-icon { position: relative; display: grid; place-items: center; width: 26px; height: 26px; overflow: visible; fill: none; stroke: currentColor; filter: none; }
+        .sokobot-spark { position: absolute; top: -5px; right: -6px; color: #ffb020; fill: #ffb020; }
+        .sokobot-avatar { width: 42px; height: 42px; margin-right: 11px; padding: 5px; border: 1px solid #dce8df; border-radius: 50%; background: #f4f8f5; object-fit: contain; }
+        .sokobot-shell .sokobot-send { min-width: 44px; width: 44px; flex: 0 0 44px; padding: 0; }
+        .sokobot-shell .sokobot-suggestions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+        .sokobot-shell .sokobot-suggestion { width: auto; min-height: 40px; padding: 8px 14px; border: 1px solid #d4e6da; border-radius: 999px; background: #f7fbf8; font-size: 14px; }
+        .sokobot-shell .sokobot-suggestion:hover:not(:disabled) { border-color: #1a7a4a; background: #e6f7ed; }
       `}</style>
       <div className="sokobot-shell">
       {open && (
@@ -569,6 +585,7 @@ export default function SokoBot() {
         >
           <header className="sokobot-header">
             <div className="sokobot-identity">
+              <img className="sokobot-avatar" src="/brand/mark.png" alt="" />
               <span className="sokobot-heading">
                 <strong>SokoBot</strong>
                 <span>English or Chichewa</span>
@@ -664,7 +681,7 @@ export default function SokoBot() {
                 className="sokobot-input"
               />
               <button type="submit" disabled={busy || !text.trim()} className="sokobot-send" title="Send message">
-                Send
+                <ArrowUp size={20} strokeWidth={2.6} aria-label="Send" />
               </button>
             </form>
           </div>
@@ -678,7 +695,10 @@ export default function SokoBot() {
         title="Open SokoBot"
       >
         <span className="sokobot-launcher-label">Ask SokoBot</span>
-        <MessageCircle className="sokobot-launcher-icon" size={22} strokeWidth={2} aria-hidden="true" />
+        <span className="sokobot-launcher-icon" aria-hidden="true">
+          <MessageCircle size={26} strokeWidth={2} />
+          <Sparkles className="sokobot-spark" size={12} strokeWidth={2.4} />
+        </span>
       </button>}
       </div>
     </>
