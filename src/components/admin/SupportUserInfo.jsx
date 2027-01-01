@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import { fetchAdminProfilePrivate } from '../../lib/profilePrivacy'
+import { fetchAdminProfilePrivate, PUBLIC_PROFILE_SELECT } from '../../lib/profilePrivacy'
 
 export default function SupportUserInfo({ userId }) {
   const [info, setInfo] = useState(null)
@@ -8,7 +8,7 @@ export default function SupportUserInfo({ userId }) {
   useEffect(() => {
     let live = true
     Promise.all([
-      supabase.from('profiles').select('*').eq('id', userId).single(),
+      supabase.from('profiles').select(PUBLIC_PROFILE_SELECT).eq('id', userId).single(),
       fetchAdminProfilePrivate([userId]).catch(() => ({})),
       supabase.from('listings').select('*').eq('seller_id', userId).order('created_at', { ascending: false }).limit(5),
     ]).then(([p, priv, l]) => {
@@ -19,7 +19,7 @@ export default function SupportUserInfo({ userId }) {
 
   if (!info) return <p className="su">Loading details…</p>
   const { p, listings, failed } = info
-  const rows = [['Username', p.username], ['Email', p.email], ['Phone', p.phone || p.whatsapp_number], ['City', p.city], ['District', p.district],
+  const rows = [['Name', p.full_name], ['Account', p.account_type], ['Email', p.email], ['Phone', p.phone || p.whatsapp_number], ['City', p.city], ['District', p.district],
     ['Joined', p.created_at && new Date(p.created_at).toLocaleDateString()]]
   return (
     <div className="su">

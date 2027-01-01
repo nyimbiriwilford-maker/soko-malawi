@@ -15,10 +15,10 @@ export default function AdminSupport() {
       if (error) return setThreads([])
       const latest = [...new Map([...data].reverse().map(m => [m.user_id, m])).values()]
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
-      const { data: people } = await supabase.from('profiles').select('id, username, full_name').in('id', latest.map(m => m.user_id))
+      const { data: people } = await supabase.from('profiles').select('id, full_name').in('id', latest.map(m => m.user_id))
       setThreads(latest.map(m => {
         const p = people?.find(x => x.id === m.user_id)
-        return { ...m, name: p?.full_name || p?.username || 'User' }
+        return { ...m, name: p?.full_name || 'User' }
       }))
     }
     load()

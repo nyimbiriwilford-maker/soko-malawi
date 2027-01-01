@@ -22,6 +22,7 @@ export default function SupportChat({ userId, asAdmin = false, title = 'SokoMw S
   const [busy, setBusy] = useState(false)
   const end = useRef(null)
   const [info, setInfo] = useState(false)
+  const [quick, setQuick] = useState(false)
 
   const load = useCallback(async () => {
     const { data, error: e } = await supabase.from('support_messages')
@@ -57,10 +58,10 @@ export default function SupportChat({ userId, asAdmin = false, title = 'SokoMw S
         <button type="button" className="sc-back" aria-label="Back" onClick={onBack}><ArrowLeft size={20} /></button>
         <span className="sc-av" aria-hidden="true">{asAdmin ? title.charAt(0).toUpperCase() : 'S'}</span>
         <div><strong>{title}</strong><small>{asAdmin ? 'Support conversation' : 'We reply here in this chat'}</small></div>
-        {asAdmin && <button type="button" className="sc-info" aria-expanded={info} onClick={() => setInfo(!info)}>User details</button>}
+        {asAdmin && <button type="button" className="sc-info" aria-expanded={info} onClick={() => setInfo(!info)}>{info ? 'Back to chat' : 'User details'}</button>}
       </div>
       {info && <SupportUserInfo userId={userId} />}
-      <div className="sc-body">
+      <div className="sc-body" hidden={info}>
         {!msgs.length && !error && <p className="sc-empty">{asAdmin ? 'No messages yet.' : 'Hello! Tell us how we can help.'}</p>}
         {msgs.map((m, n) => (
           <Fragment key={m.id}>
@@ -74,14 +75,15 @@ export default function SupportChat({ userId, asAdmin = false, title = 'SokoMw S
         <div ref={end} />
       </div>
       {error && <p role="alert" className="sc-error">{error}</p>}
-      {(asAdmin || !msgs.length) && (
-        <div className="sc-chips">
+      {!info && (asAdmin ? quick : !msgs.length) && (
+        <div className={asAdmin ? 'sc-chips sc-quick' : 'sc-chips'}>
           {(asAdmin ? REPLIES : TOPICS).map(c => (
-            <button key={c} type="button" title={c} onClick={() => setText(asAdmin ? c : c + ': ')}>{c}</button>
+            <button key={c} type="button" title={c} onClick={() => { setText(asAdmin ? c : c + ': '); setQuick(false) }}>{c}</button>
           ))}
         </div>
       )}
       <div className="sc-bar">
+        {asAdmin && <button type="button" className="sc-toggle" aria-expanded={quick} onClick={() => { setQuick(!quick); setInfo(false) }}>Quick replies</button>}
         <textarea aria-label="Message" placeholder="Type a message" value={text} maxLength={2000} rows={1}
           onChange={e => setText(e.target.value)}
           onKeyDown={e => {

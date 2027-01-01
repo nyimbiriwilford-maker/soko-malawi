@@ -546,7 +546,7 @@ const [installPrompt, setInstallPrompt] = useState(null)
             <Route path="/jobs/*"                  element={<Navigate to="/" replace />} />
             <Route path="*"                        element={<Navigate to="/" />} />
           </Routes>
-          <SokoBot />
+          {!isAdmin && <SokoBot />}
           </ErrorBoundary>
         </Suspense>
         {/* Single mobile bottom nav for the whole marketplace app */}
