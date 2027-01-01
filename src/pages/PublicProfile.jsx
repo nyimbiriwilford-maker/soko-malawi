@@ -221,7 +221,7 @@ export default function PublicProfile() {
     const url = `${window.location.origin}/profile/${id}`
     const title = profile?.full_name ? `${profile.full_name} on SokoMw` : 'SokoMw seller profile'
     try {
-      if (navigator.share) {
+      if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
         await navigator.share({ title, text: `Check out ${title}`, url })
         return
       }
