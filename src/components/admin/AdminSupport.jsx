@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import SupportChat from '../SupportChat'
+import '../SupportChat.css'
 
 export default function AdminSupport() {
   const [threads, setThreads] = useState(null)
   const [open, setOpen] = useState(null)
+  const [query, setQuery] = useState('')
 
   useEffect(() => {
-    if (open) return
     async function load() {
       const { data, error } = await supabase.from('support_messages')
         .select('user_id, from_admin, body, created_at').order('created_at', { ascending: false }).limit(500)
@@ -25,13 +26,32 @@ export default function AdminSupport() {
     return () => clearInterval(t)
   }, [open])
 
-  if (open) return <SupportChat userId={open.user_id} title={open.name} asAdmin onBack={() => setOpen(null)} />
-  if (!threads) return <p>Loading…</p>
-  if (!threads.length) return <p>No support messages yet.</p>
-  return threads.map(t => (
-    <button key={t.user_id} type="button" onClick={() => setOpen(t)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: 12, marginBottom: 8, background: '#fff', color: '#17211b', border: '1px solid #e3e8e4', borderRadius: 8 }}>
-      <strong>{t.name}</strong> {!t.from_admin && <span style={{ color: '#b45309' }}>Waiting for reply</span>}
-      <div style={{ overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{t.body}</div>
-    </button>
-  ))
+  const shown = (threads || []).filter(t => t.name.toLowerCase().includes(query.toLowerCase()))
+
+  return (
+    <div className={open ? 'sa open' : 'sa'}>
+      <div className="sa-list">
+        <input type="search" aria-label="Search by name" placeholder="Search by name" value={query} onChange={e => setQuery(e.target.value)} />
+        <div className="sa-scroll">
+          {!threads && <p className="sa-none">Loading…</p>}
+          {threads && !shown.length && <p className="sa-none">No conversations found.</p>}
+          {shown.map(t => (
+            <button key={t.user_id} type="button" className={open?.user_id === t.user_id ? 'sa-row on' : 'sa-row'} onClick={() => setOpen(t)}>
+              <span className="sc-av" aria-hidden="true">{t.name.charAt(0).toUpperCase()}</span>
+              <span className="sa-text"><strong>{t.name}</strong><span>{t.from_admin ? 'You: ' : ''}{t.body}</span></span>
+              <span className="sa-meta">
+                {new Date(t.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                {!t.from_admin && <i className="sa-dot" role="img" aria-label="Waiting for reply" />}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="sa-main">
+        {open
+          ? <SupportChat key={open.user_id} userId={open.user_id} title={open.name} asAdmin onBack={() => setOpen(null)} />
+          : <p className="sc-empty">Choose a conversation to reply.</p>}
+      </div>
+    </div>
+  )
 }

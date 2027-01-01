@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Send } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import './SupportChat.css'
 
 export default function SupportChat({ userId, asAdmin = false, title = 'SokoMw Support', onBack }) {
   const [msgs, setMsgs] = useState([])
@@ -34,25 +36,36 @@ export default function SupportChat({ userId, asAdmin = false, title = 'SokoMw S
     load()
   }
 
+  const day = d => new Date(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '70dvh', background: '#fff', color: '#17211b' }}>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 12, borderBottom: '1px solid #e3e8e4' }}>
-        <button type="button" onClick={onBack}>Back</button><strong>{title}</strong>
+    <div className="sc">
+      <div className="sc-head">
+        <button type="button" className="sc-back" aria-label="Back" onClick={onBack}><ArrowLeft size={20} /></button>
+        <span className="sc-av" aria-hidden="true">{asAdmin ? title.charAt(0).toUpperCase() : 'S'}</span>
+        <div><strong>{title}</strong><small>{asAdmin ? 'Support conversation' : 'We reply here in this chat'}</small></div>
       </div>
-      <div style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {!msgs.length && !error && <p>{asAdmin ? 'No messages yet.' : 'Tell us how we can help. Our team will reply here.'}</p>}
-        {msgs.map(m => (
-          <div key={m.id} style={{ alignSelf: m.from_admin === asAdmin ? 'flex-end' : 'flex-start', maxWidth: '80%', padding: '8px 12px', borderRadius: 12, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: m.from_admin === asAdmin ? '#dcefe3' : '#f0f2f0' }}>
-            {m.body}
-            <div style={{ fontSize: 11, opacity: 0.6 }}>{new Date(m.created_at).toLocaleString()}</div>
-          </div>
+      <div className="sc-body">
+        {!msgs.length && !error && <p className="sc-empty">{asAdmin ? 'No messages yet.' : 'Hello! Tell us how we can help.'}</p>}
+        {msgs.map((m, n) => (
+          <Fragment key={m.id}>
+            {(!n || day(msgs[n - 1].created_at) !== day(m.created_at)) && <div className="sc-day">{day(m.created_at)}</div>}
+            <div className={m.from_admin === asAdmin ? 'sc-msg mine' : 'sc-msg'}>
+              {m.body}
+              <time>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
+            </div>
+          </Fragment>
         ))}
         <div ref={end} />
       </div>
-      {error && <p role="alert" style={{ padding: '0 12px', color: '#b00020' }}>{error}</p>}
-      <div style={{ display: 'flex', gap: 8, padding: 12 }}>
-        <textarea aria-label="Message" value={text} maxLength={2000} rows={2} onChange={e => setText(e.target.value)} style={{ flex: 1, fontSize: 16, padding: 8 }} />
-        <button type="button" onClick={send} disabled={busy || !text.trim()}>Send</button>
+      {error && <p role="alert" className="sc-error">{error}</p>}
+      <div className="sc-bar">
+        <textarea aria-label="Message" placeholder="Type a message" value={text} maxLength={2000} rows={1}
+          onChange={e => setText(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); send() }
+          }} />
+        <button type="button" className="sc-send" aria-label="Send" onClick={send} disabled={busy || !text.trim()}><Send size={18} /></button>
       </div>
     </div>
   )
