@@ -1,7 +1,7 @@
 // Dark mode: repaints light surfaces, dark text and light borders. Banners, photos and brand colours stay as they are.
 const KEY = 'sokomw-theme'
-const KEEP = '.hero-banner-wrap, .soko-ad-banner, [data-theme-keep]'
-const ATTRS = ['data-dkb', 'data-dkf', 'data-dkl']
+const KEEP = '.hero-banner, [data-theme-keep]'
+const ATTRS = ['data-dkb', 'data-dkf', 'data-dkl', 'data-dkg']
 const media = window.matchMedia('(prefers-color-scheme: dark)')
 const sheet = document.createElement('style')
 const rules = new Set()
@@ -40,12 +40,18 @@ function ink(c) {
 }
 const line = c => (c && c.a > 0.3 && c.l > 0.7 ? '#2d3a33' : null)
 
+function gradient(value) {
+  if (!value.includes('gradient') || value.includes('url(')) return null
+  const colours = (value.match(/rgba?\([^)]+\)/g) || []).map(parse).filter(c => c && c.a >= 0.5)
+  return colours.length && colours.every(c => c.l >= 0.8) ? surface(colours[0]) : null
+}
+
 function mark(el, attr, prop, value) {
   if (!value) return
-  const key = prop[0] + value.replace(/[^a-z0-9]/gi, '')
+  const key = attr.slice(-1) + value.replace(/[^a-z0-9]/gi, '')
   if (!rules.has(key)) {
     rules.add(key)
-    sheet.sheet.insertRule(`[${attr}="${key}"]{${prop}:${value}!important}`)
+    sheet.sheet.insertRule(`html[data-theme="dark"] [${attr}="${key}"]{${prop}:${value}!important}`)
   }
   el.setAttribute(attr, key)
 }
@@ -65,9 +71,13 @@ function flush() {
   // read everything first, then write, so children are judged on their original colours
   const found = list.map(e => {
     const s = getComputedStyle(e)
-    return [e, surface(parse(s.backgroundColor)), ink(parse(s.color)), parseFloat(s.borderTopWidth) || parseFloat(s.borderBottomWidth) ? line(parse(s.borderTopColor)) || line(parse(s.borderBottomColor)) : null]
+    return [e, surface(parse(s.backgroundColor)), ink(parse(s.color)), parseFloat(s.borderTopWidth) || parseFloat(s.borderBottomWidth) ? line(parse(s.borderTopColor)) || line(parse(s.borderBottomColor)) : null, gradient(s.backgroundImage)]
   })
-  found.forEach(([e, bg, fg, border]) => {
+  found.forEach(([e, bg, fg, border, grad]) => {
+    if (grad) {
+      mark(e, 'data-dkg', 'background-image', 'none')
+      bg = grad
+    }
     mark(e, 'data-dkb', 'background-color', bg)
     mark(e, 'data-dkf', 'color', fg)
     mark(e, 'data-dkl', 'border-color', border)
