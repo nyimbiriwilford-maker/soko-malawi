@@ -2663,8 +2663,7 @@ export default function Profile() {
               onClick={() => navigate('/')}
               aria-label="SokoMw home"
             >
-              <span className="mp-wordmark-soko">Soko</span>
-              <span className="mp-wordmark-mw">Mw</span>
+              <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
             </button>
             <div className="mp-topbar-divider" aria-hidden="true" />
             <div className="mp-topbar-titles">
@@ -3038,7 +3037,7 @@ export default function Profile() {
                 <div className="mp-hero-market-grid" />
                 <div className="mp-hero-pattern" />
                 <div className="mp-hero-banner-label">
-                  <span className="mp-hero-banner-brand">Soko<span>Mw</span></span>
+                  <span className="mp-hero-banner-brand"><img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} /></span>
                   <span className="mp-hero-banner-tag">Malawi marketplace</span>
                 </div>
               </div>

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'sokomw-v67'
+const CACHE_VERSION = 'sokomw-v68'
 const CACHE = CACHE_VERSION
 const IMAGES_CACHE = 'sokomw-images-v1'
 const MAX_CACHED_IMAGES = 120
@@ -152,7 +152,7 @@ self.addEventListener('push', event => {
   const data = event.data?.json() || {}
   const options = {
     body: `Incoming ${data.callType === 'video' ? 'video' : 'voice'} call`,
-    icon: data.callerAvatar || '/icons/icon-192.png',
+    icon: data.callerAvatar || '/brand/icon-192.png',
     tag: 'incoming-call',
     renotify: true,
     requireInteraction: true,

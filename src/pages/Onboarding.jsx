@@ -372,7 +372,7 @@ export default function Onboarding() {
         <div className="ob-hero-arc-br" />
 
         <div className="ob-hero-inner">
-          <div className="ob-brand">Soko<span>MW</span></div>
+          <div className="ob-brand"><img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} /></div>
           <div className="ob-tagline">Buy &nbsp;·&nbsp; Sell &nbsp;·&nbsp; Grow</div>
 
           <h1 className="ob-welcome">Welcome to <span>SokoMW</span></h1>

@@ -754,7 +754,7 @@ export default function ShopSetup() {
           <>
             <div className="ss-topbar">
               <div className="ss-brand" onClick={() => navigate('/')} role="link" tabIndex={0}>
-                Soko<span>MW</span>
+                <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
               </div>
               <button type="button" className="ss-exit" onClick={() => navigate(-1)}>
                 Cancel

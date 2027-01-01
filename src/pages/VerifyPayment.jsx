@@ -374,7 +374,7 @@ export default function VerifyPayment() {
       `}</style>
 
       <div style={{ position: 'fixed', top: 28, left: 32, fontFamily: SORA, fontSize: 20, fontWeight: 800 }}>
-        <span style={{ color: C.green }}>Soko</span><span style={{ color: C.gold }}>Mw</span>
+        <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
       </div>
 
       {status === 'processing' && (

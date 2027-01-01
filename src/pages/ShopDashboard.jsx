@@ -414,7 +414,7 @@ export default function ShopDashboard() {
       <style>{css}</style>
 
       <div className="sd-topbar">
-        <div className="sd-brand">Soko<span>MW</span></div>
+        <div className="sd-brand"><img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} /></div>
         <div className="sd-topbar-right">
           <button className="sd-view-shop-link" onClick={() => navigate(`/shop/${shop.slug}`)}>
             View my public shop ↗

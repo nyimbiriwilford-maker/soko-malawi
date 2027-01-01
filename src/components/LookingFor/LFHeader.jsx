@@ -112,7 +112,7 @@ export default function LFHeader({
           onClick={() => navigate('/')}
           style={{ fontFamily: T.fontDisplay, fontSize: 22, fontWeight: 800, color: T.green, letterSpacing: '-0.5px', cursor: 'pointer', flexShrink: 0, userSelect: 'none' }}
         >
-          Soko<span style={{ color: T.amber }}>MW</span>
+          <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
         </div>
 
         {/* District pill */}

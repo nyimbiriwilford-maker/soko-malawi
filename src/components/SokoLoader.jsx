@@ -4,7 +4,7 @@ export default function SokoLoader({ label = 'Loading' }) {
   return (
     <div className="app-loader soko-stage" role="status" aria-live="polite" style={{ gap: 18 }}>
       <div style={{ fontFamily: 'system-ui, -apple-system, sans-serif', fontSize: 30, fontWeight: 800, letterSpacing: '-0.5px', lineHeight: 1, marginBottom: 6, color: '#0F9D58' }}>
-        Soko<span style={{ color: '#F9AB00' }}>Mw</span>
+        <img src="/brand/logo.png" alt="SokoMW" style={{ height: 36, width: "auto", display: "block" }} />
       </div>
       <div style={{ position: 'relative', width: 72, height: 72 }}>
         <div className="soko-glow" aria-hidden="true" style={{ position: 'absolute', inset: '-74px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(15,157,88,0.14) 0%, rgba(15,157,88,0) 68%)', animation: 'skGlow 2.4s ease-in-out infinite', pointerEvents: 'none' }} />
