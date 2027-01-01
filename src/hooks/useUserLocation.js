@@ -43,8 +43,8 @@ export function useUserLocation() {
           error: err?.message || 'denied',
         }))
       },
-      // Match SearchPage near-me geolocation options
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      // High accuracy so seller-to-buyer distance is reliable
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 }
     )
 
     return () => { cancelled = true }

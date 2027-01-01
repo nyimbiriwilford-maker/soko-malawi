@@ -4,6 +4,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Field } from './Fields'
 import { supabase } from '../../lib/supabase'
+import { coordsForPlace } from '../../utils/lookingFor'
 
 const DISTRICTS = [
   'Balaka', 'Blantyre', 'Chikwawa', 'Chiradzulu', 'Chitipa', 'Dedza', 'Dowa', 'Karonga', 'Kasungu', 'Likoma',
@@ -11,7 +12,7 @@ const DISTRICTS = [
   'Nsanje', 'Ntcheu', 'Ntchisi', 'Phalombe', 'Rumphi', 'Salima', 'Thyolo', 'Zomba',
 ].map((d) => `${d} District`)
 
-function PinMap({ lat, lng, onMove }) {
+function PinMap({ lat, lng, district, onMove }) {
   const box = useRef(null)
   const map = useRef(null)
   const marker = useRef(null)
@@ -20,7 +21,8 @@ function PinMap({ lat, lng, onMove }) {
   useEffect(() => { moveRef.current = onMove }, [onMove])
 
   useEffect(() => {
-    const at = [lat || -13.9626, lng || 33.7741]
+    const centre = coordsForPlace(district)
+    const at = lat ? [lat, lng] : [centre?.lat ?? -13.9626, centre?.lng ?? 33.7741]
     if (!map.current) {
       map.current = L.map(box.current, { scrollWheelZoom: false }).setView(at, lat ? 15 : 11)
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map.current)
@@ -29,12 +31,17 @@ function PinMap({ lat, lng, onMove }) {
     if (lat && lng) {
       if (!marker.current) {
         const icon = L.divIcon({ className: '', html: '<div class="pl-pin"></div>', iconSize: [26, 26], iconAnchor: [13, 26] })
-        marker.current = L.marker(at, { icon }).addTo(map.current)
+        marker.current = L.marker(at, { icon, draggable: true }).addTo(map.current)
+        marker.current.on('dragend', (e) => { const p = e.target.getLatLng(); moveRef.current(p.lat, p.lng) })
       }
       marker.current.setLatLng(at)
-      map.current.setView(at, map.current.getZoom())
+      map.current.setView(at, Math.max(map.current.getZoom(), 15))
+    } else {
+      marker.current?.remove()
+      marker.current = null
+      map.current.setView(at, 11)
     }
-  }, [lat, lng])
+  }, [lat, lng, district])
 
   useEffect(() => () => { map.current?.remove(); map.current = null; marker.current = null }, [])
 
@@ -80,7 +87,7 @@ export default function LocationPicker({ location, onChange, onDetect, error }) 
         <div className="pl-grid2">
           <Field label="District" required>
             <select className="pl-input" value={location.district}
-              onChange={(e) => { setEditing(true); set({ district: e.target.value, area: '', accuracy: null }) }}>
+              onChange={(e) => { setEditing(true); set({ district: e.target.value, area: '', accuracy: null, lat: null, lng: null, pinned: false }) }}>
               <option value="">Choose district…</option>
               {DISTRICTS.map((d) => <option key={d}>{d}</option>)}
             </select>
@@ -88,14 +95,15 @@ export default function LocationPicker({ location, onChange, onDetect, error }) 
           <Field label="Area" required>
             <input className="pl-input" list="pl-areas" maxLength={60} value={location.area} disabled={!location.district}
               placeholder="Search or type a new area" onFocus={() => setEditing(true)}
-              onChange={(e) => set({ area: e.target.value, accuracy: null })} />
+              onChange={(e) => set({ area: e.target.value, accuracy: null, ...(location.pinned ? {} : { lat: null, lng: null }) })} />
             <datalist id="pl-areas">{areas.map((a) => <option key={a} value={a} />)}</datalist>
           </Field>
         </div>
       )}
-      <PinMap lat={location.lat} lng={location.lng} onMove={(lat, lng) => set({ lat, lng, accuracy: null })} />
+      <PinMap lat={location.lat} lng={location.lng} district={nameOf(location.district || '')}
+        onMove={(lat, lng) => set({ lat, lng, accuracy: null, pinned: true })} />
       <div className="pl-row">
-        <span className="pl-hint">Area not listed? Just type it.</span>
+        <span className="pl-hint">Wrong spot? Change the area, then tap the map or drag the pin.</span>
         <button type="button" className="pl-link" onClick={() => { setEditing(false); onDetect() }} disabled={location.detecting}>
           <LocateFixed size={14} /> {location.detecting ? 'Locating…' : 'Detect again'}
         </button>

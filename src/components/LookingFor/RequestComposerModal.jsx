@@ -17,8 +17,21 @@ import {
 import { MALAWI_DISTRICTS } from '../../constants/malawiDistricts'
 import { getDBCities, getGPSLocation } from '../../utils/lookingFor'
 import { Icon } from './Icons'
+import StayPicker from '../post/LocationPicker'
+import '../post/post.css'
 
 const G = T.green
+const EMPTY_STAY = { district: '', area: '', lat: null, lng: null, detecting: false }
+const STAY_VARS = { '--g': '#1a7a4a', '--gd': '#0d4a2c', '--gl': '#e6f7ee', '--ink': '#0f1410', '--mut': '#637068', '--line': '#d8e5dc', '--red': '#dc2626', display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }
+
+function stayFromRequest(r) {
+  if (!r) return EMPTY_STAY
+  const parts = String(r.city || '').split(',').map(s => s.trim()).filter(Boolean)
+  const last = (parts[parts.length - 1] || '').replace(/ District$/i, '')
+  const district = MALAWI_DISTRICTS.find(d => d.toLowerCase() === last.toLowerCase())
+  if (district) parts.pop()
+  return { ...EMPTY_STAY, district: district ? `${district} District` : '', area: parts.join(', '), lat: r.lat ?? null, lng: r.lng ?? null }
+}
 
 const EMPTY_FORM = {
   title: '',
@@ -294,10 +307,11 @@ export default function RequestComposerModal({
   const [coverIndex, setCoverIndex] = useState(0)
   const [selectedCities, setSelectedCities] = useState([])
   const [citySearch, setCitySearch] = useState('')
-  const [homeLocation, setHomeLocation] = useState('')
-  const [homeSearch, setHomeSearch] = useState('')
-  const [gpsDetected, setGpsDetected] = useState(null)
-  const [detectingCity, setDetectingCity] = useState(false)
+  const [stayLoc, setStayLoc] = useState(EMPTY_STAY)
+  const [detectedLabel, setDetectedLabel] = useState(null)
+  const homeLocation = stayLoc.district && stayLoc.area.trim()
+    ? `${stayLoc.area.trim()}, ${stayLoc.district.replace(/ District$/, '')}`
+    : ''
   const [posting, setPosting] = useState(false)
   const [dbCities, setDbCities] = useState([])
   const [errors, setErrors] = useState({})
@@ -315,7 +329,6 @@ export default function RequestComposerModal({
   const isDirty = !!(form.title || '').trim()
     || !!(form.description || '').trim()
     || String(form.budget ?? '').trim() !== ''
-    || !!(homeSearch || '').trim()
     || !!(citySearch || '').trim()
     || images.some(img => !img.existing)
 
@@ -353,9 +366,8 @@ export default function RequestComposerModal({
     setCoverIndex(0)
     setSelectedCities([])
     setCitySearch('')
-    setHomeSearch('')
-    setGpsDetected(null)
-    setHomeLocation('')
+    setStayLoc(EMPTY_STAY)
+    setDetectedLabel(null)
     setErrors({})
   }
 
@@ -401,13 +413,11 @@ export default function RequestComposerModal({
     setCoverIndex(0)
     setSelectedCities(editing && Array.isArray(editing.cities) ? editing.cities.filter(Boolean) : [])
     setCitySearch('')
-    setHomeLocation(editing?.city || '')
-    setHomeSearch('')
-    setGpsDetected(null)
+    setStayLoc({ ...stayFromRequest(editing), detecting: !editing })
+    setDetectedLabel(null)
     setDbCities([])
     setPosting(false)
     setErrors({})
-    setDetectingCity(!editing)
 
     ;(async () => {
       try {
@@ -418,30 +428,17 @@ export default function RequestComposerModal({
 
         const gps = await getGPSLocation()
         if (cancelled || session !== openSessionRef.current) return
-        if (gps?.label) {
-          setGpsDetected(gps)
-          setHomeLocation(gps.label)
-          onLocationDetected?.(gps)
-          setSelectedCities(prev => (
-            prev.length > 0 ? prev : [gps.district || gps.city || gps.label].filter(Boolean)
-          ))
-          const extras = [gps.district, gps.area].filter(Boolean)
-          if (extras.length) {
-            setDbCities(prev => [...new Set([...extras, ...prev])])
-          }
-        } else {
-          const home = fallbackCity || user?.city || user?.district || ''
-          if (home) {
-            setHomeLocation(home)
-            setSelectedCities(prev => (
-              prev.length > 0 ? prev : [String(home).split(',')[0].trim()].filter(Boolean)
-            ))
-          }
+        if (gps) {
+          applyGps(gps)
+          const first = gps.district || gps.area
+          if (first) setSelectedCities(prev => (prev.length ? prev : [first]))
         }
       } catch {
         /* DB city lookup / GPS are best-effort */
       } finally {
-        if (!cancelled && session === openSessionRef.current) setDetectingCity(false)
+        if (!cancelled && session === openSessionRef.current) {
+          setStayLoc(l => ({ ...l, detecting: false }))
+        }
       }
     })()
 
@@ -545,19 +542,24 @@ export default function RequestComposerModal({
     })
   }
 
-  async function redetectHomeGps() {
-    setDetectingCity(true)
-    const gps = await getGPSLocation()
-    setDetectingCity(false)
-    if (!gps?.label) {
-      showToast('Could not detect GPS location. Type your area instead.', 'warning')
-      return
-    }
-    setGpsDetected(gps)
-    setHomeLocation(gps.label)
-    setHomeSearch('')
+  function applyGps(gps) {
+    setDetectedLabel(gps.label)
+    setStayLoc(l => ({
+      ...l, lat: gps.lat, lng: gps.lng, accuracy: gps.accuracy, pinned: false,
+      district: gps.district ? `${gps.district} District` : '',
+      area: gps.area || '',
+    }))
     onLocationDetected?.(gps)
-    showToast(`Detected: ${gps.label}`, 'success')
+  }
+
+  async function redetectHomeGps() {
+    const session = openSessionRef.current
+    setStayLoc(l => ({ ...l, detecting: true }))
+    const gps = await getGPSLocation()
+    if (session !== openSessionRef.current) return
+    if (gps) applyGps(gps)
+    else showToast('Could not detect your location. Choose district and area.', 'warning')
+    setStayLoc(l => ({ ...l, detecting: false }))
   }
 
   function clearError(key) {
@@ -568,7 +570,7 @@ export default function RequestComposerModal({
     if (posting) return
     const next = {}
     if (!form.title?.trim()) next.title = 'Enter what you are looking for'
-    if (!(homeLocation || '').trim()) next.stay = 'Tell sellers where you stay'
+    if (!(homeLocation || '').trim()) next.stay = 'Choose your district and area'
     if (!selectedCities.length) next.looking = 'Add at least one area where you are looking'
     setErrors(next)
     if (Object.keys(next).length > 0) {
@@ -581,7 +583,7 @@ export default function RequestComposerModal({
           : lookingRef.current
       requestAnimationFrame(() => {
         target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        const focusable = first === 'title' ? target : target?.querySelector?.('input')
+        const focusable = first === 'title' ? target : target?.querySelector?.('select, input')
         focusable?.focus?.({ preventScroll: true })
       })
       return
@@ -657,15 +659,6 @@ export default function RequestComposerModal({
     const stay = homeLocation.trim()
     const lookingAreas = selectedCities.map(c => String(c || '').trim()).filter(Boolean)
 
-    const stayGps =
-      gpsDetected &&
-      Number.isFinite(gpsDetected.lat) &&
-      Number.isFinite(gpsDetected.lng) &&
-      (!homeLocation || !gpsDetected.label || homeLocation === gpsDetected.label ||
-        homeLocation.toLowerCase().includes(String(gpsDetected.district || '').toLowerCase()))
-        ? gpsDetected
-        : null
-
     const payload = {
       user_id: user.id,
       title: form.title.trim(),
@@ -673,9 +666,9 @@ export default function RequestComposerModal({
       budget: form.budget ? Number(form.budget) : null,
       city: stay,
       cities: lookingAreas,
-      detected_city: gpsDetected?.label || fallbackCity || user?.city || null,
-      lat: stayGps?.lat ?? null,
-      lng: stayGps?.lng ?? null,
+      detected_city: detectedLabel || fallbackCity || user?.city || null,
+      lat: stayLoc.lat ?? null,
+      lng: stayLoc.lng ?? null,
       description: (form.description || '').trim() || null,
       urgency: form.urgency,
       image_url,
@@ -952,87 +945,15 @@ export default function RequestComposerModal({
 
               {/* ── Where you stay ── */}
               <div ref={stayRef}>
-                {(gpsDetected || detectingCity) && (
-                  <div style={{
-                    marginBottom: 12, padding: '10px 12px', borderRadius: 14,
-                    background: detectingCity ? T.gray50 : T.greenL,
-                    border: `1.5px solid ${detectingCity ? T.gray200 : G}`,
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{
-                          fontSize: 12, fontWeight: 700, color: detectingCity ? T.gray600 : G,
-                          marginBottom: 3,
-                        }}>
-                          {detectingCity ? 'Detecting GPS…' : 'Detected where you stay'}
-                        </div>
-                        {!detectingCity && gpsDetected && (
-                          <>
-                            <div style={{ fontSize: 14, fontWeight: 800, color: T.gray900 }}>
-                              {homeLocation || gpsDetected.label}
-                            </div>
-                            {(gpsDetected.area || gpsDetected.district) && (
-                              <div style={{ fontSize: 12, color: T.gray600, fontWeight: 500, marginTop: 3 }}>
-                                {[
-                                  gpsDetected.area && `Area: ${gpsDetected.area}`,
-                                  gpsDetected.district && `District: ${gpsDetected.district}`,
-                                ].filter(Boolean).join(' · ')}
-                              </div>
-                            )}
-                            {homeLocation && homeLocation !== gpsDetected.label && (
-                              <div style={{ fontSize: 12, color: T.amber, fontWeight: 600, marginTop: 4 }}>
-                                Changed from GPS: {gpsDetected.label}
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
-                        <button
-                          type="button"
-                          onClick={() => { setHomeLocation(''); setHomeSearch('') }}
-                          disabled={detectingCity}
-                          style={{
-                            border: `1.5px solid ${T.gray200}`, background: '#fff',
-                            color: T.gray700, borderRadius: 10, padding: '7px 10px',
-                            fontSize: 12, fontWeight: 700, cursor: detectingCity ? 'default' : 'pointer',
-                            fontFamily: 'inherit', opacity: detectingCity ? 0.6 : 1,
-                          }}
-                        >
-                          Change
-                        </button>
-                        <button
-                          type="button"
-                          onClick={redetectHomeGps}
-                          disabled={detectingCity}
-                          style={{
-                            border: `1.5px solid ${G}`, background: '#fff',
-                            color: G, borderRadius: 10, padding: '7px 10px',
-                            fontSize: 12, fontWeight: 700, cursor: detectingCity ? 'default' : 'pointer',
-                            fontFamily: 'inherit', opacity: detectingCity ? 0.6 : 1,
-                          }}
-                        >
-                          {detectingCity ? '…' : 'Re-detect'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-                <LocationPicker
-                  label="Where you stay"
-                  hint="GPS fills area & district — tap Change, or search a different place"
-                  value={homeLocation}
-                  onSelect={v => {
-                    setHomeLocation(v)
-                    if ((v || '').trim()) clearError('stay')
-                  }}
-                  search={homeSearch}
-                  onSearch={setHomeSearch}
-                  options={dbCities}
-                  detecting={detectingCity && !gpsDetected}
-                  placeholder="Type area or district to change stay location…"
-                  error={errors.stay}
-                />
+                <FieldLabel>Where you stay</FieldLabel>
+                <div style={STAY_VARS}>
+                  <StayPicker
+                    location={stayLoc}
+                    onChange={next => { setStayLoc(next); clearError('stay') }}
+                    onDetect={redetectHomeGps}
+                    error={errors.stay}
+                  />
+                </div>
               </div>
 
               {/* ── Where you're looking ── */}

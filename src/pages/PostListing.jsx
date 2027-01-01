@@ -3,13 +3,13 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { supabase } from '../lib/supabase'
 import { uploadToR2 } from '../lib/r2'
 import { ArrowLeft, ArrowRight, Save, X } from 'lucide-react'
-import { MALAWI_DISTRICTS } from '../constants/malawiDistricts'
 import SokoNav from '../components/SokoNav'
 import { FEATURED_PRICE_MWK, FEATURED_DURATION_DAYS } from '../constants/featuredPricing'
 import { getListingType, buildAttributes, fieldErrors } from '../config/listingFields'
 import { CategoryStep, PhotosStep, DetailsStep, PriceStep, ContactStep, ReviewStep } from '../components/post/steps'
 import ListingPreview from '../components/post/ListingPreview'
 import '../components/post/post.css'
+import { getGPSLocation } from '../utils/lookingFor'
 
 const STEPS = ['What are you listing?', 'Add photos', 'Details', 'Price', 'Location and contact', 'Review']
 const LIMITS = { images: 10, videos: 2, videoMb: 60 }
@@ -133,36 +133,19 @@ export default function PostListing() {
     setStep(d.category && d.subcategory ? 2 : 0)
   }, [])
 
-  const detectLocation = useCallback((quiet = false) => {
-    if (!navigator.geolocation) return
+  const detectLocation = useCallback(async (quiet = false) => {
     setLocation((l) => ({ ...l, detecting: true }))
-    const locate = (precise) => navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        const { latitude: lat, longitude: lng } = coords
-        setLocation((l) => ({ ...l, lat, lng, accuracy: Math.round(coords.accuracy) }))
-        try {
-          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1&zoom=18&accept-language=en`)
-          const a = (await res.json()).address || {}
-          // In Malawi the district arrives in "state"; try it first
-          const names = [a.state, a.county, a.state_district, a.city, a.town].filter(Boolean)
-            .map((v) => v.replace(/ (District|City)$/i, '').trim().toLowerCase())
-          const district = names.map((n) => MALAWI_DISTRICTS.find((d) => d.toLowerCase() === n)).find(Boolean)
-          const area = (a.neighbourhood || a.suburb || a.quarter || a.residential || a.village || a.hamlet || a.town || '')
-            .replace(/^Area\s*(\d+)/i, 'Area $1')
-          // Replace both together so an old area is never paired with a new district
-          if (district) setLocation((l) => ({ ...l, district: `${district} District`, area, city: '' }))
-        } catch { /* seller chooses district and area */ }
-        setLocation((l) => ({ ...l, detecting: false }))
-      },
-      (err) => {
-        // No GPS fix in time: try once more using Wi-Fi and mobile network
-        if (precise && err.code !== 1) return locate(false)
-        setLocation((l) => ({ ...l, detecting: false }))
-        if (quiet !== true) say(err.code === 1 ? 'Location is blocked. Allow it in your browser settings.' : 'Could not get your location. Turn on GPS or choose your district.')
-      },
-      { timeout: precise ? 10000 : 20000, enableHighAccuracy: precise, maximumAge: precise ? 0 : 60000 },
-    )
-    locate(true)
+    const g = await getGPSLocation()
+    if (!g) {
+      setLocation((l) => ({ ...l, detecting: false }))
+      if (quiet !== true) say('Could not get your location. Allow it, or choose your district.')
+      return
+    }
+    setLocation((l) => ({
+      ...l, lat: g.lat, lng: g.lng, accuracy: g.accuracy, pinned: false, detecting: false,
+      // Replace district and area together so they never mismatch
+      ...(g.district ? { district: `${g.district} District`, area: g.area || '', city: '' } : {}),
+    }))
   }, [])
 
   useEffect(() => {

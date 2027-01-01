@@ -21,74 +21,49 @@ function matchMalawiDistrict(...candidates) {
   return null
 }
 
-/**
- * GPS reverse-geocode for buyer stay location.
- * Returns area + district (Malawi-aware) and a display label.
- */
-export async function getGPSLocation() {
+/** Watch GPS briefly and keep the most accurate fix (stops early at 25 m). */
+export function getPreciseCoords(waitMs = 9000) {
   return new Promise((resolve) => {
-    if (!navigator.geolocation) {
-      resolve(null)
-      return
+    if (!navigator.geolocation) return resolve(null)
+    let best = null, done = false, id = null, soft = null, hard = null
+    const finish = () => {
+      if (done) return
+      done = true
+      clearTimeout(soft); clearTimeout(hard)
+      navigator.geolocation.clearWatch(id)
+      resolve(best)
     }
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        try {
-          const res = await fetch(
-            `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${coords.latitude}&longitude=${coords.longitude}&localityLanguage=en`,
-          )
-          const d = await res.json()
-          const admin = d.localityInfo?.administrative || []
-          const adminNames = admin.map(a => a?.name).filter(Boolean)
-
-          const rawDistrict =
-            d.principalSubdivision ||
-            admin.find(a => /district|region/i.test(a?.description || a?.name || ''))?.name ||
-            admin[1]?.name ||
-            null
-          const rawArea =
-            d.locality ||
-            d.city ||
-            admin[2]?.name ||
-            admin[0]?.name ||
-            null
-
-          const district =
-            matchMalawiDistrict(rawDistrict, d.city, d.locality, ...adminNames) ||
-            (rawDistrict ? String(rawDistrict).replace(/\s+District$/i, '').trim() : null)
-
-          let area = rawArea ? String(rawArea).trim() : null
-          if (area && district && area.toLowerCase() === district.toLowerCase()) {
-            area = null
-          }
-          // Drop noisy country-level labels
-          if (area && /malawi/i.test(area)) area = null
-
-          // Prefer "Area, District" for stay label
-          let label = null
-          if (area && district) label = `${area}, ${district}`
-          else if (district) label = district
-          else if (area) label = area
-          else label = d.city || d.locality || null
-
-          resolve({
-            label: label || null,
-            area: area || null,
-            district: district || null,
-            city: d.city || area || district || null,
-            country: d.countryName || null,
-            lat: coords.latitude,
-            lng: coords.longitude,
-            raw: d,
-          })
-        } catch {
-          resolve(null)
-        }
+    id = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        if (!best || coords.accuracy < best.accuracy) best = coords
+        if (best.accuracy <= 25) finish()
+        else if (!soft) soft = setTimeout(finish, waitMs)
       },
-      () => resolve(null),
-      { timeout: 12000, enableHighAccuracy: true, maximumAge: 60_000 },
+      (err) => { if (err.code === 1) finish() },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
     )
+    hard = setTimeout(finish, 22000)
   })
+}
+
+/** Precise fix plus Malawi-aware area + district. Keeps coords even if naming fails. */
+export async function getGPSLocation() {
+  const c = await getPreciseCoords()
+  if (!c) return null
+  let a = {}
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${c.latitude}&lon=${c.longitude}&format=json&addressdetails=1&zoom=18&accept-language=en`)
+    a = (await res.json()).address || {}
+  } catch { /* user picks district and area */ }
+  const district = matchMalawiDistrict(a.state, a.county, a.state_district, a.city, a.town)
+  const area = String(a.neighbourhood || a.suburb || a.quarter || a.residential || a.village || a.hamlet || a.town || '')
+    .replace(/^Area\s*(\d+)/i, 'Area $1')
+  const label = [area, district].filter(Boolean).join(', ') || null
+  return {
+    label, area: area || null, district, city: district || area || null,
+    country: a.country || null, lat: c.latitude, lng: c.longitude,
+    accuracy: Math.round(c.accuracy),
+  }
 }
 
 /** @returns {Promise<string|null>} city / area label for simple callers */
@@ -323,7 +298,7 @@ export function estimateDistanceToBuyer(req, sellerLoc) {
 
   const approx = !!(to.approx || from.approx || sellerLoc.approx)
   let label
-  if (km < 1) label = approx ? 'Est. under 1 km' : 'Under 1 km'
+  if (km < 1) label = approx ? 'Est. under 1 km' : `${Math.max(10, Math.round(km * 100) * 10)} m`
   else if (km < 10) label = `${approx ? '≈ ' : ''}${km.toFixed(1)} km`
   else label = `${approx ? '≈ ' : ''}${Math.round(km)} km`
 
