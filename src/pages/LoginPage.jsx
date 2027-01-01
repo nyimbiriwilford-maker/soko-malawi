@@ -18,7 +18,6 @@ import {
   GoogleOneTap,
 } from '../components/auth';
 import { AUTH_MODES, useAuthFlow } from '../hooks/useAuthFlow';
-import { validateEmail } from '../utils/validation';
 
 /**
  * SokoMw Login — premium CSS surface + full auth logic.
@@ -168,31 +167,6 @@ function LoginMode({ flow }) {
     goTo,
   } = flow;
 
-  const [confirmedEmail, setConfirmedEmail] = useState('');
-
-  const emailValid = validateEmail(email) === null;
-  const emailConfirmed = Boolean(confirmedEmail) && confirmedEmail.toLowerCase() === (email || '').trim().toLowerCase();
-
-  const localPart = (email || '').trim().toLowerCase().split('@')[0] || '';
-  const displayName = localPart
-    .split(/[._-]+/)
-    .filter(Boolean)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ') || localPart;
-
-  const handleEmailChange = (e) => {
-    setConfirmedEmail('');
-    handlers.handleEmailChange(e);
-  };
-
-  const confirmAndContinue = (e) => {
-    e?.preventDefault?.();
-    if (emailValid) {
-      setConfirmedEmail(email.trim());
-      window.setTimeout(() => passwordRef.current?.focus({ preventScroll: true }), 60);
-    }
-  };
-
   return (
     <>
       <ModeHeader
@@ -202,7 +176,7 @@ function LoginMode({ flow }) {
 
       <form
         className="login-form"
-        onSubmit={emailConfirmed ? handlers.handleLogin : confirmAndContinue}
+        onSubmit={handlers.handleLogin}
         noValidate
         aria-label="Login form"
       >
@@ -213,9 +187,9 @@ function LoginMode({ flow }) {
           label="Email Address"
           type="email"
           inputMode="email"
-          enterKeyHint={emailConfirmed ? 'next' : 'go'}
+          enterKeyHint="next"
           value={email}
-          onChange={handleEmailChange}
+          onChange={handlers.handleEmailChange}
           onBlur={handlers.onEmailBlur}
           autoComplete="email"
           required
@@ -225,20 +199,6 @@ function LoginMode({ flow }) {
           placeholder="you@example.com"
         />
 
-        {emailValid && !emailConfirmed && (
-          <div className="login-email-confirm">
-            <div className="login-email-confirm__avatar" aria-hidden="true">
-              {displayName.charAt(0) || 'U'}
-            </div>
-            <div className="login-email-confirm__body">
-              <div className="login-email-confirm__title">Continue as {displayName}?</div>
-              <div className="login-email-confirm__sub">{email.trim()}</div>
-            </div>
-          </div>
-        )}
-
-        {emailConfirmed && (
-          <>
             <PasswordField
               ref={passwordRef}
               id="login-password"
@@ -273,17 +233,15 @@ function LoginMode({ flow }) {
                 Forgot Password?
               </button>
             </div>
-          </>
-        )}
 
         <PrimaryButton
           type="submit"
           loading={loadingAction === 'signin'}
           success={submitStatus === 'success'}
-          disabled={busy || (emailConfirmed ? false : !emailValid)}
-          aria-label={emailConfirmed ? 'Sign in to SokoMw' : 'Continue with this email'}
+          disabled={busy}
+          aria-label="Sign in to SokoMw"
         >
-          {emailConfirmed ? 'Sign In' : 'Continue'}
+          Sign In
         </PrimaryButton>
       </form>
     </>
