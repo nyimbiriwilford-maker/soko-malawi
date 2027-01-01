@@ -35,6 +35,8 @@ function surface(c) {
 }
 function ink(c) {
   if (!c || c.a < 0.3 || c.l > 0.55) return null
+  const brand = !c.neutral && ((c.h >= 20 && c.h <= 50) || (c.h >= 130 && c.h <= 170))
+  if (brand && c.l >= 0.2) return null
   if (c.neutral || c.l < 0.18) return c.l < 0.3 ? '#e9f0eb' : '#a7b6ad'
   return `hsl(${c.h} ${Math.round(Math.min(c.s, 0.7) * 100)}% 68%)`
 }
@@ -67,6 +69,7 @@ function flush() {
   })
   queue.clear()
   const list = [...els].filter(e => !e.closest(KEEP) && !/^(IMG|VIDEO|CANVAS|IFRAME|STYLE|SCRIPT)$/.test(e.tagName))
+  document.documentElement.setAttribute('data-dk-reading', '')
   list.forEach(e => ATTRS.forEach(a => e.removeAttribute(a)))
   // read everything first, then write, so children are judged on their original colours
   const found = list.map(e => {
@@ -82,6 +85,8 @@ function flush() {
     mark(e, 'data-dkf', 'color', fg)
     mark(e, 'data-dkl', 'border-color', border)
   })
+  void document.body.offsetHeight
+  document.documentElement.removeAttribute('data-dk-reading')
 }
 
 function add(el) {
@@ -108,6 +113,8 @@ function apply(choice) {
     rules.clear()
     // banners must not inherit the light text used around them
     sheet.sheet.insertRule(`html[data-theme="dark"] :is(${KEEP}){color:#17211b;color-scheme:light}`)
+    sheet.sheet.insertRule('html[data-dk-reading] * { transition: none !important }')
+    sheet.sheet.insertRule('html[data-theme="dark"] :is(.hero-banner-wrap, .soko-hero-section, :has(> .hero-banner-wrap)) { background: #101612 !important }', sheet.sheet.cssRules.length)
   }
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] })
   add(document.body)
