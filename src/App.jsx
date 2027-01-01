@@ -58,9 +58,40 @@ import { registerPushNotifications, listenForServiceWorkerMessages } from './lib
 import { isBlockedBetween } from './lib/userBlocks'
 
 // ── Branded page loader ────────────────────────────────────
+// Full splash only while the app first opens; later page changes get a thin top bar
+const startPath = window.location.pathname
+const barCss = `
+.nav-bar { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; height: 3px; z-index: 9999; overflow: hidden; opacity: 0; animation: navShow .2s ease .15s forwards; }
+.nav-bar i { display: block; width: 40%; height: 100%; background: linear-gradient(90deg, #1a7a4a, #f59e0b); animation: navSlide 1.1s ease-in-out infinite; }
+@keyframes navShow { to { opacity: 1; } }
+@keyframes navSlide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+`
+
 function PageLoader() {
-  return <SokoLoader />
+  const opening = window.location.pathname === startPath && !window.history.state?.idx
+  if (opening) return <SokoLoader />
+  return (
+    <div role="status" aria-label="Loading page" style={{ minHeight: '100dvh' }}>
+      <style>{barCss}</style>
+      <div className="nav-bar"><i /></div>
+    </div>
+  )
 }
+
+// Fetch the main tabs quietly after opening, so tapping them is instant
+function warmPages() {
+  const net = navigator.connection
+  if (net?.saveData || /2g/.test(net?.effectiveType || '')) return
+  ;[
+    () => import('./pages/Home'),
+    () => import('./pages/ExplorePage'),
+    () => import('./pages/SearchPage'),
+    () => import('./pages/ChatsLayout'),
+    () => import('./pages/Profile'),
+    () => import('./pages/ListingDetail'),
+  ].forEach((load, i) => setTimeout(() => load().catch(() => {}), i * 700))
+}
+window.addEventListener('load', () => setTimeout(warmPages, 3000), { once: true })
 
 function BootLoaderHider() {
   const location = useLocation()
