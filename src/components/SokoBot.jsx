@@ -573,6 +573,26 @@ export default function SokoBot() {
         .sokobot-shell .sokobot-suggestions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
         .sokobot-shell .sokobot-suggestion { width: auto; min-height: 40px; padding: 8px 14px; border: 1px solid #d4e6da; border-radius: 999px; background: #f7fbf8; font-size: 14px; }
         .sokobot-shell .sokobot-suggestion:hover:not(:disabled) { border-color: #1a7a4a; background: #e6f7ed; }
+        /* launcher size and motion */
+        .sokobot-shell .sokobot-launcher, .sokobot-shell .sokobot-launcher.is-compact {
+          height: 48px; border: 2px solid #ff9d1f; transform-origin: right center;
+          transition: width .3s cubic-bezier(.22,1,.36,1), min-width .3s cubic-bezier(.22,1,.36,1), opacity .25s ease, transform .4s cubic-bezier(.34,1.45,.64,1), visibility 0s;
+        }
+        .sokobot-shell .sokobot-launcher { width: 158px; min-width: 158px; padding: 0 0 0 10px; }
+        .sokobot-shell .sokobot-launcher.is-compact { width: 48px; min-width: 48px; }
+        .sokobot-shell .sokobot-launcher-icon, .sokobot-shell .sokobot-launcher.is-compact .sokobot-launcher-icon { width: 24px; height: 24px; }
+        .sokobot-shell .sokobot-launcher-icon svg { width: 22px; height: 22px; }
+        .sokobot-shell .sokobot-launcher.is-hidden {
+          opacity: 0; visibility: hidden; transform: translateX(calc(100% + 24px)) scale(.6);
+          transition: opacity .2s ease, transform .25s cubic-bezier(.4,0,1,1), visibility 0s .25s;
+        }
+        .sokobot-shell .sokobot-launcher:active { transform: scale(.92); }
+        @media (max-width: 768px) {
+          .sokobot-shell .sokobot-launcher, .sokobot-shell .sokobot-launcher.is-compact { height: 44px; }
+          .sokobot-shell .sokobot-launcher { width: 150px; min-width: 150px; padding-left: 9px; }
+          .sokobot-shell .sokobot-launcher.is-compact { width: 44px; min-width: 44px; padding-left: 9px; }
+          .sokobot-shell .sokobot-launcher-icon svg { width: 20px; height: 20px; }
+        }
       `}</style>
       <div className="sokobot-shell">
       {open && (
