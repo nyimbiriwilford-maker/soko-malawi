@@ -1,0 +1,3 @@
+/* Dark mode: flip the whole app, then flip photos, video and maps back */
+html[data-theme="dark"] { filter: invert(0.92) hue-rotate(180deg); background: #fff; }
+html[data-theme="dark"] :is(img, video, iframe, canvas) { filter: invert(1) hue-rotate(180deg); }

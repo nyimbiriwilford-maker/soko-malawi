@@ -4,6 +4,7 @@ import { registerPushNotifications } from '../../lib/pushNotifications'
 import ChatSettingsPanel from '../ChatSettingsPanel'
 import BlockedUsersPanel from '../BlockedUsersPanel'
 import SupportChat from '../SupportChat'
+import { getTheme, setTheme } from '../../lib/theme'
 import { setShowOnlineForUser } from '../../hooks/usePresence'
 
 const css = `
@@ -70,6 +71,8 @@ export default function PhoneAccount({ userId, email, since, type, onSafety, onS
         : 'Could not turn on here. Try the live site.')
   }
 
+  const [theme, setChoice] = useState(getTheme)
+
   const row = (title, sub, onClick) => (
     <button type="button" className="pa-row" onClick={onClick}>
       <strong>{title}</strong>
@@ -97,7 +100,16 @@ export default function PhoneAccount({ userId, email, since, type, onSafety, onS
       {row('Calls and messages', notice, turnOnNotifications)}
       <h3>Appearance</h3>
       <div className="pa-row"><strong>Language</strong><em>English · More languages coming soon</em></div>
-      <div className="pa-row"><strong>Theme</strong><em>Light · Dark mode coming soon</em></div>
+      <div className="pa-row">
+        <strong>Theme</strong>
+        <div role="group" aria-label="Theme" style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          {['light', 'dark', 'system'].map(c => (
+            <button key={c} type="button" aria-pressed={theme === c} onClick={() => { setTheme(c); setChoice(c) }}
+              style={{ flex: 1, minHeight: 40, borderRadius: 20, border: '1px solid #0B6B3E', cursor: 'pointer', textTransform: 'capitalize',
+                background: theme === c ? '#0B6B3E' : '#fff', color: theme === c ? '#fff' : '#0B6B3E' }}>{c}</button>
+          ))}
+        </div>
+      </div>
       <h3>Help</h3>
       {row('Safety centre', 'Help to stay safe', onSafety)}
       <h3>Account</h3>
