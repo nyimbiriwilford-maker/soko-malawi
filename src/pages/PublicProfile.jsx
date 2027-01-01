@@ -769,7 +769,7 @@ const PP_CSS = `
 .pp-tabs button{min-height:44px;padding:0 18px;border-radius:99px;border:1px solid #E2E8E4;background:#fff;color:#54625A;font:600 14px inherit;font-family:inherit;cursor:pointer}
 .pp-tabs button[aria-pressed="true"]{background:#0B6B3E;border-color:#0B6B3E;color:#fff}
 .pp-btn-message{background:#0B6B3E;min-height:48px}
-.pp-btn-call,.pp-btn-share{min-height:48px}
+.pp-btn-call,.pp-btn-share{min-height:48px;border:1.5px solid #0B6B3E;color:#0B6B3E;font-weight:700}
 .pp-active-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .pp-alc-foot{display:none}
 .pp-alc-btn{min-height:44px}
@@ -782,7 +782,7 @@ const PP_CSS = `
 .pp-vouched{min-height:44px;border:0;background:none;color:#0B6B3E;font:600 13px inherit;font-family:inherit;cursor:pointer}
 
 /* follow-fix */
-.pp-actions-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pp-actions-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
 .pp-actions-row > *{min-width:0;width:100%}
 .pp-actions-row button{box-sizing:border-box;white-space:nowrap;padding-left:4px!important;padding-right:4px!important;font-size:13px!important}
 .pp-btn-follow-wrap{display:flex}
