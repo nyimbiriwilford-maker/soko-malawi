@@ -13,6 +13,7 @@ const ALLOWED_ORIGINS = new Set([
 ])
 
 const PREVIEW_ORIGIN_RE = /^https:\/\/soko-malawi-[a-z0-9-]+-nyimbiriwilford-8504s-projects\.vercel\.app$/
+const CLOUD_SHELL_ORIGIN_RE = /^https:\/\/8080-cs-95bf7ce3-2f7a-4adf-ab98-e70ea24965d6\.cs-[a-z0-9-]+\.cloudshell\.dev$/
 
 export class HttpError extends Error {
   status: number
@@ -30,7 +31,7 @@ export function corsHeaders(req: Request): Record<string, string> {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',
   }
-  if (ALLOWED_ORIGINS.has(origin) || PREVIEW_ORIGIN_RE.test(origin)) {
+  if (ALLOWED_ORIGINS.has(origin) || PREVIEW_ORIGIN_RE.test(origin) || CLOUD_SHELL_ORIGIN_RE.test(origin)) {
     headers['Access-Control-Allow-Origin'] = origin
   }
   return headers
