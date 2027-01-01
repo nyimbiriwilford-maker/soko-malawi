@@ -1,3 +1,4 @@
+import { HeroSkeleton } from '../components/HomeSkeleton'
 /**
  * SokoMW — Homepage (v3)
  * Full information-architecture rebuild: marketplace discovery hub
@@ -4010,7 +4011,7 @@ export function HeroBanner({ navigate, slides: externalSlides, previewMode = nul
     setImageSizes(prev => (prev[key]?.w === w && prev[key]?.h === h ? prev : { ...prev, [key]: { w, h } }))
   }
 
-  if (!slide) return null
+  if (!slide) return !externalSlides && !dbLoaded ? <HeroSkeleton /> : null
 
   const getCtaLabel = (s) => {
     const sListing = s.listing && isListingActive(s.listing) ? s.listing : null

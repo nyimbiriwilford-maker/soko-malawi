@@ -50,6 +50,7 @@ import PersistentCallShell from './components/PersistentCallShell'
 import MiniCallBar from './components/MiniCallBar'
 import StatusPublishRing from './components/StatusPublishRing'
 import SokoLoader from './components/SokoLoader'
+import HomeSkeleton from './components/HomeSkeleton'
 import { CallProvider }   from './context/CallContext'
 import { NetworkProvider } from './context/NetworkContext'
 import SokoBot from './components/SokoBot'
@@ -70,6 +71,7 @@ const barCss = `
 function PageLoader() {
   const opening = window.location.pathname === startPath && !window.history.state?.idx
   if (opening) return <SokoLoader />
+  if (window.location.pathname === '/') return <HomeSkeleton />
   return (
     <div role="status" aria-label="Loading page" style={{ minHeight: '100dvh' }}>
       <style>{barCss}</style>
