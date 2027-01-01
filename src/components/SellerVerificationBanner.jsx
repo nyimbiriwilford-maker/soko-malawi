@@ -22,7 +22,7 @@ export default function SellerVerificationBanner({ userId, isVerified, onContinu
     ;(async () => {
       try {
         const [latest, settings] = await Promise.all([
-          getLatestVerificationRequest(userId),
+          getLatestVerificationRequest(userId, null),
           getVerificationSettings().catch(() => null),
         ])
         if (!cancelled) {

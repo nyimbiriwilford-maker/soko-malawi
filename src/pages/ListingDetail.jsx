@@ -601,7 +601,7 @@ function ListingView({ id }) {
   const isShop = !!ownerShop?.slug
   const name = ownerShop?.name || listing.seller_name || seller?.full_name || 'Seller'
   const avatar = ownerShop?.logo_url || seller?.avatar_url
-  const verified = !!(ownerShop?.is_verified || seller?.is_verified)
+  const verified = !!(isShop ? ownerShop.is_verified : seller?.is_verified)
   const online = !isOwner && !isShop && seller?.show_online && seller?.last_seen ? onlineLabel(seller.last_seen) : null
   const openOwner = () => navigate(isShop ? `/shop/${ownerShop.slug}` : `/profile/${listing.seller_id}`)
 

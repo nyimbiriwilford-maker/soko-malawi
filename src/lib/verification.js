@@ -325,7 +325,9 @@ export async function getActiveVerificationTypes() {
  * and uses updated_at so admin status changes surface immediately.
  * Among the same priority, prefers paid / recently updated rows.
  */
-export async function getLatestVerificationRequest(userId) {
+export async function getLatestVerificationRequest(userId, shopId) {
+  // shopId: a shop id = that shop only, null = profile only, undefined = any
+  const scope = (q) => (shopId === undefined ? q : shopId ? q.eq('shop_id', shopId) : q.is('shop_id', null))
   if (!userId) return null
 
   const statusRank = (status) => {
@@ -376,18 +378,18 @@ export async function getLatestVerificationRequest(userId) {
   }
 
   // Prefer recent updates first (admin need-info / payment confirm)
-  let { data, error } = await supabase
+  let { data, error } = await scope(supabase
     .from('verification_requests')
     .select('*')
-    .eq('seller_id', userId)
+    .eq('seller_id', userId))
     .order('updated_at', { ascending: false })
     .limit(25)
 
   if (error || !data?.length) {
-    const r2 = await supabase
+    const r2 = await scope(supabase
       .from('verification_requests')
       .select('*')
-      .eq('seller_id', userId)
+      .eq('seller_id', userId))
       .order('created_at', { ascending: false })
       .limit(25)
     data = r2.data
@@ -395,10 +397,10 @@ export async function getLatestVerificationRequest(userId) {
   }
 
   if (error || !data?.length) {
-    const r3 = await supabase
+    const r3 = await scope(supabase
       .from('verification_requests')
       .select('*')
-      .eq('seller_id', userId)
+      .eq('seller_id', userId))
       .order('submitted_at', { ascending: false })
       .limit(25)
     data = r3.data
@@ -444,10 +446,12 @@ export async function ensureVerificationDraft({
   settings = DEFAULT_SETTINGS,
   wizardStep = 'welcome',
   notes = '',
+  shopId = null,
+  shopName = null,
 }) {
   if (!userId) throw new Error('Not authenticated')
 
-  const latest = await getLatestVerificationRequest(userId)
+  const latest = await getLatestVerificationRequest(userId, shopId)
   if (latest) {
     if (latest.status === VERIFICATION_STATUSES.APPROVED) {
       return latest
@@ -484,6 +488,7 @@ export async function ensureVerificationDraft({
   // Create new draft
   const insert = {
     seller_id: userId,
+    ...(shopId ? { shop_id: shopId } : {}),
     status: VERIFICATION_STATUSES.DRAFT,
     amount_due: settings.fee_amount ?? 5000,
     amount_paid: 0,
@@ -493,6 +498,7 @@ export async function ensureVerificationDraft({
       wizard_step: wizardStep,
       type_code: typeCode,
       notes: notes || '',
+      ...(shopName ? { shop_name: shopName } : {}),
     },
   }
   if (typeId && !String(typeId).startsWith('fallback-')) {
@@ -624,6 +630,7 @@ export async function startVerificationPayment({
   feeAmount,
   currency = 'MWK',
   requestId = null,
+  shopId = null,
 }) {
   if (!paymentRef) throw new Error('paymentRef required')
 
@@ -632,14 +639,15 @@ export async function startVerificationPayment({
       p_payment_ref: paymentRef,
       p_payment_method: paymentMethod,
       p_type_code: typeCode,
+      ...(shopId ? { p_shop_id: shopId } : {}),
     })
     if (!error && data) return Array.isArray(data) ? data[0] : data
     if (error) {
       const msg = error.message || ''
-      if (/already verified|in progress|disabled/i.test(msg)) throw error
+      if (/already verified|in progress|disabled|own shop/i.test(msg)) throw error
     }
   } catch (e) {
-    if (/already verified|in progress|disabled/i.test(e.message || '')) throw e
+    if (/already verified|in progress|disabled|own shop/i.test(e.message || '')) throw e
   }
 
   if (!userId) {
@@ -670,6 +678,7 @@ export async function startVerificationPayment({
 
   const insert = {
     seller_id: userId,
+    ...(shopId ? { shop_id: shopId } : {}),
     payment_ref: paymentRef,
     payment_method: paymentMethod,
     amount_paid: 0,
@@ -1592,6 +1601,16 @@ export async function getAdminVerificationDetail(requestId) {
     profile = await getAdminSellerProfile(request.seller_id, { request })
   }
 
+  let shop = null
+  if (request.shop_id) {
+    const { data: sh } = await supabase
+      .from('shops')
+      .select('id, name, slug, city, district, category, is_verified')
+      .eq('id', request.shop_id)
+      .maybeSingle()
+    shop = sh
+  }
+
   let verificationType = null
   if (request.verification_type_id) {
     const { data: t } = await supabase
@@ -1666,6 +1685,7 @@ export async function getAdminVerificationDetail(requestId) {
   )
 
   return {
+    shop,
     request,
     profile,
     verificationType,
@@ -1795,20 +1815,9 @@ export async function adminApproveVerification(requestId, note = null, { force =
     throw err
   }
   const updated = await adminTransitionVerification(requestId, VERIFICATION_STATUSES.APPROVED, note)
-  // Belt-and-suspenders shop flag for shop/business (trigger also does this)
   try {
-    const typeCode = updated?.meta?.type_code
-    let code = typeCode
-    if (!code && updated?.verification_type_id) {
-      const { data: t } = await supabase
-        .from('verification_types')
-        .select('code')
-        .eq('id', updated.verification_type_id)
-        .maybeSingle()
-      code = t?.code
-    }
-    if (updated?.seller_id && (code === 'shop' || code === 'business')) {
-      await supabase.from('shops').update({ is_verified: true }).eq('owner_id', updated.seller_id)
+    if (updated?.shop_id) {
+      await supabase.from('shops').update({ is_verified: true }).eq('id', updated.shop_id)
     }
   } catch { /* optional */ }
   // Notification sent inside adminTransitionVerification
@@ -2392,9 +2401,6 @@ export async function adminManualVerificationAction({
       { is_verified: true, verified_at: now },
       { is_verified: true },
     ])
-    try {
-      await supabase.from('shops').update({ is_verified: true }).eq('owner_id', sellerId)
-    } catch { /* optional */ }
     if (requestId) {
       try {
         await adminTransitionVerification(requestId, VERIFICATION_STATUSES.APPROVED, reason)
@@ -2852,10 +2858,12 @@ export function enrichAdminVerificationQueue(requests = [], paymentsMap = {}, se
       && (now - new Date(submittedAt).getTime()) < 24 * 3600 * 1000
       && ![VERIFICATION_STATUSES.APPROVED, VERIFICATION_STATUSES.REJECTED, VERIFICATION_STATUSES.EXPIRED, VERIFICATION_STATUSES.CANCELLED].includes(r.status)
     const typeCode = r.meta?.type_code || r.verification_type?.code || 'seller'
-    const typeName = r.verification_type?.name
+    const baseTypeName = r.verification_type?.name
       || (typeCode === 'shop' ? 'Shop verification'
         : typeCode === 'business' ? 'Business verification'
           : 'Seller verification')
+    const shopName = r.meta?.shop_name
+    const typeName = shopName ? `${baseTypeName}: ${shopName}` : baseTypeName
     return {
       ...r,
       payment,
@@ -3182,6 +3190,7 @@ export async function adminSyncVerifiedBadgesFromRequests() {
     .from('verification_requests')
     .select('seller_id, id, reviewed_at')
     .eq('status', 'approved')
+    .is('shop_id', null)
   if (error) throw error
 
   const sellerIds = [...new Set((approved || []).map((r) => r.seller_id).filter(Boolean))]
@@ -3205,9 +3214,6 @@ export async function adminSyncVerifiedBadgesFromRequests() {
         { is_verified: true },
       ])
       updated += 1
-      try {
-        await supabase.from('shops').update({ is_verified: true }).eq('owner_id', sellerId)
-      } catch { /* optional */ }
     } catch { /* skip one seller */ }
   }
   return { sellers: sellerIds.length, updated }
@@ -3305,6 +3311,15 @@ export async function notifySellerVerificationEvent({
 /**
  * Lifecycle helper — maps known events to notification copy + type.
  */
+async function getRequestShopName(requestId) {
+  if (!requestId) return null
+  const { data: req } = await supabase
+    .from('verification_requests').select('shop_id').eq('id', requestId).maybeSingle()
+  if (!req?.shop_id) return null
+  const { data: shop } = await supabase.from('shops').select('name').eq('id', req.shop_id).maybeSingle()
+  return shop?.name || null
+}
+
 export async function notifyVerificationLifecycle({
   userId,
   event,
@@ -3378,8 +3393,29 @@ export async function notifyVerificationLifecycle({
       persistent: true,
     },
   }
-  const cfg = map[event]
+  let cfg = map[event]
   if (!cfg) return null
+
+  // Shop applications: name the shop in every message
+  const shopName = await getRequestShopName(requestId)
+  if (shopName) {
+    const shopText = {
+      submitted: ['Shop verification submitted', `${shopName} is waiting for review.`],
+      resubmitted: ['Shop verification resubmitted', `${shopName} is back under review.`],
+      payment_confirmed: ['Payment confirmed', `${shopName} is now under review.`],
+      payment_rejected: ['Payment proof was rejected', message || `Upload a valid receipt for ${shopName}.`],
+      under_review: ['Shop under review', `Our team is reviewing ${shopName}.`],
+      additional_info: ['More information needed', message || `Update the application for ${shopName}.`],
+      documents_rejected: ['Documents need attention', message || `Upload clearer documents for ${shopName}.`],
+      approved: ['Your shop is verified!', `${shopName} now has the verified badge.`],
+      rejected: ['Shop verification not approved', message || `Open verification to see why ${shopName} was not approved.`],
+      removed: ['Shop badge removed', message || `An administrator removed the badge from ${shopName}.`],
+      expired: ['Shop verification expired', message || `Apply again to verify ${shopName}.`],
+      reverify: ['Shop needs re-verification', message || `Verify ${shopName} again to restore its badge.`],
+    }[event]
+    if (shopText) cfg = { ...cfg, title: `${shopText[0]}: ${shopName}`, body: shopText[1] }
+  }
+
   const sellerNotif = await notifySellerVerificationEvent({
     userId,
     type: cfg.type,
@@ -3429,8 +3465,8 @@ export async function notifyVerificationLifecycle({
     if (adminCfg) {
       await notifyAdminsVerificationEvent({
         event: adminCfg.event,
-        title: adminCfg.title,
-        body: adminCfg.body,
+        title: shopName ? `${adminCfg.title}: ${shopName}` : adminCfg.title,
+        body: shopName ? `Shop: ${shopName}. ${adminCfg.body}` : adminCfg.body,
         requestId,
         sellerId: userId,
         data: { lifecycle_event: event },
@@ -3461,13 +3497,13 @@ export async function markVerificationActionNotificationsRead(userId) {
 /**
  * Full seller-facing attention payload for banners / cards / continue flow.
  */
-export async function getSellerVerificationAttention(userId) {
+export async function getSellerVerificationAttention(userId, shopId) {
   if (!userId) {
     return { show: false, actionRequired: false, request: null }
   }
 
   const [request, settings, profile] = await Promise.all([
-    getLatestVerificationRequest(userId),
+    getLatestVerificationRequest(userId, shopId),
     getVerificationSettings().catch(() => null),
     getSellerProfileForVerification(userId).catch(() => null),
   ])

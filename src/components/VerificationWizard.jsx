@@ -95,7 +95,9 @@ function formatSellerTimelineLabel(ev) {
  * Premium multi-step verification wizard (Phase 2).
  * Drop-in replacement for the old VerificationModal — same props: user, onClose, onSuccess.
  */
-export default function VerificationWizard({ user, onClose, onSuccess }) {
+export default function VerificationWizard({ user, onClose, onSuccess, target = null }) {
+  const shopId = target?.id || null
+  const shopName = target?.name || null
   const [boot, setBoot] = useState(true)
   const [settings, setSettings] = useState(null)
   const [types, setTypes] = useState([])
@@ -178,6 +180,11 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
     [request, payments]
   )
   const paymentConfirmed = paymentCheck.confirmed === true
+
+  // Old drafts may carry a type that is not offered for this target
+  useEffect(() => {
+    if (types.length && !types.some((t) => t.code === typeCode)) setTypeCode(types[0].code)
+  }, [types, typeCode])
 
   const requiredDocs = useMemo(
     () => resolveRequiredDocumentTypes(selectedType, settings),
@@ -330,15 +337,17 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
           getVerificationSettings(),
           getActiveVerificationTypes(),
           getVerificationPaymentMethods(),
-          getLatestVerificationRequest(user.id),
+          getLatestVerificationRequest(user.id, shopId),
           getSellerProfileForVerification(user.id),
         ])
         if (cancelled) return
         setSettings(s)
-        setTypes(t?.length ? t : [])
+        // Shops are verified only through a shop target
+        setTypes((t || []).filter((x) => (shopId ? x.code === 'shop' : x.code !== 'shop')))
         setPayMethods(methods || [])
         setProfile(sellerProfile)
-        const defaultCode = s.default_verification_type_code || t?.[0]?.code || 'seller'
+        const settingsCode = s.default_verification_type_code || 'seller'
+        const defaultCode = shopId ? 'shop' : (settingsCode === 'shop' ? 'seller' : settingsCode)
         const defaultPay = methods?.[0]?.code
           || (s.supported_payment_methods || ['pachangu'])[0]
           || 'pachangu'
@@ -361,7 +370,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
           })
           await refreshTimeline(latest.id)
           const resume = latest.meta?.wizard_step
-          setStep(resume && STEP_IDS.includes(resume) && resume !== 'status' ? resume : 'welcome')
+          setStep(resume && STEP_IDS.includes(resume) && resume !== 'status' && !(shopId && resume === 'type') ? resume : 'welcome')
         } else if (
           latest?.status === VERIFICATION_STATUSES.PAYMENT_PENDING
           || latest?.status === VERIFICATION_STATUSES.ADDITIONAL_INFO_REQUIRED
@@ -384,7 +393,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
           })
           await refreshTimeline(fresh.id)
           // Re-pick best request (admin may have moved another open request to need-info)
-          const refreshed = await getLatestVerificationRequest(user.id)
+          const refreshed = await getLatestVerificationRequest(user.id, shopId)
           const activeReq = refreshed
             ? ((await getVerificationRequestById(refreshed.id)) || refreshed)
             : fresh
@@ -447,6 +456,8 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
           setTypeCode(defaultCode)
           const draft = await ensureVerificationDraft({
             userId: user.id,
+            shopId,
+            shopName,
             typeCode: defaultCode,
             typeId: t.find((x) => x.code === defaultCode)?.id,
             settings: s,
@@ -493,7 +504,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
     let cancelled = false
     const sync = async () => {
       try {
-        const latest = await getLatestVerificationRequest(user.id)
+        const latest = await getLatestVerificationRequest(user.id, shopId)
         if (cancelled || !latest) return
         const fresh = (await getVerificationRequestById(latest.id)) || latest
         if (cancelled || !fresh) return
@@ -628,6 +639,9 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
       }
     }
 
+    // A shop application has only one type, so skip that step
+    if (shopId && next === 'type') next = advancing ? 'payment' : 'welcome'
+
     if (request?.id) {
       try {
         setSaving(true)
@@ -661,6 +675,8 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
     if (!req?.id) {
       req = await ensureVerificationDraft({
         userId: user.id,
+        shopId,
+        shopName,
         typeCode,
         typeId: selectedType?.id,
         settings,
@@ -719,6 +735,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
       })
 
       await startVerificationPayment({
+        shopId,
         paymentRef: tx_ref,
         paymentMethod,
         typeCode,
@@ -789,6 +806,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
       }
 
       await startVerificationPayment({
+        shopId,
         paymentRef: ref,
         paymentMethod,
         typeCode,
@@ -818,7 +836,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
       })
 
       await refreshPayments(req.id)
-      const latest = await getLatestVerificationRequest(user.id)
+      const latest = await getLatestVerificationRequest(user.id, shopId)
       if (latest) setRequest(latest)
       setSaveFlash('Payment sent. Waiting for admin approval')
       setTimeout(() => setSaveFlash(''), 2500)
@@ -930,6 +948,8 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
       if (!req?.id) {
         req = await ensureVerificationDraft({
           userId: user.id,
+          shopId,
+          shopName,
           typeCode,
           typeId: selectedType?.id,
           settings,
@@ -992,7 +1012,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
       if (e) throw e
       // Not paid: start a new application, which asks for payment
       if (!reopened) {
-        await ensureVerificationDraft({ userId: user.id, typeCode, typeId: selectedType?.id, settings, wizardStep: 'welcome' })
+        await ensureVerificationDraft({ userId: user.id, shopId, shopName, typeCode, typeId: selectedType?.id, settings, wizardStep: 'welcome' })
       }
       setReloadKey((k) => k + 1)
     } catch (e) {
@@ -1081,7 +1101,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
     setBusy(true)
     setError('')
     try {
-      const latest = await getLatestVerificationRequest(user.id)
+      const latest = await getLatestVerificationRequest(user.id, shopId)
 
       if (
         (latest?.status === VERIFICATION_STATUSES.ADDITIONAL_INFO_REQUIRED
@@ -1205,7 +1225,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
         {/* Header */}
         <header className="vw-header">
           <div>
-            <h2 id={titleId} className="vw-title">Seller verification</h2>
+            <h2 id={titleId} className="vw-title">{shopName ? `Verify ${shopName}` : 'Seller verification'}</h2>
             <p id={descId} className="vw-sub">Review takes about {reviewTime}</p>
           </div>
           <div className="vw-header-right">
@@ -1315,13 +1335,13 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
 
               {step === 'welcome' && (
                 <section className="vw-panel" aria-labelledby="vw-welcome-h">
-                  <h3 id="vw-welcome-h" className="vw-h">Get your verified badge</h3>
+                  <h3 id="vw-welcome-h" className="vw-h">{shopName ? `Verify ${shopName}` : 'Get your verified badge'}</h3>
                   {!enabled ? (
                     <div className="vw-alert is-warn" role="status">
                       Verification services are temporarily unavailable.
                     </div>
                   ) : (
-                    <p className="vw-lead">Buyers trust verified sellers more.</p>
+                    <p className="vw-lead">{shopName ? 'The badge goes on this shop only.' : 'Buyers trust verified sellers more.'}</p>
                   )}
                   <dl className="vw-facts">
                     <div><dt>Fee</dt><dd>{feeLabel}</dd></div>
@@ -1539,6 +1559,7 @@ export default function VerificationWizard({ user, onClose, onSuccess }) {
 
                   <dl className="vw-summary">
                     <div><dt>Type</dt><dd>{selectedType?.name || typeCode}</dd></div>
+                    {shopName && <div><dt>Shop</dt><dd>{shopName}</dd></div>}
                     <div><dt>Fee</dt><dd>{feeLabel}</dd></div>
                     <div><dt>Payment method</dt><dd>{docTypeLabel(paymentMethod)}</dd></div>
                     <div>

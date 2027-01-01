@@ -412,7 +412,7 @@ export default function AdminVerificationDetail({
           <div style={{ minWidth: 0 }}>
             <div style={styles.kicker}>Verification review</div>
             <h2 id="avd-title" style={styles.title}>
-              {profile?.full_name || 'Seller'} · {typeLabel}
+              {detail?.shop?.name ? `${detail.shop.name} (owner: ${profile?.full_name || 'Seller'})` : (profile?.full_name || 'Seller')} · {typeLabel}
             </h2>
             {req && (
               <div style={styles.sub}>

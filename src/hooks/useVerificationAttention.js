@@ -5,7 +5,7 @@ import { getSellerVerificationAttention } from '../lib/verification'
  * Loads seller verification attention state for banners / cards.
  * Re-fetches when userId changes or refresh() is called.
  */
-export default function useVerificationAttention(userId) {
+export default function useVerificationAttention(userId, shopId) {
   const [attention, setAttention] = useState(null)
   const [loading, setLoading] = useState(!!userId)
 
@@ -17,7 +17,7 @@ export default function useVerificationAttention(userId) {
     }
     setLoading(true)
     try {
-      const data = await getSellerVerificationAttention(userId)
+      const data = await getSellerVerificationAttention(userId, shopId)
       setAttention(data)
       return data
     } catch {
@@ -26,7 +26,7 @@ export default function useVerificationAttention(userId) {
     } finally {
       setLoading(false)
     }
-  }, [userId])
+  }, [userId, shopId])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

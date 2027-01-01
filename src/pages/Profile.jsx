@@ -29,6 +29,7 @@ import PhonePosts from '../components/profile/PhonePosts'
 import useVerificationAttention from '../hooks/useVerificationAttention'
 import SellerVerificationBanner from '../components/SellerVerificationBanner'
 import PendingVerificationCard from '../components/PendingVerificationCard'
+import ShopVerificationList from '../components/ShopVerification'
 import {
   MpIcon,
   Badge,
@@ -893,6 +894,7 @@ export default function Profile() {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
   const [showVerify, setShowVerify] = useState(false)
+  const [verifyShop, setVerifyShop] = useState(undefined)
   const { attention: verifyAlert, refresh: refreshVerifyAlert } = useVerificationAttention(user?.id)
   const [savedCount, setSavedCount] = useState(null)
   useEffect(() => {
@@ -4591,6 +4593,11 @@ export default function Profile() {
             isVerified={!!profile.is_verified}
             onContinue={() => setShowVerify(true)}
           />
+          <ShopVerificationList
+            userId={user?.id}
+            refreshKey={showVerify}
+            onOpen={(s) => { setVerifyShop(s); setShowVerify(true) }}
+          />
 
           {/* Six metric cards */}
           <section className="mp-tc-section" aria-label="Trust metrics">
@@ -6100,9 +6107,11 @@ export default function Profile() {
       {showVerify && (
         <VerificationModal
           user={user}
-          onClose={() => { setShowVerify(false); refreshVerifyAlert() }}
+          initialTarget={verifyShop}
+          onClose={() => { setShowVerify(false); setVerifyShop(undefined); refreshVerifyAlert() }}
           onSuccess={() => {
             setShowVerify(false)
+            setVerifyShop(undefined)
             loadProfile(user.id)
             refreshVerifyAlert()
           }}

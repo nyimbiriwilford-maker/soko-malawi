@@ -11,7 +11,7 @@ export default function PendingVerificationCard({
   onContinue,
   compact = false,
 }) {
-  const { attention, loading } = useVerificationAttention(userId)
+  const { attention, loading } = useVerificationAttention(userId, null)
 
   if (loading) return null
   if (!attention?.show && !isVerified) {

@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { ShieldCheck, TrendingUp, Lock, CalendarDays, Info, Share2, MoreHorizontal, Pencil, Camera, Package } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import VerificationModal from '../components/VerificationModal'
+import { ShopVerificationCard, useShopVerification } from '../components/ShopVerification'
 import SokoNav from '../components/SokoNav'
 import { featureExistingListing } from '../lib/featureListing'
 import { FEATURED_DURATION_DAYS, featuredPriceLabel } from '../constants/featuredPricing'
@@ -1961,6 +1962,8 @@ export default function ShopPage() {
   const [themeError, setThemeError] = useState(null)
   const [blockToast, setBlockToast] = useState(false)
   const [verifyModalOpen, setVerifyModalOpen] = useState(false)
+  const shopVerification = useShopVerification(isOwner ? currentUserId : null, verifyModalOpen)
+  const verifyRequest = shop?.id ? shopVerification.byShop[shop.id] : null
   const [reportModalOpen, setReportModalOpen] = useState(false)
   const [reportReason, setReportReason] = useState('')
   const [reportDetails, setReportDetails] = useState('')
@@ -2731,8 +2734,15 @@ if (!shop) {
         </div>
       </div>
 
-      {/* ── VERIFICATION BANNER (owner only, unverified) ── */}
-      {isOwner && !shop.is_verified && !localStorage.getItem('sp-verify-off') && (
+      {/* ── VERIFICATION PROGRESS (owner only, application in process) ── */}
+      {isOwner && !shop.is_verified && verifyRequest && verifyRequest.status !== 'approved' && (
+        <div style={{ maxWidth: 1180, margin: '12px auto 0', padding: '0 24px' }}>
+          <ShopVerificationCard shop={shop} request={verifyRequest} onOpen={() => setVerifyModalOpen(true)} />
+        </div>
+      )}
+
+      {/* ── VERIFICATION BANNER (owner only, not applied yet) ── */}
+      {isOwner && !shop.is_verified && !shopVerification.loading && (!verifyRequest || verifyRequest.status === 'approved') && !localStorage.getItem('sp-verify-off') && (
         <div className="sp-verify-banner-wrap" style={{
           maxWidth: 1180, margin: '12px auto 0', padding: '0 24px',
         }}>
@@ -3850,6 +3860,7 @@ if (!shop) {
       )}
     {verifyModalOpen && (
         <VerificationModal
+          initialTarget={isOwner ? shop : undefined}
           user={currentUserId ? { id: currentUserId, email: currentUser?.email, user_metadata: { full_name: currentUser?.full_name } } : null}
           onClose={() => setVerifyModalOpen(false)}
           onSuccess={() => {
